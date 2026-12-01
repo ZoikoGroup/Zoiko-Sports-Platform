@@ -64,14 +64,14 @@ Page elements:
 
 | Page element | Status | Backend behind it |
 |---|---|---|
-| Summary cards, tab counts | ✅ | `summary` from `board()`; totals equal the queue's rows |
-| Competition / region / status filters | ✅ | Values from each row (`competition_id`, `region`, `status`); filtering is in the browser |
+| Summary cards, tab counts | ✅ | Computed in the page from the rows the Competition and Region filters select (`summarize()` in `venues/readiness.ts`), so cards, tabs and queue always agree; unfiltered they equal `summary` from `board()` |
+| Competition / region / status filters | ✅ | Values from each row (`competition_id`, `region`, `status`); filtering is in the browser. Competition and Region scope the cards, tabs, queue, Needs Attention and today's activity; the status tab narrows the queue only. A status line says what is shown ("Showing Europe", "Show all") |
 | Readiness queue (all columns) | ✅ | `venues[]`: one row per venue and event, soonest event first |
 | ⋯ View readiness, details panel | ✅ | `check_list` (shared checks only), `issue`, facts |
 | ⋯ Request an update | 🟡 | Saved, audited, reaches the venue's feed; the venue cannot read the message (⬜ P12.11) |
 | Needs Attention | ✅ | `attention[]`: changes requested, or open past due; critical = high |
 | Today's Venue Activity | ✅ | `activity[]`: reviews, submissions and due dates today in each event's time zone |
-| Regional Readiness Snapshot | ✅ | `regions[]`: ready / total per region |
+| Regional Readiness Snapshot | ✅ | The design's four groups (North America, Europe, Asia-Pacific, Rest of World) built from each row's region (`REGION_GROUPS`); follows the Competition filter, always compares every group |
 | "Review Readiness" button | 🟡 | Filters to Pending Review; reviewing itself is ⬜ P12.10 |
 | Evidence files in the details | ⬜ | Records only today (P12.8, GI3) |
 | "Venue Calendar", "View calendar", "Fixtures & Schedule" links | ⬜ | Open Fixtures & Schedule, whose backend is P6 (`endpoints.ts`: `fixtures: null`) |
@@ -88,8 +88,8 @@ Backend layers:
 | Workflows | Organizer views readiness; organizer asks for an update | Update request: delivered to the feed, message unreadable (P12.11) | Organizer review (P12.10); venue submits (P12.5); checklist set-up (P12.12) |
 | Permissions | `readiness.view`, `readiness.request_update` (competition director, organizer coordinator; `readiness/migrations/0002_permissions.py`); both routes in the permission matrix | — | `readiness.review` (P12.10); venue-side permissions and visibility (P12.11) |
 | Security | Scoped reads (404 for other organizers), 403 without permission, private checks never read for the organizer, audit of every write, no free text in audit or events, idempotent create | — | Rate limit on update requests (P12.9) |
-| Real-time | Update requests and reviews reach the venue's activity feed through the outbox worker | — | Live page refresh (P10); notifications (P7); Action Centre items (P8, needs P12.14) |
-| Testing | `readiness/tests/test_readiness.py` (19 tests), `workspaces/tests/test_module.py` (3), `competitions/tests/test_competitions.py` (7), permission matrix, seed test in `accounts/tests.py`, `frontend/e2e/organizer/venues.spec.ts` (8 tests × 3 viewports) | — | Feed wording for reviews (P12.10); the page's error state in the browser (P12.9); load test at 500 venue-event pairs (P12.13) |
+| Real-time | Update requests and reviews reach the venue's activity feed through the outbox worker; the page refreshes every 60 seconds while visible, on return to the tab, and on demand, and shows when it was updated (`venues/useAutoRefresh.ts`) | — | Server push (P10); notifications (P7); Action Centre items (P8, needs P12.14) |
+| Testing | `readiness/tests/test_readiness.py` (19 tests), `workspaces/tests/test_module.py` (3), `competitions/tests/test_competitions.py` (7), permission matrix, seed test in `accounts/tests.py`, `frontend/e2e/organizer/venues.spec.ts` (17 tests × 3 viewports: filters, region groups, refresh, failed refresh and load, dark theme, laptop width, permission-hidden action) | — | Feed wording for reviews (P12.10); load test at 500 venue-event pairs (P12.13) |
 
 Where to continue (dependency order; each step needs only those above it):
 
@@ -130,7 +130,8 @@ review, 1 needing attention).
   - [ ] Summary totals still equal the queue's rows (existing tests stay green).
   - [ ] The request over the limit (default 20 per minute per person) answers 429 `rate_limited`;
         the page shows the server's message.
-  - [ ] Browser test: the page shows its error state when the screen endpoint fails (untested today).
+  - The page's error state when the screen endpoint fails is already covered by a browser test
+    (`venues.spec.ts`, 2026-11-30).
 
 ### P12.10 Organizer reviews readiness checks
 - **Why:** the page's "Review Readiness" button only filters the queue. `review_check()` in
@@ -192,6 +193,8 @@ review, 1 needing attention).
   checks when opened (`VenuesPage.tsx`, `VenueDrawer.tsx`, `venuesMapping.ts`). API contract
   change: regenerate `openapi.yaml` in the same pull request.
 - **Accepted when:**
+  - [ ] The page computes its totals from the rows it holds (`summarize()`): if the queue is capped
+        or paged, the screen endpoint must return totals per filter and the page must use them.
   - [ ] Screen response under 300 bytes per venue; 95% of reads under 300 ms with 500
         venue-event pairs, with a constant query count.
   - [ ] The details panel shows the same checks as today, with a loading state.

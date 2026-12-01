@@ -7,7 +7,7 @@ import type { ReadinessCheck, VenueReadiness } from '../api/types'
 import { Dialog } from '../components/Dialog'
 import { formatLocalDateTime, REGION_LABELS } from '../format'
 import { organizerPath } from '../navigation'
-import { placeLabel, READINESS_LABELS } from './readiness'
+import { placeLabel, READINESS_LABELS, venueTone } from './readiness'
 
 const CHECK_ICONS: Record<ReadinessCheck['state'], typeof CircleCheck> = {
   complete: CircleCheck,
@@ -67,7 +67,7 @@ function VenueDetails({ venue: v, focusRequest, canRequest, onClose, onRequestUp
   return (
     <div className="org-drawer" data-testid="venue-drawer">
       <header className="org-drawer__head">
-        <span className={`org-vr-tile org-vr-tile--${v.status}`} aria-hidden="true">
+        <span className={`org-vr-tile org-vr-tile--${venueTone(v.venueId)}`} aria-hidden="true">
           <StadiumIcon size={26} />
         </span>
         <div className="org-drawer__heading">

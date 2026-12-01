@@ -1821,6 +1821,12 @@
   transform: rotate(-90deg);
 }
 
+/* A link-style button with nothing to do (e.g. "View all venues" when every venue is shown). */
+.org-card__link--button:disabled {
+  color: var(--org-ink-3) !important;
+  cursor: default;
+}
+
 .org-ac-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1.03fr);
@@ -4304,6 +4310,60 @@
   }
 }
 
+/* What the figures cover and how fresh they are (above the summary cards) */
+.org-vr-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: -6px 2px 0;
+  color: var(--org-ink-2);
+  font-size: 13.5px;
+}
+
+.org-vr-status p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.org-vr-status strong {
+  color: var(--org-ink);
+}
+
+.org-vr-status .org-card__link {
+  font-size: 13.5px;
+}
+
+.org-vr-status .org-card__tool {
+  width: 32px;
+  height: 32px;
+}
+
+.org-vr-status .org-card__tool:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@keyframes org-vr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.org-vr-status .is-spinning {
+  animation: org-vr-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .org-vr-status .is-spinning {
+    animation: none;
+  }
+}
+
 /* Four summary cards: tinted icon tile, coloured edge */
 .org-stats--four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -4481,16 +4541,17 @@
   color: var(--tone);
 }
 
-.org-vr-tile--ready {
+/* One steady colour per venue, as in the design (venueTone); status has its own badge. */
+.org-vr-tile--violet {
+  --tone: var(--tone-violet);
+}
+
+.org-vr-tile--green {
   --tone: var(--tone-green);
 }
 
-.org-vr-tile--pending-review {
+.org-vr-tile--orange {
   --tone: var(--tone-orange);
-}
-
-.org-vr-tile--needs-attention {
-  --tone: var(--tone-red);
 }
 
 .org-vr-event {
@@ -4681,18 +4742,9 @@ button.org-vr-attention__row:hover {
 .org-vr-region {
   display: grid;
   gap: 4px;
-  width: 100%;
+  min-width: 0;
   padding: 6px 16px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
   color: var(--org-ink);
-  text-align: left;
-  cursor: pointer;
-}
-
-.org-vr-region:hover {
-  background: var(--org-surface-2);
 }
 
 .org-vr-region strong {

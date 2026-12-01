@@ -91,16 +91,23 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, fallba
     setAttempt((n) => n + 1)
   }, [])
 
-  const refresh = useCallback(async (): Promise<T | null> => {
-    try {
-      const data = await load(new AbortController().signal)
-      if (mounted.current) setState({ status: 'ready', data, error: null })
-      return data
-    } catch (error) {
-      if (mounted.current) settle(error)
-      return null
-    }
-  }, [load, settle])
+  /**
+   * `quiet` (background refresh): a failure keeps the data on screen and resolves null, instead
+   * of replacing the page with its error state; the caller says the data may be out of date.
+   */
+  const refresh = useCallback(
+    async (options: { quiet?: boolean } = {}): Promise<T | null> => {
+      try {
+        const data = await load(new AbortController().signal)
+        if (mounted.current) setState({ status: 'ready', data, error: null })
+        return data
+      } catch (error) {
+        if (mounted.current && !options.quiet) settle(error)
+        return null
+      }
+    },
+    [load, settle],
+  )
 
   return { ...state, reload, refresh }
 }

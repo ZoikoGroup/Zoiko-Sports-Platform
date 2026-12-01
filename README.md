@@ -529,8 +529,11 @@ is optional and has a safe default.
   competition / region / status filters, Needs Attention, today's venue activity,
   the regional snapshot and a details panel with the venue's shared checks and
   "Request an update"; `?status=`, `?competition=` and `?venue=<id>` open or filter
-  directly). The other sidebar modules render a "coming in a later build" page
-  inside the same shell.
+  directly; the Competition and Region filters scope every card on the page; the
+  data refreshes every minute while the page is visible, on return to the tab and
+  on demand, with an "Updated" time and a quiet notice if a refresh fails). The
+  other sidebar modules render a "coming in a later build" page inside the same
+  shell.
 * **Organizer data** (`frontend/src/features/organizer/api/`): there is no
   sample data. Pages read and write only through `organizerApi.ts`, which
   runs the operations listed in `endpoints.ts`. An entry is filled in when its
