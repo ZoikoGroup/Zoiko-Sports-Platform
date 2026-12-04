@@ -10,6 +10,20 @@
 
 **Entry criteria:** P11 done, or earlier on staging, plus the module's own decision. D-035 proposes P12.1 and P12.2 right after P8, because the pilot's golden event depends on them.
 
+**Specified by:**
+- Doc 03: venue readiness (P12.1, P12.8–P12.15).
+- Doc 07: event day (P12.2).
+- Doc 08: Team & Access (P12.3).
+- Doc 11: reports (P12.4).
+- Docs 09 and 10: the venue and club workspaces (P12.5).
+- Doc 12: Internal Administration (P12.6).
+- Doc 13: Settings (P12.7).
+- Docs 15 and 16: files (P12.8).
+
+**Not specified by any document:** Participating Organizations (only partly), Communications,
+Content & Resources, Sponsorships & Partners, Documents and Help. They wait for C13
+([specifications.md](../specifications.md)).
+
 ## Work packages (modules)
 
 | ID | Work package | Status | Owner | Depends on | PR / commit |
@@ -28,10 +42,24 @@
 | P12.12 | Readiness checklist set-up for an event's venue | ⬜ Pending | A | P12.1, P5.4; checklist template decision | |
 | P12.13 | Readiness detail endpoint and a capped queue (scale) | ⬜ Pending | A | P12.1 | |
 | P12.14 | Overdue readiness checks publish an event (Action Centre, notifications) | ⬜ Pending | A | P12.1, P8.1 | |
+| P12.15 | Readiness model aligned with Doc 03: check states and results, not-applicable, request lifecycle, checklist versions | ⬜ Pending | A | P12.10, P12.11; C06 | |
 
-P12.9–P12.14 are what the Venues & Readiness page still needs from the backend (audit of
-2026-11-27, against `main` `3ddf2b7`). The page's full status, element by element and layer by
-layer, is under [P12.1](#p121-venue-readiness) below.
+P12.9–P12.15 are what the Venues & Readiness page still needs from the backend (audit of
+2026-11-27 against `main` `3ddf2b7`; Doc 03 mapping added 2026-12-04). The page's full status,
+element by element and layer by layer, is under [P12.1](#p121-venue-readiness) below.
+
+How Doc 03 (Venues & Readiness) maps to these work packages:
+
+| Doc 03 part | Work package | Status |
+|---|---|---|
+| Organizer queue, summary, filters, details, request update (WF-03A, 03B, 03D) | P12.1 | ✅ (queue default and paging: P12.13) |
+| Organizer review: accept or request correction with a reason (WF-03C) | P12.10 | ⬜ |
+| Venue check queue, detail, submit; respond to requests (WF-03E–G) | P12.11, P12.5 | ⬜ |
+| Check states and results, not-applicable, request lifecycle, aggregation (§05) | P12.15 | ⬜ (4 states today, D-047) |
+| Checklist templates and versions (§05, D03-2) | P12.12 | ⬜ |
+| Evidence files (§04, §07) | P12.8 | ⬜ |
+| Overdue escalation (§07) | P12.14 | ⬜ |
+| Tests R01–R10 | R01 ✅, R10 partly ✅; R02–R05 with P12.10/P12.11/P12.15; R06 with P12.15 and P6; R07 with P12.11/P12.8 | 🟡 |
 
 ### P12.1 Venue readiness
 - **Code:** `backend/readiness/`, `backend/workspaces/organizer/venues.py`, `backend/competitions/`, `backend/activity/services.py`, `backend/accounts/management/demo_readiness.py`, `frontend/src/features/organizer/venues/VenuesPage.tsx`, `frontend/src/features/organizer/api/organizerApi.ts`
@@ -99,6 +127,7 @@ Where to continue (dependency order; each step needs only those above it):
 4. **P12.12** checklist set-up: needs the checklist template decision and P5.4.
 5. **P12.13** detail endpoint and cap: before onboarding many venues.
 6. **P12.14** overdue event: at the start of P8. Then P12.5 (venue workspace) and P12.8 (files).
+7. **P12.15** Doc 03 alignment: once C06 approves the states (it changes P12.10 and P12.11's state names, so do it before the venue workspace ships).
 
 How to verify the page end to end: `python manage.py test readiness workspaces competitions
 access.tests.test_permission_matrix` (from `backend/`); `npx playwright test e2e/organizer/venues.spec.ts`
@@ -107,7 +136,13 @@ access.tests.test_permission_matrix` (from `backend/`); `npx playwright test e2e
 review, 1 needing attention).
 
 ### P12.8 Evidence files
-- Decisions: storage and malware-scanning vendor (GI3), file limits.
+- Decisions: **C12** (was GI3) storage and malware-scanning vendor, file types and limits; **C11** retention.
+- Doc 16 proposes private S3 with GuardDuty malware protection if AWS is chosen (C10).
+- Doc 15 §04 sets the flow:
+  - private object keys and short-lived pre-signed uploads;
+  - quarantine until the scan is clean; a failed, unsupported or timed-out scan stays in quarantine;
+  - every download is authorized again and short-lived; no public links.
+- The same storage serves report exports (P12.4).
 - Adds file upload to `readiness.services.submit_evidence`; the evidence record already exists (P12.1).
 - **Accepted when:** a venue uploads a file for a check; it is scanned before anyone can download
   it; an infected or oversized file is refused with a clear error; the organizer downloads only
@@ -175,7 +210,10 @@ review, 1 needing attention).
   checklist, so on a real database the page stays empty ("No venues share readiness with your
   events yet.").
 - **Decision needed:** who defines a checklist (organizer template, venue, or both), the standard
-  items, and whether the venue chooses what to share.
+  items, and whether the venue chooses what to share. This is **C06** / Doc 03 D03-2. Doc 03
+  proposes versioned templates per sport, event or venue, each check with a due rule, a mandatory
+  flag and an evidence policy. The version is pinned to the assignment. There is no universal
+  safety checklist.
 - **Depends on:** real events: P5.4 and P5.6 (create competitions and events through the API).
 - **Accepted when:**
   - [ ] An authorised user sets up an event venue's checklist from a template through the API; a
@@ -209,27 +247,100 @@ review, 1 needing attention).
   check submitted before its due time publishes none; the event appears in `contracts/events.md`.
 - **When:** at the start of P8 (nothing consumes it before then).
 
-### P12.2 Event-day exceptions
-- Decisions: exception states and severity scale (K6, GB4), escalation and contact directory.
-- Fills: Operational Alerts; the Event-Day Coordination page. Golden scenario: the turnstile incident.
+### P12.15 Readiness model aligned with Doc 03
+- **Why:** P12.1 was built on D-047's four check states before Doc 03 existed. Doc 03 §05 asks for more, and so does Doc 06 K04 (conflicts 8–10 in [specifications.md](../specifications.md)):
+  - check states Not started → In progress → Submitted → Changes requested / Accepted, plus Not applicable (approved by a reviewer, excluded from the denominator);
+  - a separate result: Pass / Fail / Not assessed. A failed or not-assessed check can never be accepted;
+  - immutable submissions, so a review is bound to the exact submission;
+  - an accepted check reopens when a material schedule change makes it stale (with P6);
+  - update requests: Open → Acknowledged → Responded → Closed, or Withdrawn, with a required due time; closing a request never accepts a check;
+  - status counted over **mandatory** shared checks only: Evidence complete, Attention required, Not assessed (no checks), Unknown (no data), Stale.
+- **Decision needed:** C06 approves the states and labels (D03-1, D03-2).
+- **Code to change:**
+  - `readiness/models.py`: `CheckState`, a result field, a not-applicable reason, a `mandatory` flag, `UpdateRequest` state and due time;
+  - an upgrade migration from the four states (D-046);
+  - `readiness/selectors.py`: the aggregation;
+  - `workspaces/organizer/venues.py` and the page mapping (`venuesMapping.ts`);
+  - new events `readiness.check_reopened`, `readiness.update_responded`, `readiness.request_closed` (Doc 03 §07).
+- **Accepted when:** Doc 03 R02–R06 and R10 pass. Existing rows migrate without loss, and the page's totals still equal its rows.
+
+### P12.2 Event-day coordination
+- **Specified by Doc 07** (WF-07A–E, §05 contract, tests ED-01 to ED-08). Planned module `backend/eventday/`.
+- Records:
+  - one coordination session per event: planned / active / closed;
+  - milestones: Pending → In progress → Done, or Skipped with a reason;
+  - exceptions: Open → In review → Action pending → Resolved, reopen only with an audit entry, void with a reason;
+  - decisions, append-only, never rewriting a fixture.
+- Milestones linked to a fixture read the published schedule; they never edit it.
+- Exception text is limited (summary 1–160, details ≤ 1,000 characters). No medical or safeguarding details.
+- Closing a session blocks while critical or mandatory items are open, unless a handover is approved. Closing never completes fixtures or certifies safety.
+- Decisions needed: **C08** (severity scale and incident policy, was K6/GB4) and the duty-owner directory.
+- Fills: Operational Alerts; the Event-Day Coordination page; the R03 close-out report (P12.4). Golden scenario: the turnstile incident.
 
 ### P12.3 Participating Organizations and Team & Access
-- Decisions: the role catalogue (GP1), delegation (GP2), bulk import rules.
+- **Specified by Doc 08** (role catalogue, capability and delegation matrix, WF-08A–C, tests A01–A08). Participating Organizations is only partly specified (venue and team references in Doc 01, event sharing in Doc 08, Doc 10).
+- Decision: **C03** (was GP1, GP2, K7) adopts Doc 08's 11 roles, replacing the 7 seed roles of D-039.
+- Delegation rules:
+  - an access admin assigns only allowlisted roles and never their own;
+  - there is always at least one owner;
+  - ownership transfers need the nominee to accept and an independent approval;
+  - privileged grants need a fresh sign-in and an independent approval.
+- Grants can be scoped to a competition, event, venue or team, with an expiry for temporary participants (proposed: event close + 7 days).
+- Revoking takes effect at once: the authorization version is bumped and caches and live connections are cleared.
+- Doc 08 also resolves:
+  - Individual is an account only (D-024);
+  - invitations expire after 72 hours (D-026).
+  Both wait for C03.
 - Also delivers the self-service invitation API deferred from P2 (P2.7, D-032).
 - The first API that edits organizations and memberships: give those tables a `version` column (VersionedModel, 409 on stale edits), as the schema audit noted (D-046).
 
 ### P12.4 Reports and audit exports
-- Decisions: export formats, retention (D09); export jobs run in the worker (P4).
+- **Specified by Doc 11** (tests RP-01 to RP-06). Planned module `backend/reports/`.
+- Three fixed, read-only reports:
+  - R01 Fixture Publication Register: one row per published revision in a period, in a chosen time zone;
+  - R02 Operational Obligations Snapshot: exactly K02/K03, plus K04 and K05;
+  - R03 Event Close-out Record: one closed session from P12.2.
+- Also: saved filter presets and a stable snapshot per run (refreshed at most every 15 minutes, proposed).
+- CSV export jobs run in the worker: Queued → Processing → Ready / Failed / Canceled; then Ready → Expired (24 h) / Revoked.
+  - Cells that start like a formula are neutralized.
+  - A download re-checks the current permission and scope.
+- Decisions: **C11** retention (was D09); **C12** storage (shared with P12.8).
 
 ### P12.5 Venue and Club & Team workspaces
-- Decision: which fields venues and clubs may see (GP3; K7: the two permission matrices disagree).
+- **Specified by Doc 09** (Venue Operator, Dashboard 14, tests V09-01 to V09-07) and **Doc 10** (Team / Club, Dashboard 15, tests C10-01 to C10-07).
+- Venue: assigned events (published assignments in the next 7 venue-local days), a calendar, pending allocation responses, and its own readiness (from P12.11).
+- Club: "My fixtures" with a team selector, pending consultations, change requests through P6.2. No rosters and no scoring.
+- Responses are recorded by P6.6; these workspaces add the screen endpoints and the club–team resolution.
+- Decision: which fields venues and clubs may see (C03, C06; was GP3/K7).
 - Fills the workspace switcher's other workspaces (today they open a placeholder page).
 
 ### P12.6 Internal Administration
-- Decision: break-glass access procedure (D12). Replaces the operator command (`manage.py organizations`) for verifying and suspending organizations.
+- **Specified by Doc 12** (Dashboard 16, tests SA-01 to SA-08). Planned module `backend/staff/`: a separate staff realm. Customer sessions are refused there, and staff sessions are refused at customer write APIs.
+- Five staff roles: SUPPORT_AGENT, PLATFORM_OPERATOR, SECURITY_REVIEWER, STAFF_ACCESS_ADMIN, AUDIT_REVIEWER. No access to customer data by default.
+- Temporary access:
+  - Requested → Approved → Active → Expired / Revoked / Ended, or Requested → Denied / Withdrawn;
+  - proposed maximum 60 minutes;
+  - a fresh MFA check;
+  - an independent reviewer; no self-approval;
+  - no renewal: a new request each time.
+- Support cases: Open → Assigned → In progress → Resolved → Closed. Closing a case revokes its grants.
+- Incidents: Open → Investigating → Mitigated → Resolved → Closed.
+- Staff audit view; service status read from the real monitoring (P11.4).
+- No impersonation, wildcard access, password retrieval, raw database edits or global export.
+- Decisions: **C12** (MFA and identity provider; case and incident tooling), Security (the 60-minute cap, access basis), Legal (audit retention).
+- Replaces the operator command (`manage.py organizations`) for verifying and suspending organizations, and the Django admin (D-043).
 
 ### P12.7 Settings, Documents and Help
-- Decision: scope definitions (setting keys, user versus organization scope). Sports Hub and Media & Content have no specification (K2) and stay disabled.
+- **Settings: specified by Doc 13** (tests ST-01 to ST-06). Added to `organizations` rather than a new module.
+  - Display name (1–120 characters).
+  - Read-only organization ID, type and registered country.
+  - Optional operational contact email (≤ 254 characters, visible only to authorized members).
+  - Default display IANA time zone; date format (locale default / 12-hour / 24-hour).
+  - A personal override wins over the organization default, which wins over UTC.
+  - Saving sends the expected version; a stale save answers 409 and shows both values.
+  - Changing a setting never changes fixture times, access, obligations or past decisions.
+- Not in Settings: retention, residency, SSO, security thresholds and approval rules (they are company decisions).
+- **Documents and Help: no specification.** Sports Hub and Media & Content have none either (K2). All stay disabled until C13.
 
 ## Exit criteria
 

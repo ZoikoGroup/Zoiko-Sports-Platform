@@ -63,7 +63,13 @@
 
 ### P0.9 Branch protection
 - Needs a repository admin: protect `main`; require the `backend`, `frontend`, `e2e` and `tracker` checks and one approving review.
-- Decisions: D-007, D-013.
+- Decisions: D-007, D-013. Company decision **C05** (Doc 14 §08) names an IT-appointed administrator and a backup. Its minimum policy:
+  - pull requests only, with one independent review;
+  - code-owner review for security, architecture and schema changes;
+  - stale approvals dismissed and conversations resolved;
+  - required checks must match the real job names, so a skipped job can't pass;
+  - no force push or branch deletion; bypass only through a documented emergency process.
+- **Accepted when** (Doc 14 evidence): a settings export, a test pull request failing each gate, one compliant merge, and the administrators' names. A `CODEOWNERS` file is part of this work.
 
 ## Acceptance criteria
 

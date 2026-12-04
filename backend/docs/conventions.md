@@ -25,6 +25,19 @@ Module layout and the boundary rule are in [architecture.md](architecture.md).
 `platform_core/tests/reference/` is a test-only module (installed only under `manage.py test`)
 that uses every convention through real HTTP calls; copy its shape when building a module.
 
+## What the close-out documents add (not built yet)
+
+Documents 02–13 assume a few conventions the kernel does not have yet. Each lands with the first
+work package that needs it, and then becomes a row in the table above.
+
+| Convention | Rule from the documents | Lands in |
+|---|---|---|
+| ETag / If-Match | Editable resources return an `ETag`; a stale `If-Match` answers 412, alongside the body version (D-015) | P5.4 |
+| Rate limits on writes | Over the limit answers `429 rate_limited` with `Retry-After` | P12.9, then every write route (P11.1) |
+| Authorization version | Revoking access bumps a version that keys caches and closes live connections | P10.1, P12.3 |
+| Status, not zero | A count that cannot be computed is returned as unavailable, never 0; ratios return numerator and denominator | P8.3, P9.2 |
+| Snapshots | Screen and report responses state their `as_of` time and source watermark | P9.2, P12.4 |
+
 Expired idempotency records are removed whenever their user stores a new one;
 `python manage.py purge_idempotency_records` removes all of them and can run on a schedule.
 

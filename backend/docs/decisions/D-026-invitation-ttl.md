@@ -19,3 +19,7 @@ The documents require expiring invitations without a duration.
 ## Consequences
 
 `backend/config/settings.py`; `backend/organizations/services.py`.
+
+**Challenged (2026-12-04):** Document 08 proposes 72 hours. Only the default of
+`INVITATION_TTL_DAYS` would change (it counts in days, so 72 hours = 3). This default stays until
+C03 closes (D-048; conflict 13 in [specifications.md](../specifications.md)).

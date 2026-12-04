@@ -8,12 +8,16 @@ agreed.
 
 1. [STATUS.md](STATUS.md): where the project is today, who is on what, what's next. One page.
 2. [ROADMAP.md](ROADMAP.md): all phases P0–P13 on one screen (generated from the phase files).
-3. The phase file you are working on, in [roadmap/](roadmap): its work packages, requirements,
+3. [specifications.md](specifications.md): the 16 close-out documents from the project
+   management team — what each specifies, the company decisions (C01–C13), the conflicts with
+   the code, and which work package carries each requirement.
+4. The phase file you are working on, in [roadmap/](roadmap): its work packages, requirements,
    dependencies, acceptance criteria, evidence and progress log.
-4. [handover.md](handover.md): how to claim a task, finish it, and hand it over.
-5. [architecture.md](architecture.md) and [conventions.md](conventions.md): how the backend is
-   organised and the rules every module follows.
-6. The `README.md` of the module you will touch, for example
+5. [handover.md](handover.md): how to claim a task, finish it, and hand it over.
+6. [architecture.md](architecture.md) and [conventions.md](conventions.md): how the backend is
+   organised (modules, API, tables, security, integrations, target hosting) and the rules every
+   module follows.
+7. The `README.md` of the module you will touch, for example
    [organizations/README.md](../organizations/README.md).
 
 ## Where each kind of fact lives
@@ -24,6 +28,8 @@ Each fact has exactly one home; everything else links to it.
 |---|---|
 | Status of a work package (pending, in progress, done…) | Its phase file in [roadmap/](roadmap) |
 | Requirements, dependencies, order, acceptance criteria | The phase file |
+| Which project document specifies what; company decisions C01–C13; conflicts between documents and code | [specifications.md](specifications.md) |
+| Modules, API catalogue, database tables, security, integrations | [architecture.md](architecture.md) |
 | How a finished module works and where its code is | `backend/<module>/README.md` |
 | Exact API request and response shapes | [`backend/openapi.yaml`](../openapi.yaml) (generated; CI enforces it) |
 | Event contracts between modules | [contracts/events.md](contracts/events.md) (generated; CI enforces it) |

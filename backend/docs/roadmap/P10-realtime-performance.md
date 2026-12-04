@@ -10,9 +10,15 @@
 
 **Entry criteria:** P9 merged.
 
-**Company decision needed:** which events must update live for the pilot (K8 / GA4: the documents disagree on WebSocket versus REST only).
+**Company decision needed:** which events must update live for the pilot (K8 / GA4).
 
-**Source requirements:** ARCH §11 (real-time), ARCH target: visible within 3 seconds for 95% of changes.
+Doc 15 §04 settles the technique:
+- an authorized live connection with reconnect and an authoritative re-read;
+- a revision watermark and a lag indicator;
+- polling as the fallback;
+- no second event bus unless measurements justify it.
+
+**Specified by:** Doc 06 (caching keyed by organization, user scope, filters and KPI version; update visible ≤ 10 s); Doc 15 §04 (live updates, load-balancer idle timeout, draining, revocation). Older source: ARCH §11.
 
 ## Work packages (in order)
 
@@ -38,7 +44,8 @@
 
 ## Exit criteria
 
-- [ ] Changes appear within 3 seconds for 95% of cases.
+- [ ] An eligible change is visible within 10 seconds (Docs 06 and 15; replaces the older ARCH target of 3 seconds, conflict 14 in [specifications.md](../specifications.md)).
+- [ ] Loss of the live connection falls back to polling, and the page shows how stale it is.
 - [ ] No cache hit or pushed message ever crosses organizations.
 - [ ] A revoked user's connection closes within 10 seconds (assumed threshold).
 
