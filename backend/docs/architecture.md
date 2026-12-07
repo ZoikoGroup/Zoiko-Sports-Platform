@@ -6,7 +6,7 @@ How the backend is organised today, what each part does, and where the 16 close-
 [`backend/openapi.yaml`](../openapi.yaml).
 
 Checked against the code on branch `vivekkumar` at `04bbbfd` (2026-12-04): 8 modules,
-19 API paths in the contract plus 2 health probes, 10 event types, 359 backend tests.
+21 API paths in the contract plus 2 health probes, 10 event types, 359 backend tests.
 
 ## One app, modules inside it
 
@@ -73,9 +73,11 @@ response carries `X-Request-ID`.
 | Activity feed | `GET activity/` | `activity.view` in the active organization |
 | Venues & Readiness | `GET organizer/venues/` (screen endpoint) | `readiness.view` |
 | Update requests | `POST venue-readiness/{readiness_id}/update-requests/` | `readiness.request_update`; needs `Idempotency-Key` |
+| Competitions | `GET competitions/` (list), `POST competitions/` (create) | `competition.view` / `competition.create`; create needs `Idempotency-Key` |
+| Events of a competition | `GET competitions/{id}/events/` (list), `POST competitions/{id}/events/` (schedule) | `competition.view` / `event.create`; schedule needs `Idempotency-Key` |
 | Development only | `GET schema/` (OpenAPI page), Django admin | Off in production (D-019, D-043) |
 
-Not yet exposed as HTTP: creating competitions and events (P5.4, P5.6), inviting members and
+Not yet exposed as HTTP: editing or cancelling competitions and events (P5.3, P5.4), inviting members and
 managing roles (P12.3; operators use `manage.py organizations` and `manage.py access`), and
 reviewing readiness checks (P12.10).
 
@@ -88,7 +90,7 @@ integer keys stay internal (D-018). Fixed value sets have CHECK constraints (D-0
 |---|---|---|
 | `accounts` | `User` (email login, full name, Individual profile flag) | Email unique; Argon2id passwords (D-029) |
 | `organizations` | `Organization` (kind organizer / venue / club; status pending / active / suspended), `Membership` (user, organization, role; active / suspended / revoked, validity window), `Invitation` (hashed token, role, expiry; pending / accepted / revoked) | New organizations start pending (D-025); invitations expire after 7 days (D-026) |
-| `access` | `Permission`, `Role`, `RolePermission`, `ParticipationProfile`, `SharedField` | 7 seed roles and 8 permissions (D-039 and `readiness/migrations/0002_permissions.py`); profiles club / venue / officials are ready for P5.5 |
+| `access` | `Permission`, `Role`, `RolePermission`, `ParticipationProfile`, `SharedField` | 7 seed roles and 11 permissions (D-039, `readiness/migrations/0002_permissions.py`, `competitions/migrations/0002_permissions.py`); profiles club / venue / officials are ready for P5.5 |
 | `audit` | `AuditEntry` (time, action, outcome, actor, organization, role, target, versions, request ID, details) | Append-only: a database trigger refuses updates and deletes (`audit/migrations/0002_append_only.py`); identifiers only, no personal data (D-042) |
 | `outbox` | `OutboxEvent` (type, version, aggregate, organization, payload, time, request ID), `Delivery` (per consumer: pending / delivered / failed, attempts, next try) | Written in the same transaction as the change; worker retries and dead-letters (D-040) |
 | `activity` | `ActivityEntry` (event, organization, kind, summary, target) | One row per event and organization; replays create no duplicates |

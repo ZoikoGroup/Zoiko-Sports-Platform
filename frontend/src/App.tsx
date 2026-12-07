@@ -21,6 +21,8 @@ const ActionCenterPage = lazy(() => import('./features/organizer').then((m) => (
 const CompetitionsPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.CompetitionsPage })))
 const FixturesPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.FixturesPage })))
 const VenuesPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.VenuesPage })))
+const EventDayPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.EventDayPage })))
+const ParticipantsPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.ParticipantsPage })))
 
 function Splash() {
   return (
@@ -119,6 +121,8 @@ export default function App() {
             <Route path="competitions" element={<CompetitionsPage />} />
             <Route path="fixtures" element={<FixturesPage />} />
             <Route path="venues" element={<VenuesPage />} />
+            <Route path="event-day" element={<EventDayPage />} />
+            <Route path="participants" element={<ParticipantsPage />} />
             <Route path=":module" element={<ModulePage />} />
           </Route>
           <Route path="*" element={<Navigate to="/login" replace />} />

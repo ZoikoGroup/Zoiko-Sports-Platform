@@ -36,6 +36,8 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
     "api/v1/activity/": [("get", "activity.view")],
     "api/v1/organizer/venues/": [("get", "readiness.view")],
     "api/v1/venue-readiness/<uuid:readiness_id>/update-requests/": [("post", "readiness.request_update")],
+    "api/v1/competitions/": [("get", "competition.view"), ("post", "competition.create")],
+    "api/v1/competitions/<uuid:competition_id>/events/": [("get", "competition.view"), ("post", "event.create")],
     "api/v1/health/live/": [("get", "public")],
     "api/v1/health/ready/": [("get", "public")],
     "api/v1/schema/": [("get", "public")],
@@ -43,7 +45,11 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
 
 # Routes that exist only in some configurations (the OpenAPI schema is served with DEBUG on).
 CONDITIONAL = {"api/v1/schema/"}
-SAMPLE_PATHS = {"<str:provider>": "google", "<uuid:readiness_id>": "00000000-0000-4000-8000-000000000000"}
+SAMPLE_PATHS = {
+    "<str:provider>": "google",
+    "<uuid:readiness_id>": "00000000-0000-4000-8000-000000000000",
+    "<uuid:competition_id>": "00000000-0000-4000-8000-000000000000",
+}
 # Golden actors whose role grants each permission (access migration 0002, readiness migration 0002).
 HOLDERS = {
     "activity.view": {
@@ -58,6 +64,9 @@ HOLDERS = {
     },
     "readiness.view": {"director", "coordinator"},
     "readiness.request_update": {"director", "coordinator"},
+    "competition.view": {"director", "coordinator"},
+    "competition.create": {"director", "coordinator"},
+    "event.create": {"director", "coordinator"},
 }
 
 

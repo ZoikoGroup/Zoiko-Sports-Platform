@@ -172,6 +172,9 @@ interface CompetitionsViewProps {
 function CompetitionsView({ data, refresh }: CompetitionsViewProps) {
   const { region, setRegion } = useOrganizerShell()
   const [announcement, setAnnouncement] = useState('')
+  // A competition the server created while this page's list is not connected (it cannot show it yet).
+  const [created, setCreated] = useState('')
+  const listLive = useAvailability() === 'live'
   const [params, setParams] = useSearchParams()
   const now = new Date(data.generatedAt)
   const { competitions } = data
@@ -200,7 +203,8 @@ function CompetitionsView({ data, refresh }: CompetitionsViewProps) {
   async function createCompetition(input: NewCompetition) {
     await organizerApi.createCompetition(input)
     setParam('new', null)
-    setAnnouncement(`${input.name} created as a draft.`)
+    setAnnouncement(`${input.name.trim()} was created.`)
+    setCreated(input.name.trim())
     await refresh()
   }
 
@@ -229,6 +233,16 @@ function CompetitionsView({ data, refresh }: CompetitionsViewProps) {
       <p className="visually-hidden" role="status">
         {announcement}
       </p>
+
+      {created && !listLive && (
+        <p className="org-banner org-banner--info" data-testid="competition-created">
+          <CircleCheck size={20} aria-hidden="true" />
+          <span>
+            <strong>{created} was created.</strong> The competition list on this page connects in a later build;
+            until then new competitions are saved but not listed here.
+          </span>
+        </p>
+      )}
 
       <StatCards
         stats={[

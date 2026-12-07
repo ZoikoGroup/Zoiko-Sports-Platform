@@ -274,6 +274,9 @@ SPECTACULAR_SETTINGS = {
         "ContextStatusEnum": "accounts.serializers.CONTEXT_STATUSES",
         "OrganizationKindEnum": "organizations.models.Organization.Kind",
         "InvitationStateEnum": "organizations.api.serializers.INVITATION_STATES",
+        # Two "status" choice sets: keep the venue readiness name stable, name the competition's.
+        "StatusEnum": "readiness.selectors.STATUSES",
+        "CompetitionStatusEnum": "competitions.models.CompetitionStatus",
     },
 }
 

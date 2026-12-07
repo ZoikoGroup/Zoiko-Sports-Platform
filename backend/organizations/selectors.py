@@ -108,3 +108,19 @@ def organization_names(public_ids: list[str]) -> dict[str, str]:
             continue
     rows = Organization.objects.filter(public_id__in=valid).values_list("public_id", "name")
     return {str(public_id): name for public_id, name in rows}
+
+
+def acting_organization(context: WorkspaceContext | None) -> Organization | None:
+    """The organization a workspace context acts for; None for the Individual workspace or no context.
+
+    The context was verified against an active membership on this request (accounts.middleware), so
+    other modules pass the result to their services instead of importing this module's models.
+    """
+    if context is None or context.organization_id is None:
+        return None
+    return Organization.objects.filter(pk=context.organization_id).first()
+
+
+def organization_by_public_id(public_id: UUID) -> Organization | None:
+    """An organization by its public UUID, whatever its kind or status (callers' services check both)."""
+    return Organization.objects.filter(public_id=public_id).first()

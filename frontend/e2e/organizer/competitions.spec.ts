@@ -2,7 +2,7 @@
 // No organizer data endpoint exists yet (features/organizer/api/endpoints.ts),
 // so pages render their layout with unknown figures and empty lists.
 import { expect, test } from '@playwright/test'
-import { NOT_CONNECTED, NOT_AVAILABLE_ACTION, signInAsOrganizer, openNavigation, expectUnknown } from './helpers'
+import { NOT_CONNECTED, signInAsOrganizer, openNavigation, expectUnknown } from './helpers'
 
 test.describe('competitions & events', () => {
   test('opens from the sidebar with its summary, directory and planning sections', async ({ page }) => {
@@ -38,34 +38,61 @@ test.describe('competitions & events', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
-  test('creating a competition validates the form, then reports that saving is not available', async ({ page }) => {
+  test('creating a competition validates the form, then saves it on the server (backend P5.6)', async ({ page }) => {
     await signInAsOrganizer(page)
     await page.goto('/organizer/competitions')
     await page.getByRole('link', { name: 'Create Competition' }).click()
     const dialog = page.getByRole('dialog', { name: 'Create Competition' })
     await expect(dialog).toBeVisible()
     await expect(dialog.getByLabel('Competition name')).toBeFocused()
+    await expect(dialog.getByTestId('competition-saved-fields')).toContainText('Country and dates are not saved yet')
 
-    await dialog.getByRole('button', { name: 'Create as Draft' }).click()
+    const submit = dialog.getByRole('button', { name: 'Create Competition' })
+    await submit.click()
     await expect(dialog.getByText('Enter a competition name.')).toBeVisible()
     await expect(dialog.getByText('Choose a start date.')).toBeVisible()
 
-    await dialog.getByLabel('Competition name').fill('Harbour City Rugby Sevens')
-    await dialog.getByLabel('Sport').selectOption('soccer')
+    // A unique name per run (and per viewport): the e2e database is shared by the whole suite.
+    const name = `Harbour City Sevens ${Date.now()}`
+    await dialog.getByLabel('Competition name').fill(name)
+    await dialog.getByLabel('Sport').selectOption('ice-hockey')
     await dialog.getByLabel('Country').selectOption('AU')
     await dialog.getByLabel('Start date').fill('2027-02-10')
     await dialog.getByLabel('End date').fill('2027-02-01')
-    await dialog.getByRole('button', { name: 'Create as Draft' }).click()
+    await submit.click()
     await expect(dialog.getByText('The end date must be on or after the start date.')).toBeVisible()
     await dialog.getByLabel('End date').fill('2027-02-12')
-    await dialog.getByRole('button', { name: 'Create as Draft' }).click()
+    await submit.click()
 
-    // Nothing is created in the browser: the form stays open and says why.
-    await expect(dialog.getByRole('alert')).toContainText(NOT_AVAILABLE_ACTION)
-    await expect(dialog.getByLabel('Competition name')).toHaveValue('Harbour City Rugby Sevens')
-    await page.keyboard.press('Escape')
+    // The server created it: the form closes and the page says so (its list connects with P5.7).
     await expect(dialog).toBeHidden()
-    await expect(page.getByTestId('competition-row')).toHaveCount(0)
+    await expect(page.getByTestId('competition-created')).toContainText(`${name} was created.`)
+
+    // It is really stored, for Riverside, with the backend's sport code.
+    const response = await page.request.get('/api/v1/competitions/?page_size=100')
+    expect(response.ok()).toBe(true)
+    const created = ((await response.json()).results as { name: string; sport: string; status: string }[]).find((c) => c.name === name)
+    expect(created).toMatchObject({ sport: 'ice_hockey', status: 'active' })
+  })
+
+  test('a server refusal keeps the form open and says why', async ({ page }) => {
+    await signInAsOrganizer(page)
+    await page.route('**/api/v1/competitions/', (route) =>
+      route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'permission_denied', message: "You don't have permission to do this." } }),
+      }),
+    )
+    await page.goto('/organizer/competitions?new=competition')
+    const dialog = page.getByRole('dialog', { name: 'Create Competition' })
+    await dialog.getByLabel('Competition name').fill('Refused Cup')
+    await dialog.getByLabel('Start date').fill('2027-02-10')
+    await dialog.getByLabel('End date').fill('2027-02-12')
+    await dialog.getByRole('button', { name: 'Create Competition' }).click()
+    await expect(dialog.getByRole('alert')).toContainText("You don't have permission")
+    await expect(dialog.getByLabel('Competition name')).toHaveValue('Refused Cup')
+    await expect(page.getByTestId('competition-created')).toHaveCount(0)
   })
 
   test('creating an event needs a competition to add it to', async ({ page }) => {

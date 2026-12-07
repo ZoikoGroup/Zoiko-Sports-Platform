@@ -5,12 +5,16 @@ import { toVenuesData, type VenuesResponse } from './venuesMapping'
 import type {
   ActionCenterData,
   CompetitionsData,
+  EventDayData,
   FixtureChangeInput,
   FixturesData,
   NewCompetition,
   NewCompetitionEvent,
   NewFixture,
+  NewParticipantOrganization,
   OrganizerOverview,
+  ParticipantInvite,
+  ParticipantsData,
   PublishInput,
   VenuesData,
 } from './types'
@@ -36,8 +40,20 @@ export const organizerApi = {
   fixtures: (signal?: AbortSignal) => call<FixturesData>(API.fixtures, undefined, { signal }),
   venues: (signal?: AbortSignal): Promise<VenuesData> =>
     call<VenuesResponse>(API.venues, undefined, { signal }).then(toVenuesData),
+  eventDay: (signal?: AbortSignal) => call<EventDayData>(API.eventDay, undefined, { signal }),
+  participants: (signal?: AbortSignal) => call<ParticipantsData>(API.participants, undefined, { signal }),
 
-  createCompetition: (input: NewCompetition) => call<unknown>(API.createCompetition, input),
+  /**
+   * POST /api/v1/competitions/ (backend P5.6). The backend stores the name and the sport code
+   * (lower case with underscores: ice-hockey → ice_hockey); country and dates wait for C02.
+   * One Idempotency-Key per submission.
+   */
+  createCompetition: (input: NewCompetition) =>
+    call<unknown>(
+      API.createCompetition,
+      { name: input.name.trim(), sport: input.sport.replace(/-/g, '_') },
+      { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ),
   createEvent: ({ competitionId, ...input }: NewCompetitionEvent) => call<unknown>(at(API.createEvent, competitionId), input),
 
   createFixture: (input: NewFixture) => call<unknown>(API.createFixture, input),
@@ -51,4 +67,11 @@ export const organizerApi = {
   /** Asks the venue to update its readiness (it appears in the venue's activity feed). One key per submission. */
   requestReadinessUpdate: (readinessId: string, message: string) =>
     call<unknown>(at(API.requestReadinessUpdate, readinessId), { message }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+
+  /** Adds an organization reference to the organizer's directory. One key per submission. */
+  addParticipantOrganization: (input: NewParticipantOrganization) =>
+    call<unknown>(API.addParticipantOrganization, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** Invites an organization to take part in a competition. One key per submission. */
+  inviteParticipant: (input: ParticipantInvite) =>
+    call<unknown>(API.inviteParticipant, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
 }

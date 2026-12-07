@@ -1,86 +1,11 @@
-import { CircleAlert, X } from 'lucide-react'
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
-import { describeError } from '../../../api/resource'
+import { useId, useState, type FormEvent } from 'react'
 import type { Competition, CompetitionEventStatus, CountryCode, NewCompetition, NewCompetitionEvent, SportId } from '../api/types'
 import { Dialog } from '../components/Dialog'
+import { DialogFrame, Field } from '../components/FormDialog'
+import { useSubmission } from '../components/useSubmission'
 import { COUNTRIES } from '../countries'
 import { SPORT_LABELS } from '../format'
 import { EVENT_STATUS_LABELS } from './shared'
-
-const SAVE_FAILED = "We couldn't save this. Please try again."
-
-function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: ReactNode }) {
-  return (
-    <div className={`org-form__field${error ? ' is-invalid' : ''}`}>
-      <label htmlFor={id}>{label}</label>
-      {children}
-      {error && (
-        <p className="org-form__error" id={`${id}-error`}>
-          {error}
-        </p>
-      )}
-    </div>
-  )
-}
-
-interface DialogFrameProps {
-  titleId: string
-  title: string
-  onClose: () => void
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
-  submitLabel: string
-  saving: boolean
-  /** Why the server did not accept the submission. */
-  error: string
-  children: ReactNode
-}
-
-function DialogFrame({ titleId, title, onClose, onSubmit, submitLabel, saving, error, children }: DialogFrameProps) {
-  return (
-    <form className="org-form" onSubmit={onSubmit} noValidate aria-busy={saving}>
-      <header className="org-form__head">
-        <h2 id={titleId}>{title}</h2>
-        <button type="button" className="org-icon-button" onClick={onClose} aria-label="Close">
-          <X size={22} aria-hidden="true" />
-        </button>
-      </header>
-      <div className="org-form__grid">{children}</div>
-      {error && (
-        <p className="org-banner org-banner--critical" role="alert">
-          <CircleAlert size={20} aria-hidden="true" />
-          <span>{error}</span>
-        </p>
-      )}
-      <footer className="org-form__actions">
-        <button type="button" className="org-btn org-btn--secondary" onClick={onClose}>
-          Cancel
-        </button>
-        <button type="submit" className="org-btn org-btn--primary" disabled={saving}>
-          {saving ? 'Saving…' : submitLabel}
-        </button>
-      </footer>
-    </form>
-  )
-}
-
-/** Sends a validated form to the server; the dialog stays open with the reason if it is not accepted. */
-function useSubmission<T>(save: (input: T) => Promise<void>, onSaved: () => void) {
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  async function submit(input: T) {
-    setSaving(true)
-    setError('')
-    try {
-      await save(input)
-      onSaved()
-    } catch (failure) {
-      setError(describeError(failure, SAVE_FAILED))
-    } finally {
-      setSaving(false)
-    }
-  }
-  return { saving, error, submit, clearError: () => setError('') }
-}
 
 const SPORTS = Object.keys(SPORT_LABELS) as SportId[]
 
@@ -131,7 +56,7 @@ export function CreateCompetitionDialog({ open, onClose, onCreate }: CreateCompe
 
   return (
     <Dialog open={open} onClose={close} labelledBy={`${id}-title`}>
-      <DialogFrame titleId={`${id}-title`} title="Create Competition" onClose={close} onSubmit={submit} submitLabel="Create as Draft" saving={submission.saving} error={submission.error}>
+      <DialogFrame titleId={`${id}-title`} title="Create Competition" onClose={close} onSubmit={submit} submitLabel="Create Competition" saving={submission.saving} error={submission.error}>
         <Field id={`${id}-name`} label="Competition name" error={errors.name}>
           <input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? `${id}-name-error` : undefined} data-autofocus />
         </Field>
@@ -159,6 +84,9 @@ export function CreateCompetitionDialog({ open, onClose, onCreate }: CreateCompe
         <Field id={`${id}-end`} label="End date" error={errors.end}>
           <input id={`${id}-end`} type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} aria-invalid={Boolean(errors.end)} aria-describedby={errors.end ? `${id}-end-error` : undefined} />
         </Field>
+        <p className="org-po-hint" data-testid="competition-saved-fields">
+          The name and sport are saved now. Country and dates are not saved yet: they wait for the company&apos;s decision on competition details.
+        </p>
       </DialogFrame>
     </Dialog>
   )

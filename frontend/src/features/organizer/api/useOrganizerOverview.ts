@@ -20,3 +20,11 @@ export const useFixtures = () =>
 /** Venues & Readiness data. */
 export const useVenues = () =>
   useResource(organizerApi.venues, "We couldn't load venue readiness. Please try again.")
+
+/** Event-day coordination data (backend P12.2: not connected yet). */
+export const useEventDay = () =>
+  useResource(organizerApi.eventDay, "We couldn't load event-day coordination. Please try again.")
+
+/** Participating organizations (backend P5 participation and P12.3: not connected yet). */
+export const useParticipants = () =>
+  useResource(organizerApi.participants, "We couldn't load participating organizations. Please try again.")

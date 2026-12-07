@@ -33,7 +33,7 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 | P5.3 | Lifecycle transitions defined as data (allowed from/to pairs) | ⬜ Pending | A | P5.2; C01 | |
 | P5.4 | Services: create competition, create event, invite/accept/revoke participation | ⬜ Pending | A | P5.3, P4 | |
 | P5.5 | Event participation added to the policy engine as the second gate | ⬜ Pending | A | P5.2, P3.2 | |
-| P5.6 | Read endpoints with server-side filters and cursor pagination | ⬜ Pending | A | P5.5 | |
+| P5.6 | Read endpoints with server-side filters and cursor pagination | 🔄 In progress | A | P5.5 | (uncommitted: competitions and events, create and list) |
 | P5.7 | Competitions & Events screen endpoint, shaped like the frontend view model | ⬜ Pending | A | P5.6 | |
 
 ### P5.1 Reference data
@@ -81,7 +81,14 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 - Linking a venue or team reference to a real organization needs an authorized representative to accept. Never merge records on name or email alone (Doc 14 §02).
 
 ### P5.6 Read endpoints
-- `GET/POST /api/v1/competitions/`, `GET /api/v1/competitions/{id}/`, `POST /api/v1/competitions/{id}/events/`, participation endpoints, reference lists.
+- **First slice built (2026-12-07):**
+  - `GET /api/v1/competitions/` (`competition.view`): the acting organization's competitions, newest first, cursor pages.
+  - `POST /api/v1/competitions/` (`competition.create`, `Idempotency-Key` required): name and sport code; the owner comes from the workspace, never the body.
+  - `GET` and `POST /api/v1/competitions/{id}/events/` (`competition.view` / `event.create`): a competition's events, and scheduling one at a venue organization; another organization's competition is 404; a completed or cancelled competition answers 409 `competition_closed`.
+  - The permissions are granted to competition_director and organizer_coordinator (`backend/competitions/migrations/0002_permissions.py`).
+  - The Competitions page's "Create Competition" form is connected (name and sport saved; country and dates wait for C02).
+  - Code: `backend/competitions/api/`, `organizations.selectors` (`acting_organization`, `organization_by_public_id`). Tests: `backend/competitions/tests/test_api.py`, `test_event_api.py`, the permission matrix, `frontend/e2e/organizer/competitions.spec.ts`.
+- Still to do in P5.6: `GET /api/v1/competitions/{id}/`, participation endpoints, reference lists, filters (search, sport, region, status).
 - Filters: search, sport, region, status; events also by local date range and edition.
 - Stable sort (name or next event, then ID).
 

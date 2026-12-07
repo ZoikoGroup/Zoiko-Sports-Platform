@@ -7,8 +7,13 @@ repository contains:
   **Venue** (stadium / arena), **Team / Club** and **Individual** (participant / staff) — with
   registration, email verification, password reset, invitations and workspace switching;
 * the **Organizer workspace** (Overview, Action Center, Competitions & Events, Fixtures &
-  Schedule, Venues & Readiness). **Venues & Readiness runs on live data**; the other pages show
-  their layout with a "Live data isn't connected yet" notice until their backend phase lands;
+  Schedule, Venues & Readiness, Event-Day Coordination, Participating Organizations).
+  **Venues & Readiness runs on live data**; **Event-Day Coordination** shows live events,
+  venues and readiness (its run of show, incidents and live operations wait for backend
+  P12.2); **Participating Organizations** lists the venue organizations hosting your events
+  (clubs, partners, participation status, contacts and reviews wait for backend P5 and
+  P12.3); the other pages show their layout with a "Live data isn't connected yet" notice
+  until their backend phase lands;
 * a session-based **Django API** with roles and permissions as data, an append-only audit
   trail, an event outbox with its worker, an activity feed and venue readiness.
 
@@ -531,14 +536,33 @@ is optional and has a safe default.
   "Request an update"; `?status=`, `?competition=` and `?venue=<id>` open or filter
   directly; the Competition and Region filters scope every card on the page; the
   data refreshes every minute while the page is visible, on return to the tab and
-  on demand, with an "Updated" time and a quiet notice if a refresh fails). The
-  other sidebar modules render a "coming in a later build" page inside the same
-  shell.
+  on demand, with an "Updated" time and a quiet notice if a refresh fails) and
+  Event-Day Coordination (`/organizer/event-day`: the selected event with its
+  venue-local time, five summary figures, today's events with competition / venue /
+  readiness filters and five tabs, the run of show, Needs Your Decision, the
+  event-day checklist, the next event and the coordination hub; `?event=<id>`,
+  `?tab=` and the filters stay in the address. Events, start times, venues and
+  readiness come from `GET /api/v1/organizer/venues/`; the run of show, incidents,
+  on-schedule status and live operations read `eventDay` in `endpoints.ts`, which
+  stays `null` until backend P12.2, so they show "—" and say they are not
+  connected) and Participating Organizations (`/organizer/participants`: four summary
+  figures, the organization directory with competition / type / region / status filters
+  and a details panel, registration status, organizations requiring review, recent
+  activity, and the type and regional breakdowns; "Add Organization" and "Send Invite"
+  forms; `?org=<id>`, `?type=`, `?competition=` stay in the address. The venue
+  organizations hosting your events come from `GET /api/v1/organizer/venues/`; everything
+  that needs participation reads `participants`, `addParticipantOrganization` and
+  `inviteParticipant` in `endpoints.ts`, which stay `null` until backend P5 and P12.3, so
+  those parts show "—" or say they are not connected, and the forms report that saving
+  isn't available). The other sidebar modules render a "coming in a later build" page
+  inside the same shell.
 * **Organizer data** (`frontend/src/features/organizer/api/`): there is no
   sample data. Pages read and write only through `organizerApi.ts`, which
   runs the operations listed in `endpoints.ts`. An entry is filled in when its
   backend phase delivers it: today **`venues` and `requestReadinessUpdate`** are
-  connected (P12.1) and the other 11 are `null`. A page whose entry is `null`
+  connected (P12.1), **`createCompetition`** is connected (P5.6: name and sport are
+  saved; country and dates wait for decision C02), and the other 14 (including
+  `eventDay`, P12.2, and the three participation entries, P5/P12.3) are `null`. A page whose entry is `null`
   shows its layout with "—" figures, empty lists and a "Live data isn't
   connected yet" notice, and its form submissions report that saving is not
   available. API responses in the backend's snake_case are mapped onto the
