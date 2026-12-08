@@ -31,9 +31,9 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 | P5.1 | Reference data: sports, countries, regions, time zones | ⬜ Pending | A | P3; C02 | |
 | P5.2 | Competition, event and event-participation tables | 🔄 In progress | A | P5.1; C01 | PR #7 (subset) |
 | P5.3 | Lifecycle transitions defined as data (allowed from/to pairs) | ⬜ Pending | A | P5.2; C01 | |
-| P5.4 | Services: create competition, create event, invite/accept/revoke participation | ⬜ Pending | A | P5.3, P4 | |
+| P5.4 | Services: create competition, create event, invite/accept/revoke participation | 🔄 In progress | A | P5.3, P4 | PR #7 (create, schedule); 4fc0f2c (409 on a closed competition) |
 | P5.5 | Event participation added to the policy engine as the second gate | ⬜ Pending | A | P5.2, P3.2 | |
-| P5.6 | Read endpoints with server-side filters and cursor pagination | 🔄 In progress | A | P5.5 | (uncommitted: competitions and events, create and list) |
+| P5.6 | Read endpoints with server-side filters and cursor pagination | 🔄 In progress | A | P5.5 | 4fc0f2c (branch `vivekkumar`, not yet in a PR): list and create competitions and events |
 | P5.7 | Competitions & Events screen endpoint, shaped like the frontend view model | ⬜ Pending | A | P5.6 | |
 
 ### P5.1 Reference data
@@ -73,7 +73,8 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 - Create competition (Doc 14 §03): display name 1–120 characters, sport ID, plus country and IANA zone if C02 adopts Doc 14. The owner always comes from the session.
 - Duplicate names only warn. Sport becomes fixed once the first fixture exists.
 - **Already present (from P12.1, D-047):** `competitions.services.create_competition()` and `schedule_event()` (audited, publishing `competition.created` / `event.scheduled`), plus the `ensure_*` helpers the demo seed uses.
-- Not present: edits, transitions, cancellation, participation (invite/accept/revoke), reference records and the HTTP layer.
+- **Reachable over HTTP since 4fc0f2c (P5.6 first slice):** both services, behind `competition.create` and `event.create`; `schedule_event` now refuses a completed or cancelled competition (409 `competition_closed`).
+- Not present: edits (with `ETag`/`If-Match`), transitions, cancellation, participation (invite/accept/revoke), reference records, duplicate-name warnings.
 - **Unblocks:** P12.12 (readiness checklist set-up needs events created through the API).
 
 ### P5.5 Participation as the second gate
@@ -94,7 +95,19 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 
 ### P5.7 Screen endpoint
 - `GET /api/v1/organizer/competitions/`, one permission-filtered call that fills the page. Planned location: `backend/workspaces/organizer/competitions.py` (one file per screen).
-- Connect the page: set the entries in `frontend/src/features/organizer/api/endpoints.ts` (`competitions`, `createCompetition`, `createEvent`) and map fields in `organizerApi.ts`.
+- Connect the page: set the entries in `frontend/src/features/organizer/api/endpoints.ts` (`competitions`, `createEvent`; `createCompetition` is already connected) and map fields in `organizerApi.ts`.
+
+### What the built Competitions page needs (audit 2026-12-08)
+The page was built before the API. Compared with the API today (detail in [architecture.md](../architecture.md), "What the built pages need from the backend"):
+
+| Need | API today | Change | Work package |
+|---|---|---|---|
+| Directory rows: country, region, city, time zone, start and end dates, organization count, events, history | List returns id, name, sport, status, version, created date | Screen endpoint; `Competition` gains country and dates (C02); organization count from participation | P5.7, P5.2 |
+| Status labels | Backend `planned/active/completed/cancelled`; events `scheduled/completed/cancelled` | Follow C01's lifecycle; until then map in `organizerApi.ts` (conflict 19) | P5.3 |
+| "Create Event" form | `POST competitions/{id}/events/` needs `venue_id`, city, country, region, IANA zone, start with offset | **New:** venue lookup (`GET` the venue organizations the organizer may use, later reference venues); the form collects a venue from that list, a time and a time zone; send an `Idempotency-Key` | P5.6, P5.2 (reference venues, C01) |
+| "Create Competition" country and dates | Name and sport only | Add fields when C02 closes | P5.4 |
+| Filters and counts (search, sport, status, region; upcoming, awaiting review) | Computed in the browser over loaded rows | Server filters and totals | P5.6, P5.7 |
+| Recent updates | — | Read `GET activity/` (exists) | P5.7 |
 
 ## Exit criteria
 

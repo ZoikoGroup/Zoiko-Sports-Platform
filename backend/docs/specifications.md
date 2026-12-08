@@ -24,7 +24,7 @@ When sources disagree, the higher one wins (D-048):
 
 | # | Document (reference) | What it specifies | Work packages | Backend today |
 |---|---|---|---|---|
-| 01 | Competitions & Events (ZS-CO-WF-001) | Domain model, lifecycles, create competition and event, sport and geography catalogue; tests T01–T08 | P5.1–P5.7 | 🟡 `Competition` and `Event` subset (D-047); no API |
+| 01 | Competitions & Events (ZS-CO-WF-001) | Domain model, lifecycles, create competition and event, sport and geography catalogue; tests T01–T08 | P5.1–P5.7 | 🟡 `Competition` and `Event` subset (D-047); list and create competitions and events over HTTP (P5.6 first slice, `4fc0f2c`); no edits, transitions, participation or reference data |
 | 02 | Fixtures & Schedule (ZS-CO-WF-002) | Fixtures, immutable revisions, change requests, review, publication, conflicts, venue confirmation, club consultation | P6.1–P6.6 | ⬜ |
 | 03 | Venues & Readiness (ZS-CO-WF-003) | Organizer review, venue side, update-request lifecycle, check states, mandatory-only aggregation; tests R01–R10 | P12.1, P12.8–P12.15 | 🟡 Organizer view and update requests (P12.1) |
 | 04 | Notifications & Acknowledgments (ZS-CO-WF-004) | Notices, delivery attempts, acknowledgment per revision, preferences, reminders and escalation; tests N01–N10 | P7.1–P7.5 | ⬜ (activity feed only) |
@@ -50,11 +50,11 @@ reconciliation (PIL-01, C13) finds a specific unmet requirement.
 |---|---|---|---|
 | Overview | 06 | P9 | ⬜ |
 | Action Center | 05 | P8 | ⬜ |
-| Competitions & Events | 01 | P5 | 🟡 tables only |
+| Competitions & Events | 01 | P5 | 🟡 "Create Competition" saves (name, sport); directory and "Create Event" not connected |
 | Fixtures & Schedule | 02 | P6 | ⬜ |
 | Venues & Readiness | 03 | P12.1, P12.9–P12.15 | 🟡 live for viewing and requesting updates |
-| Event-Day Coordination | 07 | P12.2 | ⬜ |
-| Participating Organizations | Partly: 01 (venue and team references), 08 (sharing), 10 | P12.3 | ⬜ **not fully specified** |
+| Event-Day Coordination | 07 | P12.2 | 🟡 events, readiness and decisions from the readiness data; run of show and exceptions ⬜ |
+| Participating Organizations | Partly: 01 (venue and team references), 08 (sharing), 10 | P12.3 | 🟡 venue organizations from the readiness data; clubs, invitations ⬜ **not fully specified** |
 | Reports & Analytics | 11 | P12.4 | ⬜ |
 | Team & Access | 08 | P12.3 | 🟡 invitations and memberships exist; no management API |
 | Content & Resources | — | — | **No specification** |
@@ -118,6 +118,8 @@ The table compares the code today with the documents. No row changes code until 
 | 16 | Pilot load | ARCH: 25 live events, 20,000 subscriptions, 500 events/s | Doc 15: 50 users, 10 requests/s, 30/s bursts for 5 min, 2-hour soak | C09 → P11.2 |
 | 17 | Stale edits | `409 version_conflict`, version sent in the body (D-015) | Docs 02–13: 409 or 412 with ETag / If-Match | P5.4 adds ETag (already planned in D-015) |
 | 18 | Staff access | Django admin off (D-043), operator commands | Doc 12: separate staff realm with MFA, 5 staff roles, time-limited approved access | C12 → P12.6 |
+| 19 | Status labels on the pages | Backend: competition `planned/active/completed/cancelled`, event `scheduled/completed/cancelled` | Frontend Competitions page: competition `draft/scheduled/preparing/active/completed`, event `confirmed/planning/draft` (built from the design, before Docs 01 and 14) | C01 → P5.3; the page follows the closed lifecycle, mapped in `organizerApi.ts` |
+| 20 | Competition and event dates | `Competition` has no dates or country; `Event` has a start only | Overview and Competitions pages show start and end dates and monthly trends; Doc 01 has dates and "to be decided" in draft; Doc 14 adds country | C01, C02 → P5.2 |
 
 ## Document tests and where they run
 

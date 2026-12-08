@@ -5,8 +5,10 @@ How the backend is organised today, what each part does, and where the 16 close-
 [conventions.md](conventions.md); exact request and response shapes are in
 [`backend/openapi.yaml`](../openapi.yaml).
 
-Checked against the code on branch `vivekkumar` at `04bbbfd` (2026-12-04): 8 modules,
-21 API paths in the contract plus 2 health probes, 10 event types, 359 backend tests.
+Checked against the code on branch `vivekkumar` at `2ffc02d` (2026-12-08): 10 modules
+(`platform_core`, `accounts`, `organizations`, `access`, `audit`, `outbox`, `activity`,
+`competitions`, `readiness`, `workspaces`), 21 API paths in the contract plus 2 health probes,
+11 permissions, 374 backend tests (96% coverage), 278 browser tests passing.
 
 ## One app, modules inside it
 
@@ -41,7 +43,7 @@ module's `services`, `selectors` and `events` (D-041). Never its models, API or 
 | `audit` | ✅ | P3 | A | Append-only audit trail | ARCH, Doc 12 |
 | `outbox` | ✅ | P4 | B | Transactional outbox and worker | ARCH, Doc 15 |
 | `activity` | ✅ | P4 | B | Permission-scoped activity feed | ARCH |
-| `competitions` | 🟡 subset | P5 (started for P12.1, D-047) | A | Competitions and events; next participation, editions, transitions | Docs 01, 14 |
+| `competitions` | 🟡 subset + first API | P5 (started for P12.1, D-047; HTTP in P5.6) | A | Competitions and events, list and create over HTTP; next participation, editions, transitions, edits | Docs 01, 14 |
 | `readiness` | 🟡 organizer side | P12.1 | A | Venue readiness: checklists, evidence records, reviews, update requests | Doc 03 |
 | `workspaces` | 🟡 1 screen | P5–P12 | page owner | Screen endpoints, one file per page; owns no tables | Docs 01–13 |
 | `reference` | ⬜ | P5.1 | A | Sports, countries (ISO 3166), regions (UN M49), time zones (IANA) | Docs 01, 14 (C02) |
@@ -155,6 +157,23 @@ counters (P9), then live updates (P10). Each step is a consumer that tolerates d
 | Admin | Django admin off unless switched on (D-043) | Replaced by the staff console (P12.6) |
 | Supply chain | `pip-audit`, `npm audit` and an image scan in CI | ASVS 5.0 Level 2 review and an independent penetration test (P11.1, Doc 16 PIL-05) |
 
+### Security gaps found in the code (2026-12-08 audit)
+
+Verified against the code; none is covered by a test today. Owner work package in brackets.
+Fix the first one before any deployment that is reachable without the nginx proxy.
+
+| # | Gap | Evidence | Effect | Fix |
+|---|---|---|---|---|
+| S1 | `DJANGO_NUM_PROXIES=0` becomes `None` | `config/settings.py` line 215 (`int(...) or None`) | With `None`, Django REST framework keys rate limits on the client-supplied `X-Forwarded-For` header, so a caller can change it on every request and avoid the sign-in and invitation limits | Keep 0 as 0; test that a forged header does not reset the counter (P11.1, can be done now) |
+| S2 | Rate-limit counters are per process unless `DJANGO_CACHE_DIR` is set | `config/settings.py` lines 193–199 | Several workers each count separately; the effective limit multiplies | Shared cache (database or Redis) in every deployed environment (P10.3 / P11.5) |
+| S3 | No per-account lockout or back-off | `accounts` sign-in views: throttling is per client address only | Password guessing spread over many addresses is not slowed | Per-account failure counter with back-off and an audit entry (P11.1) |
+| S4 | No MFA | — | Doc 12 requires MFA for staff; Doc 08 a fresh sign-in for privileged grants | P12.6 (C12), P12.3 |
+| S5 | No HSTS or Content-Security-Policy headers | `config/settings.py` has no `SECURE_HSTS_*`; `frontend/nginx.conf` sets nosniff, frame, referrer and permissions headers but no CSP or HSTS | Weaker protection against downgrade and script injection | Set in production settings and nginx (P11.5) |
+| S6 | No idle session timeout | `SESSION_COOKIE_AGE` only (D-031) | A remembered session lasts 14 days regardless of activity | Policy decision with C11; P11.1 |
+| S7 | Development defaults for `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` | `config/settings.py` lines 64, 185 | Safe locally; a production start without the variables would refuse all traffic or trust localhost | Fail fast when `DEBUG` is off and they are unset (P11.5) |
+| S8 | The frontend opens the Organizer workspace by organization kind, not by permission | `frontend/src/auth/roles.ts` (`isOrganizer`) | Not a data leak (every endpoint checks permissions), but a member with no organizer permissions sees an empty workspace | Gate on the session's permissions (D-045) when P12.3 adds the 11 roles |
+| S9 | SMTP has no timeout and no implicit-TLS option | `config/settings.py` line 292 (`EMAIL_USE_TLS` only) | A slow mail server can hold a request; port 465 providers cannot be used | Add `EMAIL_TIMEOUT` and `EMAIL_USE_SSL` with C07 (P7.2) |
+
 ## Integrations
 
 | Integration | Today | Decision |
@@ -190,7 +209,37 @@ Nothing is procured until C10 closes. P11 carries the work.
   actions through **resource endpoints** (`/api/v1/competitions/…`).
 - A page goes live only when its phase is accepted. Its entries in
   `frontend/src/features/organizer/api/endpoints.ts` are filled in then, and not before.
-  Today 2 of the 13 entries are connected (`venues`, `requestReadinessUpdate`).
+  Today 3 of the 17 entries are connected: `venues`, `requestReadinessUpdate` (P12.1) and
+  `createCompetition` (P5.6, on `vivekkumar`). The other 14 are `null`, and their pages show an
+  empty or "not available" state, never sample data.
+- Several pages that are only partly connected also read the Venues & Readiness response:
+  Event-Day and Participating Organizations.
+
+### What the built pages need from the backend (2026-12-08 audit)
+
+Each row compares a built page with the API today. The frontend view-model shapes are in
+`frontend/src/features/organizer/api/types.ts`; the mapping is in `organizerApi.ts`. A ✅ means
+nothing is missing for what the page shows today.
+
+| Page | Connected today | Backend changes the page needs | Work package |
+|---|---|---|---|
+| Sign-in, workspace chooser, invitations | ✅ all 14 calls (`frontend/src/api/auth.ts`) | None for Phase 1 as built. Self-service invitations need a new API (operators use `manage.py organizations` today) | P12.3 (P2.7) |
+| Shell (sidebar badge, notification bell, top-bar search) | Reads `overview` (null) on every page | Unread notices and a mark-as-read action (P7.4); the Action Centre open count (P8.4); **server search** over competitions, teams, venues and organizations: the top bar searches only loaded Overview events and page names today (P9.2) | P7, P8, P9 |
+| Overview | ✗ `overview` | One screen endpoint: header KPIs with % change, upcoming events with start/end/time zone, 12 monthly competition counts, participation totals, alerts, tasks by module, recent updates. **Note:** "end" times and monthly trends need competition and event end dates, which the tables do not have (P5.2, C02) | P9.1, P5.2 |
+| Action Center | ✗ `actionCenter` | Screen endpoint with totals, the action queue (priority, due, module), approval groups, alerts and deadlines; **server paging** ("View all" expands only loaded rows) | P8.4 |
+| Competitions & Events | 🟡 `createCompetition` | (1) **Directory read model:** the list returns only id, name, sport, status, version and created date; the page also needs country, region, city, time zone, start and end dates, organization count, events and history: the P5.7 screen endpoint plus country and dates on `Competition` (C02). (2) **Status values differ:** backend `planned/active/completed/cancelled` and `scheduled/completed/cancelled`; the page uses `draft/scheduled/preparing/active/completed` and `confirmed/planning/draft` (C01 decides; until then map in `organizerApi.ts`). (3) **Create Event:** `POST competitions/{id}/events/` exists, but the form collects a free-text venue and a date, while the API needs `venue_id`, city, country, region, IANA zone and an offset start. Needs a **venue lookup endpoint** (venue organizations and, after C01, reference venues) and a form change. (4) Create Competition saves only name and sport; country and dates wait for C02. (5) Server-side filters (search, sport, status, region) and counts (upcoming, awaiting review) are computed in the browser today | P5.1, P5.2, P5.6, P5.7 |
+| Fixtures & Schedule | ✗ all 6 entries | Fixtures with published revisions, a pending change with base and expected versions (409/412 on stale), conflict list, recipients, and **the actions this user may take per fixture** (the page expects the server to say). Import Schedule (file upload) and Sync Calendar (calendar feed) are not specified | P6.1–P6.5; import and calendar: C13 |
+| Venues & Readiness | ✅ `venues`, `requestReadinessUpdate` | Every field the page reads is returned. **Scale:** the page recomputes summary and region totals in the browser so filters apply, which works only while the whole list is sent unpaged; P12.13 must return filter-aware totals or accept filters on the server. Review actions (accept / request changes) need P12.10 | P12.10, P12.13 |
+| Event-Day Coordination | 🟡 via `venues` | Coordination sessions, run of show, exceptions and on-schedule status (`eventDay`, shape `EventDayData`); "Log exception" needs a write endpoint. The event list comes from readiness today, so events without readiness set-up are missing: an event list for the organizer's day (competitions API or the P12.2 screen endpoint) fixes it | P12.2 (C08) |
+| Participating Organizations | 🟡 via `venues` | Clubs, federations and partners with participation status, contacts, reviews and activity (`participants`); "Add Organization" and "Send Invite" writes (email); directory export (P12.4). **Frontend follow-up when connected:** the page's refresh re-reads only the venues data (`ParticipantsPage.tsx`, `refresh={venues.refresh}`), so it must also refresh `participants` | P5.2 participation, P12.3 (C13) |
+| Reports, Team & Access, Settings and 11 other sidebar entries | Placeholder page (`ModulePage.tsx`) | Not built in the frontend yet; backend specified in P12.3, P12.4, P12.7; Content, Communications, Sponsorships, Documents, Help have no specification (C13) | P12 |
+
+Cross-cutting needs the pages show:
+
+- **Live data:** pages poll every 60 seconds while visible (`frontend/src/features/organizer/venues/useAutoRefresh.ts`). That is the stand-in until server push (P10.2); the backend must keep screen endpoints cheap enough for that rate (P10.1, P12.13).
+- **Idempotency:** every create the frontend sends carries an `Idempotency-Key`. Two pending entries (`createFixture`, `createEvent`) must add one when connected.
+- **Permissions in the session:** buttons are hidden by the session's permission list (D-045), so every new write needs its permission code in that list and in the permission matrix test.
+- **Activity feed:** `GET activity/` exists but no page uses it yet. The Recent Updates panels should read it instead of waiting for each screen endpoint.
 - The Venue, Club/Team and Internal Administration workspaces (Docs 09, 10, 12) get their own
   screen endpoints under `/api/v1/venue/…`, `/api/v1/club/…` and a separate staff path (P12.5,
   P12.6).

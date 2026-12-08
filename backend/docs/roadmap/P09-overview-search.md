@@ -61,8 +61,11 @@ required", never 100%. When data is missing it says Unavailable, never 0.
   - preview rows (Needs Attention top 3, Upcoming fixtures first 5);
   - the drill-down filters, which open the exact records counted.
 
+- **Frontend note (audit 2026-12-08):** the Organizer shell loads Overview on every page, for the sidebar badge and the notification bell (`frontend/src/features/organizer/layout/OrganizerLayout.tsx`). Keep this endpoint cheap, or give the shell its own small counts endpoint (with P7.4 and P8.4) so other pages do not pay for the full Overview.
+
 ### P9.3 Search
 - Planned code: new module `backend/search/` (GIN indexes on search vectors). Results come only from events the user takes part in.
+- **Frontend note (audit 2026-12-08):** the top-bar search promises competitions, teams, venues and organizations, but today it matches only the loaded Overview events and page names in the browser. Connecting it needs `GET /api/v1/search/?q=` and a new `endpoints.ts` entry.
 
 ## Exit criteria
 

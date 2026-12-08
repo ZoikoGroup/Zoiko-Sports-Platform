@@ -57,6 +57,7 @@ Older sources: ARCH §8/§9.5; FSD T19, T20, T29, T35, T36.
 - OWASP ASVS 5.0 Level 2 (Doc 15 INF-05, Doc 16 PIL-05) and the API Top 10 mapped to every route; the permission matrix (P3.8) proves coverage.
 - An independent penetration test, then fixes and a retest. No critical or high finding may stay open at launch.
 - Data map, retention and data location approved by Legal (C11).
+- **Gaps already found in the code** (audit 2026-12-08; S1–S9 in [architecture.md](../architecture.md), "Security gaps found in the code"): forged `X-Forwarded-For` bypasses the rate limits when `DJANGO_NUM_PROXIES=0` (S1, fix first, needs no decision); per-process rate-limit counters (S2); no per-account lockout (S3); no MFA (S4); no HSTS or CSP (S5); no idle timeout (S6); development host defaults (S7); organizer gate by organization kind (S8); SMTP timeout and implicit TLS (S9). Each fix comes with a test.
 
 ### P11.2 Load tests
 - At Doc 15's pilot envelope (table above), mixing reads, writes and worker load. It replaces ARCH's proposal of 25 live events, 20,000 subscriptions and 500 events/s (conflict 16 in [specifications.md](../specifications.md)).
