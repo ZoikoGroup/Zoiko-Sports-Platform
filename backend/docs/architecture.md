@@ -159,20 +159,20 @@ counters (P9), then live updates (P10). Each step is a consumer that tolerates d
 
 ### Security gaps found in the code (2026-12-08 audit)
 
-Verified against the code; none is covered by a test today. Owner work package in brackets.
-Fix the first one before any deployment that is reachable without the nginx proxy.
+Verified against the code. Owner work package in brackets. S1, S7 and S9 are fixed (2026-12-08,
+with tests in `platform_core/tests/test_foundation.py` and `accounts/tests.py`); the rest are open.
 
 | # | Gap | Evidence | Effect | Fix |
 |---|---|---|---|---|
-| S1 | `DJANGO_NUM_PROXIES=0` becomes `None` | `config/settings.py` line 215 (`int(...) or None`) | With `None`, Django REST framework keys rate limits on the client-supplied `X-Forwarded-For` header, so a caller can change it on every request and avoid the sign-in and invitation limits | Keep 0 as 0; test that a forged header does not reset the counter (P11.1, can be done now) |
+| S1 ✅ | `DJANGO_NUM_PROXIES=0` became `None` (fixed: now read with `env_int`, 0–5, never `None`) | was `config/settings.py` line 215 (`int(...) or None`) | With `None`, Django REST framework keys rate limits on the client-supplied `X-Forwarded-For` header, so a caller can change it on every request and avoid the sign-in and invitation limits | Keep 0 as 0; test that a forged header does not reset the counter (P11.1, can be done now) |
 | S2 | Rate-limit counters are per process unless `DJANGO_CACHE_DIR` is set | `config/settings.py` lines 193–199 | Several workers each count separately; the effective limit multiplies | Shared cache (database or Redis) in every deployed environment (P10.3 / P11.5) |
 | S3 | No per-account lockout or back-off | `accounts` sign-in views: throttling is per client address only | Password guessing spread over many addresses is not slowed | Per-account failure counter with back-off and an audit entry (P11.1) |
 | S4 | No MFA | — | Doc 12 requires MFA for staff; Doc 08 a fresh sign-in for privileged grants | P12.6 (C12), P12.3 |
 | S5 | No HSTS or Content-Security-Policy headers | `config/settings.py` has no `SECURE_HSTS_*`; `frontend/nginx.conf` sets nosniff, frame, referrer and permissions headers but no CSP or HSTS | Weaker protection against downgrade and script injection | Set in production settings and nginx (P11.5) |
 | S6 | No idle session timeout | `SESSION_COOKIE_AGE` only (D-031) | A remembered session lasts 14 days regardless of activity | Policy decision with C11; P11.1 |
-| S7 | Development defaults for `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` | `config/settings.py` lines 64, 185 | Safe locally; a production start without the variables would refuse all traffic or trust localhost | Fail fast when `DEBUG` is off and they are unset (P11.5) |
+| S7 ✅ | Development defaults for `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` (fixed: with `DEBUG` off both are required, `env_list_required_in_production` in `config/settings.py`; the Docker worker and image build now pass them) | `config/settings.py` lines 64, 185 | Safe locally; a production start without the variables would refuse all traffic or trust localhost | Fail fast when `DEBUG` is off and they are unset (P11.5) |
 | S8 | The frontend opens the Organizer workspace by organization kind, not by permission | `frontend/src/auth/roles.ts` (`isOrganizer`) | Not a data leak (every endpoint checks permissions), but a member with no organizer permissions sees an empty workspace | Gate on the session's permissions (D-045) when P12.3 adds the 11 roles |
-| S9 | SMTP has no timeout and no implicit-TLS option | `config/settings.py` line 292 (`EMAIL_USE_TLS` only) | A slow mail server can hold a request; port 465 providers cannot be used | Add `EMAIL_TIMEOUT` and `EMAIL_USE_SSL` with C07 (P7.2) |
+| S9 ✅ | SMTP had no timeout and no implicit-TLS option (fixed: `DJANGO_EMAIL_TIMEOUT`, default 10 s; `DJANGO_EMAIL_USE_SSL` for port 465; both TLS and SSL refused) | `config/settings.py` line 292 (`EMAIL_USE_TLS` only) | A slow mail server can hold a request; port 465 providers cannot be used | Add `EMAIL_TIMEOUT` and `EMAIL_USE_SSL` with C07 (P7.2) |
 
 ## Integrations
 

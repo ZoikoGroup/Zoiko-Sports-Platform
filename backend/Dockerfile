@@ -25,12 +25,14 @@ RUN pip install --require-hashes -r requirements.txt
 
 COPY . .
 
-# Static files for the Django admin (served by WhiteNoise). The throwaway key only
-# satisfies settings at build time; the runtime key comes from the entrypoint.
+# Static files for the Django admin (served by WhiteNoise). The throwaway key, host
+# and origin only satisfy settings at build time; the runtime values come from the
+# environment (docker-compose.yml) and the entrypoint.
 # No database is contacted during the build.
 RUN sed -i 's/\r$//' docker-entrypoint.sh \
     && chmod +x docker-entrypoint.sh \
-    && DJANGO_SECRET_KEY=build-only DJANGO_DEBUG=false python manage.py collectstatic --noinput -v 0 \
+    && DJANGO_SECRET_KEY=build-only DJANGO_DEBUG=false DJANGO_ALLOWED_HOSTS=build-only \
+       DJANGO_CSRF_TRUSTED_ORIGINS=http://build-only python manage.py collectstatic --noinput -v 0 \
     && mkdir -p /app/data \
     && chown -R app:app /app/data
 

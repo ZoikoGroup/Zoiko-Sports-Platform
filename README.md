@@ -450,7 +450,7 @@ is optional and has a safe default.
 | `ZS_SEED_DEMO` | `false` | Create the fictional demo accounts on start |
 | `ZS_DEMO_PASSWORD` | — | Required when seeding; must pass Django's password rules |
 | `DJANGO_EMAIL_BACKEND` | console | `django.core.mail.backends.smtp.EmailBackend` for real email |
-| `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD`, `DJANGO_EMAIL_USE_TLS` | — | SMTP settings |
+| `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD`, `DJANGO_EMAIL_USE_TLS`, `DJANGO_EMAIL_USE_SSL`, `DJANGO_EMAIL_TIMEOUT` | — | SMTP settings (port 587 STARTTLS by default; `DJANGO_EMAIL_USE_SSL=true` for port 465; timeout 10 s) |
 | `AUTH_GOOGLE_CLIENT_ID`, `AUTH_MICROSOFT_CLIENT_ID`, `AUTH_APPLE_CLIENT_ID`, `AUTH_SSO_METADATA_URL`, `AUTH_PASSKEYS_ENABLED` | — | Mark federated sign-in / passkeys as configured (see §10) |
 | `VITE_LINK_PRIVACY`, `VITE_LINK_TERMS`, `VITE_LINK_SECURITY`, `VITE_LINK_ACCESSIBILITY`, `VITE_LINK_HELP` | — | Footer link targets, baked in at image build time |
 
@@ -460,8 +460,8 @@ is optional and has a safe default.
 | --- | --- | --- |
 | `DJANGO_DEBUG` | `false` | Development mode. Off unless set to `true`; `.env.example` turns it on for local work, the Docker stack always sets `false`, CI sets `true` for its checks |
 | `DJANGO_SECRET_KEY` | dev-only key when `DEBUG` | **Required** when `DEBUG` is off |
-| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
-| `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated origins |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` when `DEBUG` | Comma-separated. **Required** when `DEBUG` is off |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` when `DEBUG` | Comma-separated origins. **Required** when `DEBUG` is off |
 | `DJANGO_SECURE_COOKIES` | `not DEBUG` | HTTPS-only session and CSRF cookies |
 | `DATABASE_HOST`, `DATABASE_PORT` | `127.0.0.1`, `5432` | PostgreSQL server (`.env.example` sets port `5433` for the Docker database) |
 | `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD` | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Database credentials; fall back to the container variables, then `zoiko` / empty |
@@ -475,7 +475,8 @@ is optional and has a safe default.
 | `DJANGO_LOG_FORMAT` | `text` with `DEBUG`, else `json` | `json` = one JSON object per line |
 | `DJANGO_LOG_LEVEL` | `INFO` | Root log level |
 | `DJANGO_CACHE_DIR` | *(in-memory)* | Shared file cache (needed with several app-server workers) |
-| `DJANGO_NUM_PROXIES` | `0` | Reverse proxies in front of the API (throttling keys on the real client IP) |
+| `DJANGO_NUM_PROXIES` | `0` | Reverse proxies in front of the API (0–5). Rate limits key on the address the last proxy added to `X-Forwarded-For`; with `0` the header is ignored, so a client cannot forge its address |
+| `DJANGO_EMAIL_USE_SSL`, `DJANGO_EMAIL_TIMEOUT` | `false`, `10` | Implicit TLS for port 465 (instead of `DJANGO_EMAIL_USE_TLS`); seconds before a slow mail server gives up |
 | `FRONTEND_URL` | `http://localhost:5173` | Base URL for links in emails |
 | `AUTH_THROTTLE_RATE` | `10/min` | Rate limit for the auth endpoints |
 | `API_PAGE_SIZE` | `25` | Default rows per page on list endpoints |

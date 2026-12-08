@@ -81,9 +81,9 @@ the backend". The changes that affect the backend design, not just more endpoint
 ## Security gaps found in the code
 
 Nine gaps, S1–S9, with evidence and fixes: [architecture.md](architecture.md), "Security gaps
-found in the code". **S1 is a real defect that needs no decision:** with
-`DJANGO_NUM_PROXIES=0` the setting becomes `None`, and a caller can bypass the sign-in and
-invitation rate limits by forging `X-Forwarded-For` (`config/settings.py` line 215).
+found in the code". **Fixed 2026-12-08:** S1 (a forged `X-Forwarded-For` could bypass the
+sign-in and invitation rate limits), S7 (production start without hosts and origins) and S9
+(mail timeout and port 465). Open: S2–S6 and S8, each with its work package.
 
 ## Implementation order (validated against the built pages, 2026-12-08)
 
@@ -101,7 +101,7 @@ take the next platform step that needs none. Each step needs only the steps abov
 decision named. "→ page" marks where a built page becomes fully live.
 
 **Stage 0: now**
-- [ ] 1. **S1** rate-limit bypass, with a test; then S7, S9.
+- [x] 1. **S1** rate-limit bypass, with a test; then S7, S9. Done 2026-12-08.
 - [ ] 2. **Merge `vivekkumar` → `main`.** The tracker check refuses `[P5.6]` while P5.6 is 🔄: set the first slice to 👀 and move the rest to a new work package, or merge as `[P12.1]` and send P5.6 later.
 
 **Stage 1: no company decision**
