@@ -15,16 +15,26 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from organizations.selectors import acting_organization, organization_by_public_id
+from organizations.selectors import acting_organization, active_venues, organization_by_public_id
 from platform_core.authorization import RequirePermission, deny
 from platform_core.errors import ApiError
+from platform_core.filtering import parse_query_params
 from platform_core.idempotency import idempotent
 from platform_core.openapi import IDEMPOTENCY_KEY_PARAMETER, error_responses
 from platform_core.pagination import CursorPage
 from platform_core.workspace import HasWorkspaceContext, require_workspace_context
 
 from .. import policies, selectors, services
-from .serializers import CompetitionInputSerializer, CompetitionSerializer, EventInputSerializer, EventSerializer
+from .serializers import (
+    CompetitionFilters,
+    CompetitionInputSerializer,
+    CompetitionSerializer,
+    EventFilters,
+    EventInputSerializer,
+    EventSerializer,
+    VenueFilters,
+    VenueOptionSerializer,
+)
 
 CanView = RequirePermission(policies.VIEW)
 CanCreate = RequirePermission(policies.CREATE)
@@ -45,16 +55,19 @@ class CompetitionListCreateView(APIView):
         tags=["competitions"],
         summary="Your organization's competitions",
         description=(
-            "The competitions the acting organization owns, newest first, in cursor pages. Needs an "
-            "organization workspace whose role grants `competition.view`; other organizations' "
-            "competitions are never included."
+            "The competitions the acting organization owns, newest first, in cursor pages, each with its "
+            "event count and first and last event start. Filters: `q` (name), `sport`, `status`, `region` "
+            "(has an event there). Needs an organization workspace whose role grants `competition.view`; "
+            "other organizations' competitions are never included."
         ),
+        parameters=[CompetitionFilters],
         responses={200: CompetitionSerializer(many=True), **error_responses(400, 401, 403)},
     )
     def get(self, request: Request) -> Response:
         context = require_workspace_context(request)
+        filters = parse_query_params(request, CompetitionFilters)
         paginator = self.pagination_class(ordering=("-created_at", "-id"))
-        page = paginator.paginate_queryset(selectors.visible_competitions(context), request, view=self)
+        page = paginator.paginate_queryset(selectors.visible_competitions(context, **filters), request, view=self)
         return paginator.get_paginated_response(CompetitionSerializer(page, many=True).data)
 
     @extend_schema(
@@ -83,7 +96,28 @@ class CompetitionListCreateView(APIView):
             sport=serializer.validated_data["sport"],
             actor=request.user,
         )
-        return Response(CompetitionSerializer(competition).data, status=status.HTTP_201_CREATED)
+        # Read back through the selector so the response has the same shape as the list.
+        created = selectors.visible_competition(context, competition.public_id)
+        return Response(CompetitionSerializer(created).data, status=status.HTTP_201_CREATED)
+
+
+class CompetitionDetailView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkspaceContext, CanView]
+
+    @extend_schema(
+        tags=["competitions"],
+        summary="One of your organization's competitions",
+        description=(
+            "One competition of the acting organization, with its event count and first and last event "
+            "start. Needs `competition.view`; another organization's competition answers 404."
+        ),
+        responses={200: CompetitionSerializer, **error_responses(401, 403, 404)},
+    )
+    def get(self, request: Request, competition_id: UUID) -> Response:
+        competition = selectors.visible_competition(require_workspace_context(request), competition_id)
+        if competition is None:
+            deny(visible=False)
+        return Response(CompetitionSerializer(competition).data)
 
 
 class CompetitionEventListCreateView(APIView):
@@ -156,3 +190,55 @@ class CompetitionEventListCreateView(APIView):
             actor=request.user,
         )
         return Response(EventSerializer(event).data, status=status.HTTP_201_CREATED)
+
+
+class EventListView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkspaceContext, CanView]
+    pagination_class = CursorPage
+
+    @extend_schema(
+        tags=["competitions"],
+        summary="Your organization's events by local date",
+        description=(
+            "The events of all the acting organization's competitions whose start, in the event's own time "
+            "zone, falls between `from` and `to` (both included, at most 92 days), soonest first, in cursor "
+            "pages. Optional filters: `competition`, `region`, `status`. Needs `competition.view`."
+        ),
+        parameters=[EventFilters],
+        responses={200: EventSerializer(many=True), **error_responses(400, 401, 403)},
+    )
+    def get(self, request: Request) -> Response:
+        filters = parse_query_params(request, EventFilters)
+        events = selectors.organizer_events(
+            require_workspace_context(request),
+            date_from=filters["from"],
+            date_to=filters["to"],
+            competition_id=filters.get("competition"),
+            region=filters.get("region", ""),
+            status=filters.get("status", ""),
+        )
+        paginator = self.pagination_class(ordering=("starts_at", "id"))
+        page = paginator.paginate_queryset(events, request, view=self)
+        return paginator.get_paginated_response(EventSerializer(page, many=True).data)
+
+
+class VenueOptionsView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkspaceContext, CanCreateEvent]
+    pagination_class = CursorPage
+
+    @extend_schema(
+        tags=["competitions"],
+        summary="Venues an event can be scheduled at",
+        description=(
+            "Active venue organizations, by name, in cursor pages; `q` searches the name. These are the "
+            "`venue_id` choices for scheduling an event. Needs `event.create`. Until company decision C01, "
+            "any active venue organization may host (D-047)."
+        ),
+        parameters=[VenueFilters],
+        responses={200: VenueOptionSerializer(many=True), **error_responses(400, 401, 403)},
+    )
+    def get(self, request: Request) -> Response:
+        filters = parse_query_params(request, VenueFilters)
+        paginator = self.pagination_class(ordering=("name", "id"))
+        page = paginator.paginate_queryset(active_venues(filters.get("q", "")), request, view=self)
+        return paginator.get_paginated_response(VenueOptionSerializer(page, many=True).data)

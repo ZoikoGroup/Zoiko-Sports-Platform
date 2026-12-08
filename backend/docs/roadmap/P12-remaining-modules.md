@@ -281,7 +281,7 @@ review, 1 needing attention).
   (`frontend/src/features/organizer/eventday/`, browser tests `frontend/e2e/organizer/event-day.spec.ts`).
   - Live today, from `GET /api/v1/organizer/venues/`: the event list, start times and venue-local times, readiness per event, "Needs Your Decision" (readiness problems and submitted checks) and the venue part of the checklist.
   - Waiting for this work package: the run of show, exceptions, on-schedule status and live operations. They read the `eventDay` entry in `endpoints.ts` (now `null`) in the shape of `EventDayData` in `frontend/src/features/organizer/api/types.ts`. When P12.2 delivers it, fill that entry, map the response in `organizerApi.ts`, and enable "Log exception" and "Show Live Only".
-  - The page lists only events whose venue readiness is set up (it says so on the page). The competitions API now exists (P5.6), but reading it means one call per competition; the P12.2 screen endpoint should return the organizer's events for the day directly.
+  - The page lists only events whose venue readiness is set up (it says so on the page). `GET /api/v1/events/?from=&to=` (P5.8) now returns the organizer's events by their local date across competitions; connecting the page to it (with a "readiness not set up" state in its panels) is the next step, before P12.2.
 
 ### P12.3 Participating Organizations and Team & Access
 - **Specified by Doc 08** (role catalogue, capability and delegation matrix, WF-08A–C, tests A01–A08). Participating Organizations is only partly specified (venue and team references in Doc 01, event sharing in Doc 08, Doc 10).

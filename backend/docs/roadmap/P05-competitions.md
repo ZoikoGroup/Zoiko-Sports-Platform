@@ -33,8 +33,9 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 | P5.3 | Lifecycle transitions defined as data (allowed from/to pairs) | ⬜ Pending | A | P5.2; C01 | |
 | P5.4 | Services: create competition, create event, invite/accept/revoke participation | 🔄 In progress | A | P5.3, P4 | PR #7 (create, schedule); 4fc0f2c (409 on a closed competition) |
 | P5.5 | Event participation added to the policy engine as the second gate | ⬜ Pending | A | P5.2, P3.2 | |
-| P5.6 | Read endpoints with server-side filters and cursor pagination | 🔄 In progress | A | P5.5 | 4fc0f2c (branch `vivekkumar`, not yet in a PR): list and create competitions and events |
-| P5.7 | Competitions & Events screen endpoint, shaped like the frontend view model | ⬜ Pending | A | P5.6 | |
+| P5.6 | First endpoints: list and create competitions, list and schedule a competition's events | 👀 In review | A | P5.4 | 4fc0f2c (branch `vivekkumar`, pull request to open) |
+| P5.7 | Competitions & Events screen endpoint, shaped like the frontend view model | ⬜ Pending | A | P5.8, P5.2 | |
+| P5.8 | Competition details and filters, the organizer's events by local date, venue choices; "Create Event" connected | 👀 In review | A | P5.6 | branch `vivekkumar` (pull request to open) |
 
 ### P5.1 Reference data
 - Planned code: new module `backend/reference/`. Replaces the hard-coded lists in `frontend/src/features/organizer/` over time.
@@ -81,37 +82,42 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 - An organization without accepted participation gets 404 on the event and everything below it.
 - Linking a venue or team reference to a real organization needs an authorized representative to accept. Never merge records on name or email alone (Doc 14 §02).
 
-### P5.6 Read endpoints
-- **First slice built (2026-12-07):**
+### P5.6 First endpoints
+- **Built (2026-12-07):**
   - `GET /api/v1/competitions/` (`competition.view`): the acting organization's competitions, newest first, cursor pages.
   - `POST /api/v1/competitions/` (`competition.create`, `Idempotency-Key` required): name and sport code; the owner comes from the workspace, never the body.
   - `GET` and `POST /api/v1/competitions/{id}/events/` (`competition.view` / `event.create`): a competition's events, and scheduling one at a venue organization; another organization's competition is 404; a completed or cancelled competition answers 409 `competition_closed`.
   - The permissions are granted to competition_director and organizer_coordinator (`backend/competitions/migrations/0002_permissions.py`).
   - The Competitions page's "Create Competition" form is connected (name and sport saved; country and dates wait for C02).
   - Code: `backend/competitions/api/`, `organizations.selectors` (`acting_organization`, `organization_by_public_id`). Tests: `backend/competitions/tests/test_api.py`, `test_event_api.py`, the permission matrix, `frontend/e2e/organizer/competitions.spec.ts`.
-- Still to do in P5.6, in this order (audit 2026-12-08):
-  1. Venue lookup for "Create Event": the active venue organizations. **Assumption until C01:** any active venue organization may be chosen; C01 may add organizer-owned reference venues.
-  2. `GET /api/v1/competitions/{id}/`.
-  3. The organizer's events across competitions with a local date range (`GET /api/v1/events/?from=&to=`): Event-Day lists only events with readiness today, and this fixes it without waiting for P12.2.
-  4. Server filters: search, sport, region, status.
-  5. Participation endpoints and reference lists once P5.2 and P5.1 exist.
-- Filters: search, sport, region, status; events also by local date range and edition.
-- Stable sort (name or next event, then ID).
+- The rest of the original "read endpoints" scope moved on 2026-12-08: details, filters, events by date and venue choices to **P5.8**; participation endpoints to P5.4/P5.5; reference lists to P5.1; edition filters to P5.2 (if C01 keeps editions).
+
+### P5.8 Details, filters, events by date, venue choices
+- **Built (2026-12-08), Stage 1 step 3:**
+  - `GET /api/v1/competitions/` gains filters `q` (name contains), `sport`, `status`, `region` (has an event there), and each competition now carries `event_count`, `first_event_at`, `last_event_at` (computed from its events: the page's dates until C02 adds the competition's own). The create response has the same shape.
+  - `GET /api/v1/competitions/{id}/` (`competition.view`): one competition; another organization's is 404.
+  - `GET /api/v1/events/?from=YYYY-MM-DD&to=YYYY-MM-DD` (`competition.view`): the organization's events across its competitions whose start, **in the event's own time zone**, falls in the range (both ends included, at most 92 days); optional `competition`, `region`, `status`; soonest first, cursor pages. A coarse UTC window keeps the `(competition, starts_at)` index useful before the exact local-date test (PostgreSQL `timezone()`).
+  - `GET /api/v1/events/venue-options/` (`event.create`): active venue organizations by name, `q` searches; `id`, `name`, `country` (from the registered jurisdiction). **Assumption until C01 (D-047):** any active venue organization may host; C01 may add organizer-owned reference venues.
+  - Event responses also carry the competition's name (`competition`).
+  - **Frontend:** the "Create Event" form is connected. It loads its competitions and venues from the two endpoints above when it opens, collects city, country (which sets the region), IANA time zone, local date and start time, converts them to the UTC instant (refusing a local time skipped by a clock change), and sends an `Idempotency-Key`. The invented "Status" field is gone: new events are Scheduled. Centered dialogs now scroll on small screens.
+  - Code: `backend/competitions/api/` (`views.py`, `serializers.py`, `urls.py`, new `event_urls.py`), `backend/competitions/selectors.py` (`visible_competitions` filters, `organizer_events`), `backend/organizations/selectors.py` (`active_venues`), `backend/config/urls.py`; frontend `features/organizer/competitions/CreateDialogs.tsx`, `api/endpoints.ts`, `api/organizerApi.ts`, `api/types.ts`, `format.ts` (`localStartToInstant`).
+  - Tests: `backend/competitions/tests/test_directory_api.py` (14), the permission matrix (3 new routes), `frontend/e2e/organizer/competitions.spec.ts` (Create Event end to end, clock-change refusal, server refusal).
+- **Next (not in P5.8):** connect the Event-Day page to `GET /api/v1/events/` so it lists events that have no readiness set up. Its panels are built around readiness rows, so they need a "readiness not set up" state; the entry `eventsByDate` in `endpoints.ts` is ready for it.
 
 ### P5.7 Screen endpoint
 - `GET /api/v1/organizer/competitions/`, one permission-filtered call that fills the page. Planned location: `backend/workspaces/organizer/competitions.py` (one file per screen).
-- Connect the page: set the entries in `frontend/src/features/organizer/api/endpoints.ts` (`competitions`, `createEvent`; `createCompetition` is already connected) and map fields in `organizerApi.ts`.
+- Connect the page: set the `competitions` entry in `frontend/src/features/organizer/api/endpoints.ts` (`createCompetition` and `createEvent` are already connected) and map fields in `organizerApi.ts`.
 
 ### What the built Competitions page needs (audit 2026-12-08)
 The page was built before the API. Compared with the API today (detail in [architecture.md](../architecture.md), "What the built pages need from the backend"):
 
 | Need | API today | Change | Work package |
 |---|---|---|---|
-| Directory rows: country, region, city, time zone, start and end dates, organization count, events, history | List returns id, name, sport, status, version, created date | Screen endpoint; `Competition` gains country and dates (C02); organization count from participation | P5.7, P5.2 |
+| Directory rows: country, region, city, time zone, start and end dates, organization count, events, history | List returns id, name, sport, status, version, created date, event count, first and last event start (P5.8) | Screen endpoint; `Competition` gains country and dates (C02); organization count from participation | P5.7, P5.2 |
 | Status labels | Backend `planned/active/completed/cancelled`; events `scheduled/completed/cancelled` | Follow C01's lifecycle; until then map in `organizerApi.ts` (conflict 19) | P5.3 |
-| "Create Event" form | `POST competitions/{id}/events/` needs `venue_id`, city, country, region, IANA zone, start with offset | **New:** venue lookup (`GET` the venue organizations the organizer may use, later reference venues); the form collects a venue from that list, a time and a time zone; send an `Idempotency-Key` | P5.6, P5.2 (reference venues, C01) |
+| "Create Event" form | ✅ Connected (P5.8): venue choices from `GET events/venue-options/`, local date, time and zone sent as an instant, `Idempotency-Key` | Reference venues after C01 | P5.2 (C01) |
 | "Create Competition" country and dates | Name and sport only | Add fields when C02 closes | P5.4 |
-| Filters and counts (search, sport, status, region; upcoming, awaiting review) | Computed in the browser over loaded rows | Server filters and totals | P5.6, P5.7 |
+| Filters and counts (search, sport, status, region; upcoming, awaiting review) | Server filters exist (P5.8); the page still filters in the browser until its list connects | Totals in the screen endpoint | P5.7 |
 | Recent updates | — | Read `GET activity/` (exists) | P5.7 |
 | Per-competition history (details drawer) | The activity feed has no target filter and returns no target | Add a target filter and target ID to `activity` (see `activity/README.md`), or build history from the audit trail | P5.7 |
 | Participating Organizations "Add Organization" | — | Create an organizer-owned reference organization (venue or team), later linkable to a verified one | P5.2, P5.4 (C01) |

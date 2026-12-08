@@ -172,7 +172,7 @@ interface CompetitionsViewProps {
 function CompetitionsView({ data, refresh }: CompetitionsViewProps) {
   const { region, setRegion } = useOrganizerShell()
   const [announcement, setAnnouncement] = useState('')
-  // A competition the server created while this page's list is not connected (it cannot show it yet).
+  // What the server created while this page's list is not connected (it cannot show it yet).
   const [created, setCreated] = useState('')
   const listLive = useAvailability() === 'live'
   const [params, setParams] = useSearchParams()
@@ -203,15 +203,18 @@ function CompetitionsView({ data, refresh }: CompetitionsViewProps) {
   async function createCompetition(input: NewCompetition) {
     await organizerApi.createCompetition(input)
     setParam('new', null)
-    setAnnouncement(`${input.name.trim()} was created.`)
-    setCreated(input.name.trim())
+    const message = `${input.name.trim()} was created.`
+    setAnnouncement(message)
+    setCreated(message)
     await refresh()
   }
 
   async function createEvent(input: NewCompetitionEvent) {
     await organizerApi.createEvent(input)
     setParam('new', null)
-    setAnnouncement(`${input.name} added to ${competitions.find((c) => c.id === input.competitionId)?.name ?? 'the competition'}.`)
+    const message = `${input.name.trim()} was scheduled in ${input.competitionName}.`
+    setAnnouncement(message)
+    setCreated(message)
     await refresh()
   }
 
@@ -238,8 +241,8 @@ function CompetitionsView({ data, refresh }: CompetitionsViewProps) {
         <p className="org-banner org-banner--info" data-testid="competition-created">
           <CircleCheck size={20} aria-hidden="true" />
           <span>
-            <strong>{created} was created.</strong> The competition list on this page connects in a later build;
-            until then new competitions are saved but not listed here.
+            <strong>{created}</strong> The competition list on this page connects in a later build; until then
+            new competitions and events are saved but not listed here.
           </span>
         </p>
       )}
@@ -263,7 +266,7 @@ function CompetitionsView({ data, refresh }: CompetitionsViewProps) {
 
       <CompetitionDrawer competition={open} onClose={() => setParam('event', null)} now={now} />
       <CreateCompetitionDialog open={creating === 'competition'} onClose={() => setParam('new', null)} onCreate={createCompetition} />
-      <CreateEventDialog open={creating === 'event'} competitions={competitions} onClose={() => setParam('new', null)} onCreate={createEvent} />
+      <CreateEventDialog open={creating === 'event'} onClose={() => setParam('new', null)} onCreate={createEvent} />
     </div>
   )
 }

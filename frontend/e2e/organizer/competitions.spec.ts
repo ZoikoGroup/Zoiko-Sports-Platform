@@ -95,20 +95,69 @@ test.describe('competitions & events', () => {
     await expect(page.getByTestId('competition-created')).toHaveCount(0)
   })
 
-  test('creating an event needs a competition to add it to', async ({ page }) => {
+  test('creating an event validates the form, then schedules it on the server (backend P5.6, P5.8)', async ({ page }) => {
     await signInAsOrganizer(page)
     // The Overview banner's "Create Event" lands here with the form open.
     await page.getByRole('link', { name: 'Create Event' }).first().click()
     await expect(page).toHaveURL(/\/organizer\/competitions\?new=event$/)
     const dialog = page.getByRole('dialog', { name: 'Create Event' })
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByLabel('Competition')).toContainText('No competitions available')
+    // Its choices come from the server: the organizer's competitions and the active venues.
+    await expect(dialog.getByLabel('Competition')).toBeEnabled()
+    await expect(dialog.getByLabel('Venue')).toContainText('Northfield Arena')
 
-    await dialog.getByLabel('Event name').fill('All-Star Exhibition')
-    await dialog.getByLabel('Venue').fill('Bayside Arena')
-    await dialog.getByLabel('Date').fill('2027-01-20')
+    const submit = dialog.getByRole('button', { name: 'Create Event' })
+    await submit.click()
+    for (const message of ['Enter an event name.', 'Choose a venue.', 'Enter the city.', 'Choose a date.', 'Choose a start time.']) {
+      await expect(dialog.getByText(message)).toBeVisible()
+    }
+
+    const name = `All-Star Exhibition ${Date.now()}`
+    await dialog.getByLabel('Event name').fill(name)
+    await dialog.getByLabel('Venue').selectOption({ label: 'Northfield Arena' })
+    await dialog.getByLabel('City').fill('Sacramento')
+    await dialog.getByLabel('Country').selectOption('US')
+    await expect(dialog.getByTestId('event-region')).toHaveText('Region: North America')
+    await dialog.getByLabel('Time zone').selectOption('America/Los_Angeles')
+    // 02:30 on 14 March 2027 is skipped in Los Angeles: the clocks go forward.
+    await dialog.getByLabel('Date').fill('2027-03-14')
+    await dialog.getByLabel('Start time').fill('02:30')
+    await submit.click()
+    await expect(dialog.getByText("This time doesn't exist in that time zone")).toBeVisible()
+
+    await dialog.getByLabel('Date').fill('2027-03-06')
+    await dialog.getByLabel('Start time').fill('19:00')
+    await submit.click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByTestId('competition-created')).toContainText(`${name} was scheduled in`)
+
+    // Stored as the instant 19:00 in Los Angeles, and listed on its own local day.
+    const response = await page.request.get('/api/v1/events/?from=2027-03-06&to=2027-03-06&page_size=100')
+    expect(response.ok()).toBe(true)
+    const stored = ((await response.json()).results as { name: string }[]).find((e) => e.name === name)
+    expect(stored).toMatchObject({ venue: 'Northfield Arena', city: 'Sacramento', region: 'north_america', time_zone: 'America/Los_Angeles', starts_at: '2027-03-07T03:00:00Z', status: 'scheduled' })
+  })
+
+  test('a refused event keeps the form open and says why', async ({ page }) => {
+    await signInAsOrganizer(page)
+    await page.route('**/api/v1/competitions/*/events/', (route) =>
+      route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'competition_closed', message: 'This competition is completed or cancelled.' } }),
+      }),
+    )
+    await page.goto('/organizer/competitions?new=event')
+    const dialog = page.getByRole('dialog', { name: 'Create Event' })
+    await expect(dialog.getByLabel('Venue')).toContainText('Northfield Arena')
+    await dialog.getByLabel('Event name').fill('Refused Round')
+    await dialog.getByLabel('Venue').selectOption({ label: 'Northfield Arena' })
+    await dialog.getByLabel('City').fill('Sacramento')
+    await dialog.getByLabel('Date').fill('2027-05-01')
+    await dialog.getByLabel('Start time').fill('18:00')
     await dialog.getByRole('button', { name: 'Create Event' }).click()
-    await expect(dialog.getByText('Choose a competition.')).toBeVisible()
+    await expect(dialog.getByRole('alert')).toContainText('completed or cancelled')
+    await expect(dialog.getByLabel('Event name')).toHaveValue('Refused Round')
   })
 
   test('the Overview quick action "Create Competition" opens the form', async ({ page }) => {

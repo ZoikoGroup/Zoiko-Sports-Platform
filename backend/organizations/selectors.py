@@ -124,3 +124,15 @@ def acting_organization(context: WorkspaceContext | None) -> Organization | None
 def organization_by_public_id(public_id: UUID) -> Organization | None:
     """An organization by its public UUID, whatever its kind or status (callers' services check both)."""
     return Organization.objects.filter(public_id=public_id).first()
+
+
+def active_venues(search: str = "") -> QuerySet[Organization]:
+    """Active venue organizations whose name contains `search`, the choices for hosting an event.
+
+    Assumption until company decision C01 (D-047): a venue is an organization, and any active venue
+    organization may be chosen. C01 may add organizer-owned reference venues without an account.
+    """
+    venues = Organization.objects.filter(kind=Organization.Kind.VENUE, status=Organization.Status.ACTIVE)
+    if search:
+        venues = venues.filter(name__icontains=search)
+    return venues

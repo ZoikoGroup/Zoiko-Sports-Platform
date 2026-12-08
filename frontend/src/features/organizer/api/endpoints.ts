@@ -8,8 +8,10 @@
  * Connected: Venues & Readiness (backend P12.1, decision D-047). The Event-Day page also
  * reads `venues` (events, start times, readiness) until `eventDay` exists (backend P12.2), and
  * Participating Organizations lists the venues from `venues` until `participants` exists.
- * `createCompetition` is connected (backend P5.6); the Competitions page's list waits for its
- * screen endpoint (P5.7), and `createEvent` for a form that collects what the backend needs.
+ * `createCompetition` and `createEvent` are connected (backend P5.6), and the Create Event form
+ * reads its choices from `competitionOptions` and `venueOptions` (P5.8). The Competitions
+ * page's list waits for its screen endpoint (P5.7). `eventsByDate` (P5.8) lists the
+ * organizer's events by local date; the Event-Day page connects to it next.
  *
  * To connect a screen: set its entry, and if the agreed response differs from
  * the view model in types.ts, map it in organizerApi.ts.
@@ -27,9 +29,13 @@ interface OrganizerEndpoints {
   eventDay: Operation | null
   /** Participating organizations, reviews and their activity (backend P5 participation, P12.3; not built yet). */
   participants: Operation | null
-  // Competitions & Events actions.
+  // Competitions & Events actions and the choices their forms offer.
   createCompetition: Operation | null
   createEvent: OperationFor<[competitionId: string]> | null
+  competitionOptions: Operation | null
+  venueOptions: Operation | null
+  /** The organizer's events whose local start date is in [from, to] (YYYY-MM-DD). */
+  eventsByDate: OperationFor<[from: string, to: string]> | null
   // Fixtures & Schedule actions.
   createFixture: Operation | null
   proposeFixtureChange: OperationFor<[fixtureId: string]> | null
@@ -52,7 +58,17 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
   eventDay: null,
   participants: null,
   createCompetition: { method: 'POST', path: '/api/v1/competitions/' },
-  createEvent: null,
+  createEvent: (competitionId) => ({
+    method: 'POST',
+    path: `/api/v1/competitions/${encodeURIComponent(competitionId)}/events/`,
+  }),
+  // The API's largest page (100): enough for a form's choices at pilot scale.
+  competitionOptions: { method: 'GET', path: '/api/v1/competitions/?page_size=100' },
+  venueOptions: { method: 'GET', path: '/api/v1/events/venue-options/?page_size=100' },
+  eventsByDate: (from, to) => ({
+    method: 'GET',
+    path: `/api/v1/events/?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&page_size=100`,
+  }),
   createFixture: null,
   proposeFixtureChange: null,
   requestFixtureApproval: null,

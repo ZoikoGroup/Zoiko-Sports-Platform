@@ -4,6 +4,7 @@ import { ORGANIZER_ENDPOINTS as API } from './endpoints'
 import { toVenuesData, type VenuesResponse } from './venuesMapping'
 import type {
   ActionCenterData,
+  CompetitionOption,
   CompetitionsData,
   EventDayData,
   FixtureChangeInput,
@@ -16,8 +17,16 @@ import type {
   ParticipantInvite,
   ParticipantsData,
   PublishInput,
+  VenueOption,
   VenuesData,
 } from './types'
+
+/** A cursor page of the API (platform convention: backend/platform_core/pagination.py). */
+interface Page<T> {
+  next: string | null
+  previous: string | null
+  results: T[]
+}
 
 /**
  * Organizer data access. Screens only talk to this module.
@@ -54,7 +63,35 @@ export const organizerApi = {
       { name: input.name.trim(), sport: input.sport.replace(/-/g, '_') },
       { headers: { 'Idempotency-Key': newIdempotencyKey() } },
     ),
-  createEvent: ({ competitionId, ...input }: NewCompetitionEvent) => call<unknown>(at(API.createEvent, competitionId), input),
+  /**
+   * POST /api/v1/competitions/{id}/events/ (backend P5.6): the backend takes region codes with
+   * underscores (north-america → north_america) and the start as a UTC instant with its zone.
+   * One Idempotency-Key per submission.
+   */
+  createEvent: (input: NewCompetitionEvent) =>
+    call<unknown>(
+      at(API.createEvent, input.competitionId),
+      {
+        name: input.name.trim(),
+        venue_id: input.venueId,
+        city: input.city.trim(),
+        country: input.country,
+        region: input.region.replace(/-/g, '_'),
+        time_zone: input.timeZone,
+        starts_at: input.startsAt,
+      },
+      { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ),
+  /** The competitions the Create Event form offers (GET /api/v1/competitions/, backend P5.6). */
+  competitionOptions: (signal?: AbortSignal): Promise<CompetitionOption[]> =>
+    call<Page<{ id: string; name: string }>>(API.competitionOptions, undefined, { signal }).then((page) =>
+      page.results.map(({ id, name }) => ({ id, name })),
+    ),
+  /** The venues an event can be scheduled at (GET /api/v1/events/venue-options/, backend P5.8). */
+  venueOptions: (signal?: AbortSignal): Promise<VenueOption[]> =>
+    call<Page<VenueOption>>(API.venueOptions, undefined, { signal }).then((page) =>
+      page.results.map(({ id, name, country }) => ({ id, name, country })),
+    ),
 
   createFixture: (input: NewFixture) => call<unknown>(API.createFixture, input),
   proposeFixtureChange: (fixtureId: string, input: FixtureChangeInput) =>

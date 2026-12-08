@@ -231,13 +231,35 @@ export interface NewCompetition {
 }
 
 /** What the Create Event form collects. */
+/** An event to schedule (POST /api/v1/competitions/{id}/events/, backend P5.6). */
 export interface NewCompetitionEvent {
   competitionId: string
+  /** For the confirmation message only; not sent. */
+  competitionName: string
   name: string
-  venue: string
-  /** Calendar day as entered (YYYY-MM-DD). */
-  date: string
-  status: CompetitionEventStatus
+  /** A venue organization from the venue options. */
+  venueId: string
+  city: string
+  country: CountryCode
+  region: RegionId
+  /** IANA time zone the date and time were entered in. */
+  timeZone: string
+  /** The start as an instant in UTC (RFC 3339), computed from the local date, time and zone. */
+  startsAt: string
+}
+
+/** A competition the organizer can add events to (GET /api/v1/competitions/, backend P5.6/P5.8). */
+export interface CompetitionOption {
+  id: string
+  name: string
+}
+
+/** A venue an event can be scheduled at (GET /api/v1/events/venue-options/, backend P5.8). */
+export interface VenueOption {
+  id: string
+  name: string
+  /** ISO 3166-1 alpha-2, when the venue registered one. */
+  country: string | null
 }
 
 /* ------------------------------------------------------ Fixtures & Schedule */

@@ -5,10 +5,10 @@ How the backend is organised today, what each part does, and where the 16 close-
 [conventions.md](conventions.md); exact request and response shapes are in
 [`backend/openapi.yaml`](../openapi.yaml).
 
-Checked against the code on branch `vivekkumar` at `2ffc02d` (2026-12-08): 10 modules
+Checked against the code on branch `vivekkumar` on 2026-12-08 (after P5.8): 10 modules
 (`platform_core`, `accounts`, `organizations`, `access`, `audit`, `outbox`, `activity`,
-`competitions`, `readiness`, `workspaces`), 21 API paths in the contract plus 2 health probes,
-11 permissions, 374 backend tests (96% coverage), 278 browser tests passing.
+`competitions`, `readiness`, `workspaces`), 24 API paths in the contract plus 2 health probes,
+11 permissions; test counts are in the latest acceptance evidence ([STATUS.md](STATUS.md)).
 
 ## One app, modules inside it
 
@@ -43,7 +43,7 @@ module's `services`, `selectors` and `events` (D-041). Never its models, API or 
 | `audit` | ✅ | P3 | A | Append-only audit trail | ARCH, Doc 12 |
 | `outbox` | ✅ | P4 | B | Transactional outbox and worker | ARCH, Doc 15 |
 | `activity` | ✅ | P4 | B | Permission-scoped activity feed | ARCH |
-| `competitions` | 🟡 subset + first API | P5 (started for P12.1, D-047; HTTP in P5.6) | A | Competitions and events, list and create over HTTP; next participation, editions, transitions, edits | Docs 01, 14 |
+| `competitions` | 🟡 subset + API | P5 (started for P12.1, D-047; HTTP in P5.6, P5.8) | A | Competitions and events: list, filter, details and create over HTTP; events by local date; venue choices. Next participation, editions, transitions, edits | Docs 01, 14 |
 | `readiness` | 🟡 organizer side | P12.1 | A | Venue readiness: checklists, evidence records, reviews, update requests | Doc 03 |
 | `workspaces` | 🟡 1 screen | P5–P12 | page owner | Screen endpoints, one file per page; owns no tables | Docs 01–13 |
 | `reference` | ⬜ | P5.1 | A | Sports, countries (ISO 3166), regions (UN M49), time zones (IANA) | Docs 01, 14 (C02) |
@@ -75,8 +75,10 @@ response carries `X-Request-ID`.
 | Activity feed | `GET activity/` | `activity.view` in the active organization |
 | Venues & Readiness | `GET organizer/venues/` (screen endpoint) | `readiness.view` |
 | Update requests | `POST venue-readiness/{readiness_id}/update-requests/` | `readiness.request_update`; needs `Idempotency-Key` |
-| Competitions | `GET competitions/` (list), `POST competitions/` (create) | `competition.view` / `competition.create`; create needs `Idempotency-Key` |
+| Competitions | `GET competitions/` (list; filters `q`, `sport`, `status`, `region`), `POST competitions/` (create), `GET competitions/{id}/` (details) | `competition.view` / `competition.create`; create needs `Idempotency-Key` |
 | Events of a competition | `GET competitions/{id}/events/` (list), `POST competitions/{id}/events/` (schedule) | `competition.view` / `event.create`; schedule needs `Idempotency-Key` |
+| Events by date | `GET events/?from=&to=` (the organization's events by their own local start date; filters `competition`, `region`, `status`) | `competition.view` |
+| Venue choices | `GET events/venue-options/` (active venue organizations; `q`) | `event.create` |
 | Development only | `GET schema/` (OpenAPI page), Django admin | Off in production (D-019, D-043) |
 
 Not yet exposed as HTTP: editing or cancelling competitions and events (P5.3, P5.4), inviting members and
@@ -209,9 +211,10 @@ Nothing is procured until C10 closes. P11 carries the work.
   actions through **resource endpoints** (`/api/v1/competitions/…`).
 - A page goes live only when its phase is accepted. Its entries in
   `frontend/src/features/organizer/api/endpoints.ts` are filled in then, and not before.
-  Today 3 of the 17 entries are connected: `venues`, `requestReadinessUpdate` (P12.1) and
-  `createCompetition` (P5.6, on `vivekkumar`). The other 14 are `null`, and their pages show an
-  empty or "not available" state, never sample data.
+  Today 7 of the 20 entries are connected: `venues`, `requestReadinessUpdate` (P12.1),
+  `createCompetition`, `createEvent` (P5.6), `competitionOptions`, `venueOptions` and
+  `eventsByDate` (P5.8; Event-Day reads it next). The other 13 are `null`, and their pages show
+  an empty or "not available" state, never sample data.
 - Several pages that are only partly connected also read the Venues & Readiness response:
   Event-Day and Participating Organizations.
 
@@ -227,10 +230,10 @@ nothing is missing for what the page shows today.
 | Shell (sidebar badge, notification bell, top-bar search) | Reads `overview` (null) on every page | Unread notices and a mark-as-read action (P7.4); the Action Centre open count (P8.4); **server search** over competitions, teams, venues and organizations: the top bar searches only loaded Overview events and page names today (P9.2) | P7, P8, P9 |
 | Overview | ✗ `overview` | One screen endpoint: header KPIs with % change, upcoming events with start/end/time zone, 12 monthly competition counts, participation totals, alerts, tasks by module, recent updates. **Note:** "end" times and monthly trends need competition and event end dates, which the tables do not have (P5.2, C02) | P9.1, P5.2 |
 | Action Center | ✗ `actionCenter` | Screen endpoint with totals, the action queue (priority, due, module), approval groups, alerts and deadlines; **server paging** ("View all" expands only loaded rows) | P8.4 |
-| Competitions & Events | 🟡 `createCompetition` | (1) **Directory read model:** the list returns only id, name, sport, status, version and created date; the page also needs country, region, city, time zone, start and end dates, organization count, events and history: the P5.7 screen endpoint plus country and dates on `Competition` (C02). (2) **Status values differ:** backend `planned/active/completed/cancelled` and `scheduled/completed/cancelled`; the page uses `draft/scheduled/preparing/active/completed` and `confirmed/planning/draft` (C01 decides; until then map in `organizerApi.ts`). (3) **Create Event:** `POST competitions/{id}/events/` exists, but the form collects a free-text venue and a date, while the API needs `venue_id`, city, country, region, IANA zone and an offset start. Needs a **venue lookup endpoint** (venue organizations and, after C01, reference venues) and a form change. (4) Create Competition saves only name and sport; country and dates wait for C02. (5) Server-side filters (search, sport, status, region) and counts (upcoming, awaiting review) are computed in the browser today. (6) **Per-competition history:** the activity feed has no target filter and returns no target | P5.1, P5.2, P5.6, P5.7 |
+| Competitions & Events | 🟡 `createCompetition`, `createEvent` (with `competitionOptions`, `venueOptions`) | **Done in P5.8:** items (3) and (5) on the server side: venue choices, the Create Event form, server filters, details, event count and span. **Still needed:** (1) **Directory read model:** the list returns id, name, sport, status, version, created date, event count and first and last event start; the page also needs country, region, city, time zone, start and end dates, organization count, events and history: the P5.7 screen endpoint plus country and dates on `Competition` (C02). (2) **Status values differ:** backend `planned/active/completed/cancelled` and `scheduled/completed/cancelled`; the page uses `draft/scheduled/preparing/active/completed` and `confirmed/planning/draft` (C01 decides; until then map in `organizerApi.ts`). (3) ✅ Create Event (P5.8); reference venues after C01. (4) Create Competition saves only name and sport; country and dates wait for C02. (5) Server filters exist (P5.8); the page's counts (upcoming, awaiting review) come with the screen endpoint. (6) **Per-competition history:** the activity feed has no target filter and returns no target | P5.1, P5.2, P5.7 |
 | Fixtures & Schedule | ✗ all 6 entries | Fixtures with published revisions, a pending change with base and expected versions (409/412 on stale), conflict list, recipients, and **the actions this user may take per fixture** (the page expects the server to say). Import Schedule (file upload) and Sync Calendar (calendar feed) are not specified | P6.1–P6.5; import and calendar: C13 |
 | Venues & Readiness | ✅ `venues`, `requestReadinessUpdate` | Every field the page reads is returned. **Scale:** the page recomputes summary and region totals in the browser so filters apply, which works only while the whole list is sent unpaged; P12.13 must return filter-aware totals or accept filters on the server. Review actions (accept / request changes) need P12.10 | P12.10, P12.13 |
-| Event-Day Coordination | 🟡 via `venues` | Coordination sessions, run of show, exceptions and on-schedule status (`eventDay`, shape `EventDayData`); "Log exception" needs a write endpoint. The event list comes from readiness today, so events without readiness set-up are missing: the organizer's events by local date range (P5.6, no decision needed) fixes it before P12.2. "Team Chat" has no specification (C13) | P5.6, P12.2 (C08) |
+| Event-Day Coordination | 🟡 via `venues` | Coordination sessions, run of show, exceptions and on-schedule status (`eventDay`, shape `EventDayData`); "Log exception" needs a write endpoint. The event list comes from readiness today, so events without readiness set-up are missing: the organizer's events by local date range now exist (`GET events/`, P5.8); connecting the page to them is the next step, before P12.2. "Team Chat" has no specification (C13) | P5.8 follow-up, P12.2 (C08) |
 | Participating Organizations | 🟡 via `venues` | Clubs, federations and partners with participation status, contacts, reviews and activity (`participants`); "Add Organization" (reference organizations, P5.2/P5.4) and "Send Invite" (P12.3 with email, P7.2); "Export Directory", contacts and reviews have no specification (C13). **Frontend follow-up when connected:** the page's refresh re-reads only the venues data (`ParticipantsPage.tsx`, `refresh={venues.refresh}`), so it must also refresh `participants` | P5.2 participation, P12.3 (C13) |
 | Reports, Team & Access, Settings and 11 other sidebar entries | Placeholder page (`ModulePage.tsx`) | Not built in the frontend yet; backend specified in P12.3, P12.4, P12.7; Content, Communications, Sponsorships, Documents, Help have no specification (C13) | P12 |
 

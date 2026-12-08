@@ -79,10 +79,7 @@ export function formatRelativeDay(iso: string, now = new Date()): string {
   return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`
 }
 
-/**
- * The UTC instant at which a wall-clock time occurs in a zone. Used by the mock
- * data to place events at sensible local times; the real API sends instants.
- */
+/** The UTC instant at which a wall-clock time occurs in a zone (`month` counts from 0). */
 export function zonedTimeToUtc(year: number, month: number, day: number, hour: number, minute: number, timeZone: string): Date {
   const guess = Date.UTC(year, month, day, hour, minute)
   const offsetAt = (instant: number) => {
@@ -101,6 +98,33 @@ export function zonedTimeToUtc(year: number, month: number, day: number, hour: n
   const first = guess - offsetAt(guess)
   return new Date(guess - offsetAt(first))
 }
+
+/**
+ * "2027-03-06" + "19:00" in America/Los_Angeles → "2027-03-07T03:00:00Z", the instant the API stores.
+ * Null when that local time does not exist (the hour skipped when clocks go forward).
+ */
+export function localStartToInstant(date: string, time: string, timeZone: string): string | null {
+  const [year, month, day] = date.split('-').map(Number)
+  const [hour, minute] = time.split(':').map(Number)
+  const instant = zonedTimeToUtc(year, month - 1, day, hour, minute, timeZone)
+  const shown = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(instant)
+  if (shown.replace(',', '') !== `${date} ${time}`) return null
+  return instant.toISOString().replace('.000Z', 'Z')
+}
+
+/** The IANA zones this browser knows, for a time-zone picker. */
+export const timeZoneNames = (): string[] => Intl.supportedValuesOf('timeZone')
+
+/** The viewer's own IANA zone. */
+export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** Uppercase initials from a display name or email ("Olivia Organizer" → "OO"). */
 export function initials(name: string): string {

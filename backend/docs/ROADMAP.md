@@ -9,8 +9,8 @@ Status: ⬜ Pending · 🔄 In progress · 👀 In review · ✅ Done · ⛔ Blo
 
 ## Overall
 
-- **Phase 1 (P0 to P12):** 38 of 91 work packages done (42%)
-- **Whole roadmap (P0 to P13):** 38 of 96 work packages done (40%)
+- **Phase 1 (P0 to P12):** 38 of 92 work packages done (41%)
+- **Whole roadmap (P0 to P13):** 38 of 97 work packages done (39%)
 
 ## Phases
 
@@ -21,7 +21,7 @@ Status: ⬜ Pending · 🔄 In progress · 👀 In review · ✅ Done · ⛔ Blo
 | P2 | [Identity and organization context](roadmap/P02-identity.md) | ✅ Done | 6 / 6 | A | P1 | D-024 to D-032 | Workspace chooser, switching without sign-out, invitations |
 | P3 | [Permissions and audit trail](roadmap/P03-permissions-audit.md) | ✅ Done | 9 / 9 | A | P2 | D-039, D-042, D-043, D-045 (GP1 assumed) | Secures every later endpoint |
 | P4 | [Event backbone](roadmap/P04-event-backbone.md) | ✅ Done | 5 / 5 | B | P1 | D-040, D-041, D-044 | Recent Updates; reliable side effects for P5–P12 |
-| P5 | [Competitions and event participation](roadmap/P05-competitions.md) | 🔄 In progress | 0 / 7 | A | P3, P4 | C01, C02 (was GD3, K3) | Competitions & Events page |
+| P5 | [Competitions and event participation](roadmap/P05-competitions.md) | 🔄 In progress | 0 / 8 | A | P3, P4 | C01, C02 (was GD3, K3) | Competitions & Events page |
 | P6 | [Fixtures, schedule revisions and approvals](roadmap/P06-fixtures-approvals.md) | ⬜ Pending | 0 / 6 | A | P5 | C01, C06 (was K4, D08) | Fixtures & Schedule page; venue and club responses |
 | P7 | [Notifications and acknowledgments](roadmap/P07-notifications.md) | ⬜ Pending | 0 / 5 | B | P6 (core: P4 + P6 event formats, see D-035) | C07 (was GI2, GB3, GB6) | Notifications bell |
 | P8 | [Work items: the Action Centre engine](roadmap/P08-action-centre.md) | ⬜ Pending | 0 / 5 | B | P5, P6, P7 | C08 (was GB4) | Action Centre page, sidebar badge |

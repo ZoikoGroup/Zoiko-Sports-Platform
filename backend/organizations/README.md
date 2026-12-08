@@ -21,6 +21,10 @@ contexts a person may act in right now.
 | `selectors.find_context(user, context_id)` | read | One context if still eligible, else `None` (one query at most) |
 | `selectors.active_memberships(user)` | read | Memberships that currently grant a workspace |
 | `selectors.invitation_for_token(token)` | read | The invitation an emailed token belongs to |
+| `selectors.organization_names(ids)` | read | Display names by public UUID (event consumers) |
+| `selectors.acting_organization(context)` | read | The organization a workspace context acts for (None for Individual) |
+| `selectors.organization_by_public_id(id)` | read | Any organization by public UUID (callers' services check kind and status) |
+| `selectors.active_venues(search)` | read | Active venue organizations, the choices for hosting an event (`GET /api/v1/events/venue-options/`, P5.8) |
 | `services.create_organization`, `ensure_organization` | write | Create (pending, or verified for the demo seed) |
 | `services.verify_organization`, `suspend_organization`, `reinstate_organization` | write | Organization status changes |
 | `services.grant_membership`, `set_membership_status` | write | Add a member; suspend or revoke one |

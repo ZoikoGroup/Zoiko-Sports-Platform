@@ -2667,6 +2667,10 @@
 
 .org-dialog--center {
   width: min(560px, calc(100vw - 32px));
+  /* A tall form (Create Event on a phone) scrolls inside the dialog instead of leaving the screen. */
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 16px;
 }
 
@@ -2905,6 +2909,9 @@
 .org-form__field {
   display: grid;
   gap: 6px;
+  /* Keep each field at its own height when the neighbour in its row shows an error. */
+  align-content: start;
+  min-width: 0;
 }
 
 .org-form__field:first-child {
@@ -2918,6 +2925,8 @@
 
 .org-form__field input,
 .org-form__field select {
+  width: 100%;
+  min-width: 0;
   min-height: 42px;
   padding: 0 12px;
   border: 1px solid var(--org-border-strong);

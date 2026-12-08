@@ -24,7 +24,7 @@ When sources disagree, the higher one wins (D-048):
 
 | # | Document (reference) | What it specifies | Work packages | Backend today |
 |---|---|---|---|---|
-| 01 | Competitions & Events (ZS-CO-WF-001) | Domain model, lifecycles, create competition and event, sport and geography catalogue; tests T01–T08 | P5.1–P5.7 | 🟡 `Competition` and `Event` subset (D-047); list and create competitions and events over HTTP (P5.6 first slice, `4fc0f2c`); no edits, transitions, participation or reference data |
+| 01 | Competitions & Events (ZS-CO-WF-001) | Domain model, lifecycles, create competition and event, sport and geography catalogue; tests T01–T08 | P5.1–P5.7 | 🟡 `Competition` and `Event` subset (D-047); list, filter, details and create competitions and events over HTTP; events by local date; venue choices (P5.6, P5.8); no edits, transitions, participation or reference data |
 | 02 | Fixtures & Schedule (ZS-CO-WF-002) | Fixtures, immutable revisions, change requests, review, publication, conflicts, venue confirmation, club consultation | P6.1–P6.6 | ⬜ |
 | 03 | Venues & Readiness (ZS-CO-WF-003) | Organizer review, venue side, update-request lifecycle, check states, mandatory-only aggregation; tests R01–R10 | P12.1, P12.8–P12.15 | 🟡 Organizer view and update requests (P12.1) |
 | 04 | Notifications & Acknowledgments (ZS-CO-WF-004) | Notices, delivery attempts, acknowledgment per revision, preferences, reminders and escalation; tests N01–N10 | P7.1–P7.5 | ⬜ (activity feed only) |
@@ -50,7 +50,7 @@ reconciliation (PIL-01, C13) finds a specific unmet requirement.
 |---|---|---|---|
 | Overview | 06 | P9 | ⬜ |
 | Action Center | 05 | P8 | ⬜ |
-| Competitions & Events | 01 | P5 | 🟡 "Create Competition" saves (name, sport); directory and "Create Event" not connected |
+| Competitions & Events | 01 | P5 | 🟡 "Create Competition" (name, sport) and "Create Event" save; the directory waits for the P5.7 screen endpoint |
 | Fixtures & Schedule | 02 | P6 | ⬜ |
 | Venues & Readiness | 03 | P12.1, P12.9–P12.15 | 🟡 live for viewing and requesting updates |
 | Event-Day Coordination | 07 | P12.2 | 🟡 events, readiness and decisions from the readiness data; run of show and exceptions ⬜ |
