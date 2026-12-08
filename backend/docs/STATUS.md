@@ -149,11 +149,10 @@ Sponsorships, Documents, Help.
 
 ## Who is doing what
 
-Each developer edits only their own line. A and B are the two tracks in D-034; names are added
-when assigned.
+One backend developer owns both tracks of D-034 (domain A and platform B) and follows the
+single sequence above. Add a line here if a second developer joins.
 
-- **Developer A (domain track):** Now: `vivekkumar` awaiting a pull request (P12.1 refinements, P5.6 first slice) · Next: S1 fix, P5.6 continued, P12.10, P12.9, P12.13, P12.14 · Blocked: C01, C02 (rest of P5); C06 (P6, P12.12, P12.15)
-- **Developer B (platform track):** Now: P4 done · Next: P11.7 gates A and C, P7.1 (if D-035 is approved), P11 preparation · Blocked: C07 (email), C10 (hosting)
+- **Backend developer (A + B):** Now: `vivekkumar` awaiting a pull request (P12.1 refinements, P5.6 first slice) · Next: steps 1–12 · Blocked: C01, C02 (Stage 2); C06 (Stage 3); C03, C07, C08 (Stage 4); C09–C12 (Stage 5)
 
 ## Waiting on people outside the code
 

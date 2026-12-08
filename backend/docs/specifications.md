@@ -94,6 +94,29 @@ default in the last column is what the code uses.
 Each closes only when its owner records the decision, evidence, version and date (Doc 14 §09).
 Record it here as a decision file that names the C-ID.
 
+### Questions for the Product team, in the order the backend needs them
+
+Each question has the options from the documents and the proposal the code would follow.
+Answers P-1 to P-3 unblock Stages 2 and 3 of the order in [STATUS.md](STATUS.md).
+
+| # | Decision | Question | Options | Proposal |
+|---|---|---|---|---|
+| P-1 | C01 | Is there an edition (season) level between competition and event? | Doc 01: Competition → Edition → Event → Fixture. Doc 14: Competition → Event → Fixture | Doc 14 (simpler); add editions later if needed |
+| | C01 | Which states do competitions and events have? | Doc 01: Draft, Active, Closed, Archived, Canceled / Draft, Planned, In progress, Completed, Canceled, Abandoned. Doc 14: Draft, Active, Completed, Archived / Draft, Scheduled, In progress, Completed | Doc 14, plus Canceled; the pages' labels follow it (conflict 19) |
+| | C01 | Can a venue or team exist as a record with no account (reference only), later linked to a real organization? | Yes / no | Yes: needed for "Add Organization" and fixtures' home and away teams |
+| | C01 | Does a competition have start and end dates, and may they be "to be decided" in draft? | Yes / no | Yes, optional in draft (conflict 20; Overview trends need them) |
+| P-2 | C02 | Which sports list and keys? | Doc 01: about 50 slugs. Doc 14: 26 keys | Doc 14's 26; basketball and soccer enabled for the pilot |
+| | C02 | Which countries and regions? | ISO 3166 countries, UN M49 regions | As proposed; which countries are enabled for the pilot? |
+| | C02 | What must "Create Competition" ask for? | Doc 01: name and sport. Doc 14: also country and time zone | Doc 14 |
+| P-3 | C06 | Who approves a fixture publication or change? | Independent organizer approval; no self-approval | As proposed |
+| | C06 | Must the venue confirm a new or changed allocation, and must clubs be consulted before material changes? Is a club's answer mandatory? | Yes / no for each | Venue confirmation yes; club consultation yes, answer not mandatory |
+| | C06 | Who defines a venue's readiness checklist, which items are standard, and does the venue choose what to share? | Organizer template, venue, or both | Versioned organizer templates per sport; venue marks items shared |
+| | C06 | Which readiness check states? | Today 4; Doc 03: 6 states plus a result (Pass / Fail / Not assessed) | Doc 03 |
+| P-4 | C08 | Priority rules for Action Centre items, due-time sources, escalation, manual override | Doc 05 proposals | Doc 05; manual override off in the pilot |
+| | C08 | Approve KPIs K01–K05, the 7-day window, and the event-day severity scale | Doc 06, Doc 07 | As documented |
+| P-5 | C13 | Which of the 21 Organizer pages stay in Phase 1, and what do these features do: Import Schedule, Sync Calendar, Team Chat, Export Directory, participant contacts and reviews, Upload Documents, Send Communication? | Specify or drop | Drop from Phase 1 unless specified |
+| P-6 | — | How long does a finished event stay in the readiness queue? | Any duration | 24 hours after start |
+
 ## Conflicts to resolve
 
 The table compares the code today with the documents. No row changes code until its decision closes.
