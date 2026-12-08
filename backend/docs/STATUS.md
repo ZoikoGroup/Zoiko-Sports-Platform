@@ -95,52 +95,58 @@ the previous order:
 - **Moved:** P12.11 to Stage 3 (no built page reads it yet); Participating Organizations split
   ("Add Organization" in Stage 2, "Send Invite" in Stage 4).
 
-Each step needs only the steps above it and the decision named. "→ page" marks where a built
-page becomes fully live.
+**One developer (2026-12-08):** a single backend developer builds everything, so the two
+tracks of D-034 run as one sequence. When the next domain step waits on a company decision,
+take the next platform step that needs none. Each step needs only the steps above it and the
+decision named. "→ page" marks where a built page becomes fully live.
 
 **Stage 0: now**
-- [ ] 1. **S1** rate-limit bypass, with a test; then S7, S9 (no decision).
-- [ ] 2. **Merge `vivekkumar` → `main`.** The tracker check refuses `[P5.6]` while P5.6 is 🔄: set the first slice to 👀 and move the rest to a new work package, or merge as `[P12.1]` and send P5.6 later. Project lead decides.
+- [ ] 1. **S1** rate-limit bypass, with a test; then S7, S9.
+- [ ] 2. **Merge `vivekkumar` → `main`.** The tracker check refuses `[P5.6]` while P5.6 is 🔄: set the first slice to 👀 and move the rest to a new work package, or merge as `[P12.1]` and send P5.6 later.
 
-**Stage 1: no company decision** (A and B in parallel)
-- [ ] 3. A · **P5.6** venue lookup → `GET competitions/{id}/` → events by local date range → server filters; connect "Create Event" (frontend form and `Idempotency-Key`).
-- [ ] 4. A · **P12.10** organizer review (Venues drawer, Event-Day "Needs Your Decision").
-- [ ] 5. A · **P12.9** readiness queue hygiene (needs the finished-event window, proposed 24 h).
-- [ ] 6. A · **P12.13** detail endpoint, paged queue, filter-aware totals.
-- [ ] 7. B · **P11.7** contract freeze gates A and C.
-- [ ] 8. B · **P7.1** notice tables, **P8.1** work-item store (D-035).
-- [ ] 9. A · **P12.14** overdue readiness event (needs P8.1).
-- [ ] 10. B · preparation for **P11.4** monitoring and **P11.2** load tests.
+**Stage 1: no company decision**
+- [ ] 3. **P5.6** venue lookup → `GET competitions/{id}/` → events by local date range → server filters; connect "Create Event" (frontend form and `Idempotency-Key`).
+- [ ] 4. **P12.10** organizer review (Venues drawer, Event-Day "Needs Your Decision").
+- [ ] 5. **P12.13** detail endpoint, paged queue, filter-aware totals.
+- [ ] 6. **P12.9** readiness queue hygiene (needs the finished-event window, proposed 24 h).
+- [ ] 7. **P7.1** notice tables, **P8.1** work-item store (D-035).
+- [ ] 8. **P12.14** overdue readiness event.
+- [ ] 9. **P7.3** read versus acknowledged, **P7.4** unread counts (no email needed).
+- [ ] 10. **P8.3** Action Centre totals equal its lists.
+- [ ] 11. **P11.7** contract freeze gates A and C.
+- [ ] 12. Preparation for **P11.4** monitoring and **P11.2** load tests.
+
+After step 12 nothing can be built without C01, C02 or C06.
 
 **Stage 2: after C01, C02**
-- [ ] 11. **P5.1** reference data.
-- [ ] 12. **P5.2** competition dates and country, event end, edition (if C01 keeps it), participation, venue and team reference records.
-- [ ] 13. **P5.3** lifecycle as data (resolves conflict 19).
-- [ ] 14. **P5.4** edit (ETag) and cancel, participation invite / accept / revoke, add reference organization (Participants "Add Organization").
-- [ ] 15. **P5.5** participation as the second gate.
-- [ ] 16. **P5.7** screen endpoint with per-competition history → **Competitions & Events**.
-- [ ] 17. **P12.12** checklist set-up (also C06).
+- [ ] 13. **P5.1** reference data.
+- [ ] 14. **P5.2** competition dates and country, event end, edition (if C01 keeps it), participation, venue and team reference records.
+- [ ] 15. **P5.3** lifecycle as data (resolves conflict 19).
+- [ ] 16. **P5.4** edit (ETag) and cancel, participation invite / accept / revoke, add reference organization (Participants "Add Organization").
+- [ ] 17. **P5.5** participation as the second gate.
+- [ ] 18. **P5.7** screen endpoint with per-competition history → **Competitions & Events**.
+- [ ] 19. **P12.12** checklist set-up (also C06).
 
 **Stage 3: after C06**
-- [ ] 18. **P6.1–P6.5** fixtures, revisions, approvals, allowed actions, screen endpoint → **Fixtures & Schedule**.
-- [ ] 19. **P6.6** venue confirmation and club consultation.
-- [ ] 20. **P12.15** readiness aligned with Doc 03.
-- [ ] 21. **P12.11** venue access, with **P12.5** Venue and Club workspaces.
+- [ ] 20. **P6.1–P6.5** fixtures, revisions, approvals, allowed actions, screen endpoint → **Fixtures & Schedule**.
+- [ ] 21. **P6.6** venue confirmation and club consultation.
+- [ ] 22. **P12.15** readiness aligned with Doc 03.
+- [ ] 23. **P12.11** venue access, with **P12.5** Venue and Club workspaces.
 
 **Stage 4: after C03, C07, C08**
-- [ ] 22. **P7.2–P7.5** notices, email (C07, S9), acknowledgments, unread counts, reminders.
-- [ ] 23. **P8.2–P8.5** Action Centre sources (approvals, invitations, acknowledgments, overdue readiness), totals, screen endpoint, shell counts endpoint, priority rules → **Action Center**, sidebar badge, bell.
-- [ ] 24. **P9.1–P9.2** counters and Overview → **Overview**.
-- [ ] 25. **P9.3** server search (top bar).
-- [ ] 26. **P12.3** Team & Access, self-service invitations, "Send Invite" (fixes S8) → **Participating Organizations**.
-- [ ] 27. **P12.2** event-day sessions, run of show, exceptions → **Event-Day Coordination**.
-- [ ] 28. **P12.4** reports and exports; **P12.7** settings.
+- [ ] 24. **P7.2, P7.5** sending, email (C07, S9), reminders and escalation.
+- [ ] 25. **P8.2, P8.4, P8.5** Action Centre sources (approvals, invitations, acknowledgments, overdue readiness), screen endpoint, shell counts endpoint, priority rules → **Action Center**, sidebar badge, bell.
+- [ ] 26. **P9.1–P9.2** counters and Overview → **Overview**.
+- [ ] 27. **P9.3** server search (top bar).
+- [ ] 28. **P12.3** Team & Access, self-service invitations, "Send Invite" (fixes S8) → **Participating Organizations**.
+- [ ] 29. **P12.2** event-day sessions, run of show, exceptions → **Event-Day Coordination**.
+- [ ] 30. **P12.4** reports and exports; **P12.7** settings.
 
 **Stage 5: after C09–C12**
-- [ ] 29. **P10** shared cache, conditional requests, server push (fixes S2).
-- [ ] 30. **P12.8** evidence files; **P12.6** staff console with MFA (S4).
-- [ ] 31. **P11.1, P11.3, P11.5, P11.6** security review, database and backups, environments, database roles (S3, S5, S6).
-- [ ] 32. **P11.8** pilot rehearsal and GO / NO-GO (C09).
+- [ ] 31. **P10** shared cache, conditional requests, server push (fixes S2).
+- [ ] 32. **P12.8** evidence files; **P12.6** staff console with MFA (S4).
+- [ ] 33. **P11.1, P11.3, P11.5, P11.6** security review, database and backups, environments, database roles (S3, S5, S6).
+- [ ] 34. **P11.8** pilot rehearsal and GO / NO-GO (C09).
 
 **Blocked on a specification (C13), not on code:** Fixtures "Import Schedule" and "Sync
 Calendar" (P13.1), Event-Day "Team Chat", Participants "Export Directory", contacts and reviews,
