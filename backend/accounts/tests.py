@@ -3,6 +3,7 @@ import re
 from io import StringIO
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
@@ -142,6 +143,28 @@ class LoginWorkspaceTests(AuthTestCase):
         response = self.login("ghost@example.com", "individual")
         self.assertEqual(response.status_code, 429)
         self.assertEqual(response.data["error"]["code"], "rate_limited")
+
+    def login_from(self, forwarded_for: str):
+        """A sign-in attempt carrying an X-Forwarded-For header, as a client could forge it."""
+        body = {"email": "ghost@example.com", "password": PASSWORD, "account_type": "individual"}
+        return self.client.post(f"{API}/login/", body, format="json", HTTP_X_FORWARDED_FOR=forwarded_for, **self.csrf())
+
+    @patch.object(ScopedRateThrottle, "THROTTLE_RATES", {"auth": "3/min"})
+    def test_a_forged_forwarded_header_does_not_escape_the_limit_without_a_proxy(self):
+        """S1: with no proxy (NUM_PROXIES 0) the limit keys on the connection, not on the header."""
+        with override_settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, "NUM_PROXIES": 0}):
+            for n in range(3):
+                self.login_from(f"203.0.113.{n}")
+            self.assertEqual(self.login_from("203.0.113.99").status_code, 429)
+
+    @patch.object(ScopedRateThrottle, "THROTTLE_RATES", {"auth": "3/min"})
+    def test_behind_one_proxy_the_limit_keys_on_the_address_the_proxy_added(self):
+        """S1: nginx appends the real client last; anything the client put before it is ignored."""
+        with override_settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, "NUM_PROXIES": 1}):
+            for n in range(3):
+                self.login_from(f"198.51.100.{n}, 192.0.2.7")
+            self.assertEqual(self.login_from("198.51.100.99, 192.0.2.7").status_code, 429)
+            self.assertNotEqual(self.login_from("192.0.2.8").status_code, 429)  # another real client
 
 
 class RegistrationTests(AuthTestCase):

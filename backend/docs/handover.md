@@ -19,9 +19,12 @@ CI_SKIP_IMAGE=1 bash scripts/ci.sh     # lint, types, checks, tracker, migration
 2. The phase file in [roadmap/](roadmap): pick the first ⬜ work package of your track whose
    "Depends on" items are all ✅.
 3. Check nobody has it: no 🔄 in its row, and no open pull request with its ID in the title.
-4. Read its requirements, decisions and acceptance criteria. If a needed company decision is
-   missing, use the documented default and record it as a decision file (🟡 Assumed). If there is
-   no safe default, mark the row ⛔ with the decision ID and take the next task.
+4. Read its requirements, decisions and acceptance criteria, then the document sections the
+   phase file cites (the "Specified by" line; the document list is in
+   [specifications.md](specifications.md)). If a needed company decision (C01–C13) is still
+   open, use the documented default and record it as a decision file (🟡 Assumed). If there is no
+   safe default, mark the row ⛔ with the decision ID and take the next task. Never change built
+   behaviour to follow an unapproved proposal (D-048).
 
 ## 3. Claim it
 
@@ -49,7 +52,9 @@ git config core.hooksPath backend/scripts/git-hooks    # from the repository roo
   add it to `INSTALLED_APPS` and fill in its `README.md`.
 - Tests first, from the acceptance criteria. Test docstrings cite the work-package ID and any
   document test ID (for example `"""P3.2 / FSD T17: a removed member is denied."""`), so
-  `git grep P3.2` finds everything about a task.
+  `git grep P3.2` finds everything about a task. Close-out document tests carry their document
+  number, because short IDs repeat across documents: `"""P5.3 / Doc01-T02: …"""`,
+  `"""P12.10 / Doc03-R02: …"""`.
 - Commit messages start with the ID: `P4.1: write events in the change's transaction`.
 - Follow [conventions.md](conventions.md); the boundary rule is checked automatically.
 - Rebase on `main` at least daily. After a rebase, regenerate `openapi.yaml` (never hand-merge it).

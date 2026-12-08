@@ -9,8 +9,8 @@ Status: ⬜ Pending · 🔄 In progress · 👀 In review · ✅ Done · ⛔ Blo
 
 ## Overall
 
-- **Phase 1 (P0 to P12):** 38 of 85 work packages done (45%)
-- **Whole roadmap (P0 to P13):** 38 of 90 work packages done (42%)
+- **Phase 1 (P0 to P12):** 38 of 92 work packages done (41%)
+- **Whole roadmap (P0 to P13):** 38 of 97 work packages done (39%)
 
 ## Phases
 
@@ -21,14 +21,14 @@ Status: ⬜ Pending · 🔄 In progress · 👀 In review · ✅ Done · ⛔ Blo
 | P2 | [Identity and organization context](roadmap/P02-identity.md) | ✅ Done | 6 / 6 | A | P1 | D-024 to D-032 | Workspace chooser, switching without sign-out, invitations |
 | P3 | [Permissions and audit trail](roadmap/P03-permissions-audit.md) | ✅ Done | 9 / 9 | A | P2 | D-039, D-042, D-043, D-045 (GP1 assumed) | Secures every later endpoint |
 | P4 | [Event backbone](roadmap/P04-event-backbone.md) | ✅ Done | 5 / 5 | B | P1 | D-040, D-041, D-044 | Recent Updates; reliable side effects for P5–P12 |
-| P5 | [Competitions and event participation](roadmap/P05-competitions.md) | 🔄 In progress | 0 / 7 | A | P3, P4 | GD3, K3 and 4 more | Competitions & Events page |
-| P6 | [Fixtures, schedule revisions and approvals](roadmap/P06-fixtures-approvals.md) | ⬜ Pending | 0 / 5 | A | P5 | K4, D08 and 4 more | Fixtures & Schedule page |
-| P7 | [Notifications and acknowledgments](roadmap/P07-notifications.md) | ⬜ Pending | 0 / 4 | B | P6 (core: P4 + P6 event formats, see D-035) | GI2, GB3, GB6 | Notifications bell |
-| P8 | [Work items: the Action Centre engine](roadmap/P08-action-centre.md) | ⬜ Pending | 0 / 4 | B | P5, P6, P7 | GB4 and 3 more | Action Centre page, sidebar badge |
-| P9 | [Overview analytics and search](roadmap/P09-overview-search.md) | ⬜ Pending | 0 / 3 | B | P8 | KPI definitions | Overview page, top-bar search |
+| P5 | [Competitions and event participation](roadmap/P05-competitions.md) | 🔄 In progress | 0 / 8 | A | P3, P4 | C01, C02 (was GD3, K3) | Competitions & Events page |
+| P6 | [Fixtures, schedule revisions and approvals](roadmap/P06-fixtures-approvals.md) | ⬜ Pending | 0 / 6 | A | P5 | C01, C06 (was K4, D08) | Fixtures & Schedule page; venue and club responses |
+| P7 | [Notifications and acknowledgments](roadmap/P07-notifications.md) | ⬜ Pending | 0 / 5 | B | P6 (core: P4 + P6 event formats, see D-035) | C07 (was GI2, GB3, GB6) | Notifications bell |
+| P8 | [Work items: the Action Centre engine](roadmap/P08-action-centre.md) | ⬜ Pending | 0 / 5 | B | P5, P6, P7 | C08 (was GB4) | Action Centre page, sidebar badge |
+| P9 | [Overview analytics and search](roadmap/P09-overview-search.md) | ⬜ Pending | 0 / 3 | B | P8 | C08 (KPI definitions, Doc 06) | Overview page, top-bar search |
 | P10 | [Live updates and performance](roadmap/P10-realtime-performance.md) | ⬜ Pending | 0 / 4 | B | P9 | Which events update live | Live page updates |
-| P11 | [Production hardening and release](roadmap/P11-production-readiness.md) | ⬜ Pending | 0 / 6 | A + B | P1–P10 | GI5 hosting, SLOs, D09 retention | Controlled live pilot (gates G3/G4) |
-| P12 | [Remaining Phase 1 modules](roadmap/P12-remaining-modules.md) | 🔄 In progress | 1 / 14 | A + B | P11 (or earlier on staging) | One per module | Remaining sidebar pages and workspaces |
+| P11 | [Production hardening and release](roadmap/P11-production-readiness.md) | ⬜ Pending | 0 / 8 | A + B | P1–P10 | C04, C09, C10, C11, C12 (was GI5, SLOs, D09) | Controlled live pilot (gates G3/G4) |
+| P12 | [Remaining Phase 1 modules](roadmap/P12-remaining-modules.md) | 🔄 In progress | 1 / 15 | A + B | P11 (or earlier on staging) | One per module | Remaining sidebar pages and workspaces |
 | P13 | [Later-phase platform](roadmap/P13-later-platform.md) | ⬜ Pending | 0 / 5 | — | Each module's master specification | Per module | Platform beyond Phase 1 |
 
 ## Recently completed

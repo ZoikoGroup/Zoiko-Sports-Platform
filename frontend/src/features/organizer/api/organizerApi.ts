@@ -4,16 +4,29 @@ import { ORGANIZER_ENDPOINTS as API } from './endpoints'
 import { toVenuesData, type VenuesResponse } from './venuesMapping'
 import type {
   ActionCenterData,
+  CompetitionOption,
   CompetitionsData,
+  EventDayData,
   FixtureChangeInput,
   FixturesData,
   NewCompetition,
   NewCompetitionEvent,
   NewFixture,
+  NewParticipantOrganization,
   OrganizerOverview,
+  ParticipantInvite,
+  ParticipantsData,
   PublishInput,
+  VenueOption,
   VenuesData,
 } from './types'
+
+/** A cursor page of the API (platform convention: backend/platform_core/pagination.py). */
+interface Page<T> {
+  next: string | null
+  previous: string | null
+  results: T[]
+}
 
 /**
  * Organizer data access. Screens only talk to this module.
@@ -36,9 +49,49 @@ export const organizerApi = {
   fixtures: (signal?: AbortSignal) => call<FixturesData>(API.fixtures, undefined, { signal }),
   venues: (signal?: AbortSignal): Promise<VenuesData> =>
     call<VenuesResponse>(API.venues, undefined, { signal }).then(toVenuesData),
+  eventDay: (signal?: AbortSignal) => call<EventDayData>(API.eventDay, undefined, { signal }),
+  participants: (signal?: AbortSignal) => call<ParticipantsData>(API.participants, undefined, { signal }),
 
-  createCompetition: (input: NewCompetition) => call<unknown>(API.createCompetition, input),
-  createEvent: ({ competitionId, ...input }: NewCompetitionEvent) => call<unknown>(at(API.createEvent, competitionId), input),
+  /**
+   * POST /api/v1/competitions/ (backend P5.6). The backend stores the name and the sport code
+   * (lower case with underscores: ice-hockey → ice_hockey); country and dates wait for C02.
+   * One Idempotency-Key per submission.
+   */
+  createCompetition: (input: NewCompetition) =>
+    call<unknown>(
+      API.createCompetition,
+      { name: input.name.trim(), sport: input.sport.replace(/-/g, '_') },
+      { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ),
+  /**
+   * POST /api/v1/competitions/{id}/events/ (backend P5.6): the backend takes region codes with
+   * underscores (north-america → north_america) and the start as a UTC instant with its zone.
+   * One Idempotency-Key per submission.
+   */
+  createEvent: (input: NewCompetitionEvent) =>
+    call<unknown>(
+      at(API.createEvent, input.competitionId),
+      {
+        name: input.name.trim(),
+        venue_id: input.venueId,
+        city: input.city.trim(),
+        country: input.country,
+        region: input.region.replace(/-/g, '_'),
+        time_zone: input.timeZone,
+        starts_at: input.startsAt,
+      },
+      { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ),
+  /** The competitions the Create Event form offers (GET /api/v1/competitions/, backend P5.6). */
+  competitionOptions: (signal?: AbortSignal): Promise<CompetitionOption[]> =>
+    call<Page<{ id: string; name: string }>>(API.competitionOptions, undefined, { signal }).then((page) =>
+      page.results.map(({ id, name }) => ({ id, name })),
+    ),
+  /** The venues an event can be scheduled at (GET /api/v1/events/venue-options/, backend P5.8). */
+  venueOptions: (signal?: AbortSignal): Promise<VenueOption[]> =>
+    call<Page<VenueOption>>(API.venueOptions, undefined, { signal }).then((page) =>
+      page.results.map(({ id, name, country }) => ({ id, name, country })),
+    ),
 
   createFixture: (input: NewFixture) => call<unknown>(API.createFixture, input),
   proposeFixtureChange: (fixtureId: string, input: FixtureChangeInput) =>
@@ -51,4 +104,11 @@ export const organizerApi = {
   /** Asks the venue to update its readiness (it appears in the venue's activity feed). One key per submission. */
   requestReadinessUpdate: (readinessId: string, message: string) =>
     call<unknown>(at(API.requestReadinessUpdate, readinessId), { message }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+
+  /** Adds an organization reference to the organizer's directory. One key per submission. */
+  addParticipantOrganization: (input: NewParticipantOrganization) =>
+    call<unknown>(API.addParticipantOrganization, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** Invites an organization to take part in a competition. One key per submission. */
+  inviteParticipant: (input: ParticipantInvite) =>
+    call<unknown>(API.inviteParticipant, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
 }

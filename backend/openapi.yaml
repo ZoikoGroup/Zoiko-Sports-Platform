@@ -473,6 +473,535 @@ paths:
               schema:
                 $ref: '#/components/schemas/RateLimited'
           description: Too many requests (rate_limited with retry_after).
+  /api/v1/competitions/:
+    get:
+      operationId: competitions_list
+      description: 'The competitions the acting organization owns, newest first, in
+        cursor pages, each with its event count and first and last event start. Filters:
+        `q` (name), `sport`, `status`, `region` (has an event there). Needs an organization
+        workspace whose role grants `competition.view`; other organizations'' competitions
+        are never included.'
+      summary: Your organization's competitions
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 200
+        description: Part of the competition name, any case.
+      - in: query
+        name: region
+        schema:
+          enum:
+          - north_america
+          - south_america
+          - europe
+          - africa
+          - asia
+          - oceania
+          type: string
+          minLength: 1
+        description: |-
+          Competitions with at least one event in this region.
+
+          * `north_america` - North America
+          * `south_america` - South America
+          * `europe` - Europe
+          * `africa` - Africa
+          * `asia` - Asia
+          * `oceania` - Oceania
+      - in: query
+        name: sport
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 40
+        description: Sport code, e.g. ice_hockey.
+      - in: query
+        name: status
+        schema:
+          enum:
+          - planned
+          - active
+          - completed
+          - cancelled
+          type: string
+          minLength: 1
+        description: |-
+          * `planned` - Planned
+          * `active` - Active
+          * `completed` - Completed
+          * `cancelled` - Cancelled
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCompetitionList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+    post:
+      operationId: competitions_create
+      description: 'Creates a competition owned by the acting organizer organization
+        (taken from the workspace, never the body). Needs `competition.create`. Audited;
+        publishes `competition.created`. Send a new Idempotency-Key per submission:
+        a retry with the same key returns the same competition.'
+      summary: Create a competition
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompetitionInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompetitionInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompetitionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Competition'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/competitions/{competition_id}/:
+    get:
+      operationId: competitions_retrieve
+      description: One competition of the acting organization, with its event count
+        and first and last event start. Needs `competition.view`; another organization's
+        competition answers 404.
+      summary: One of your organization's competitions
+      parameters:
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Competition'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/competitions/{competition_id}/events/:
+    get:
+      operationId: competitions_events_list
+      description: The events of one of the acting organization's competitions, soonest
+        first, in cursor pages. Needs `competition.view`; another organization's competition
+        answers 404.
+      summary: A competition's events
+      parameters:
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+    post:
+      operationId: competitions_events_create
+      description: Schedules an event of one of the acting organization's competitions
+        at a venue organization. Needs `event.create`; another organization's competition
+        answers 404; a completed or cancelled competition answers 409 competition_closed.
+        The start is an instant with its UTC offset, plus the event's IANA time zone.
+        Audited; publishes `event.scheduled`. Send a new Idempotency-Key per submission.
+      summary: Schedule an event
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/events/:
+    get:
+      operationId: events_list
+      description: 'The events of all the acting organization''s competitions whose
+        start, in the event''s own time zone, falls between `from` and `to` (both
+        included, at most 92 days), soonest first, in cursor pages. Optional filters:
+        `competition`, `region`, `status`. Needs `competition.view`.'
+      summary: Your organization's events by local date
+      parameters:
+      - in: query
+        name: competition
+        schema:
+          type: string
+          format: uuid
+        description: Only this competition's events.
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: First local start date (YYYY-MM-DD), included.
+        required: true
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: region
+        schema:
+          enum:
+          - north_america
+          - south_america
+          - europe
+          - africa
+          - asia
+          - oceania
+          type: string
+          minLength: 1
+        description: |-
+          * `north_america` - North America
+          * `south_america` - South America
+          * `europe` - Europe
+          * `africa` - Africa
+          * `asia` - Asia
+          * `oceania` - Oceania
+      - in: query
+        name: status
+        schema:
+          enum:
+          - scheduled
+          - completed
+          - cancelled
+          type: string
+          minLength: 1
+        description: |-
+          * `scheduled` - Scheduled
+          * `completed` - Completed
+          * `cancelled` - Cancelled
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: Last local start date (YYYY-MM-DD), included; at most 92 days
+          after `from`.
+        required: true
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/events/venue-options/:
+    get:
+      operationId: events_venue_options_list
+      description: Active venue organizations, by name, in cursor pages; `q` searches
+        the name. These are the `venue_id` choices for scheduling an event. Needs
+        `event.create`. Until company decision C01, any active venue organization
+        may host (D-047).
+      summary: Venues an event can be scheduled at
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 200
+        description: Part of the venue name, any case.
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedVenueOptionList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
   /api/v1/invitations/accept/:
     post:
       operationId: invitations_accept_create
@@ -996,6 +1525,86 @@ components:
         * `complete` - complete
         * `pending` - pending
         * `attention` - attention
+    Competition:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        sport:
+          type: string
+          readOnly: true
+          description: 'Sport code, e.g. football (reference list: P5.1).'
+        status:
+          allOf:
+          - $ref: '#/components/schemas/CompetitionStatusEnum'
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        event_count:
+          type: integer
+          readOnly: true
+          description: How many events the competition has.
+        first_event_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: Start of its earliest event (UTC); null without events.
+        last_event_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: Start of its latest event (UTC); null without events.
+      required:
+      - created_at
+      - event_count
+      - first_event_at
+      - id
+      - last_event_at
+      - name
+      - sport
+      - status
+      - version
+    CompetitionInputRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Up to 200 characters, e.g. 'Riverside Invitational Cup'.
+          maxLength: 200
+        sport:
+          type: string
+          minLength: 1
+          description: 'Sport code: lower case letters, digits and underscores, e.g.
+            football or ice_hockey (the agreed sports list is company decision C02).'
+          maxLength: 40
+      required:
+      - name
+      - sport
+    CompetitionStatusEnum:
+      enum:
+      - planned
+      - active
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `planned` - Planned
+        * `active` - Active
+        * `completed` - Completed
+        * `cancelled` - Cancelled
     ContextList:
       type: object
       properties:
@@ -1084,6 +1693,130 @@ components:
       - code
       - message
       - request_id
+    Event:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        competition_id:
+          type: string
+          format: uuid
+          readOnly: true
+        competition:
+          type: string
+          readOnly: true
+          description: The competition's name.
+        name:
+          type: string
+          readOnly: true
+        venue_id:
+          type: string
+          format: uuid
+          readOnly: true
+        venue:
+          type: string
+          readOnly: true
+        city:
+          type: string
+          readOnly: true
+        country:
+          type: string
+          readOnly: true
+          description: ISO 3166-1 alpha-2, upper case.
+        region:
+          allOf:
+          - $ref: '#/components/schemas/RegionEnum'
+          readOnly: true
+        time_zone:
+          type: string
+          readOnly: true
+          description: IANA name, e.g. Europe/London.
+        starts_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: RFC 3339 date-time with an offset; returned in UTC, for example
+            2027-06-12T18:00:00Z.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/EventStatusEnum'
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - city
+      - competition
+      - competition_id
+      - country
+      - created_at
+      - id
+      - name
+      - region
+      - starts_at
+      - status
+      - time_zone
+      - venue
+      - venue_id
+      - version
+    EventInputRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: 'Up to 200 characters, e.g. ''Riverside Cup: Opening Round''.'
+          maxLength: 200
+        venue_id:
+          type: string
+          format: uuid
+          description: The hosting venue organization (an active organization of kind
+            venue; see GET /api/v1/events/venue-options/).
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        country:
+          type: string
+          minLength: 1
+          description: ISO 3166-1 alpha-2 code, e.g. GB.
+          maxLength: 2
+        region:
+          $ref: '#/components/schemas/RegionEnum'
+        time_zone:
+          type: string
+          minLength: 1
+          description: The event's IANA time zone, e.g. America/Los_Angeles.
+          maxLength: 64
+        starts_at:
+          type: string
+          format: date-time
+          description: RFC 3339 date-time with an offset; returned in UTC, for example
+            2027-06-12T18:00:00Z.
+      required:
+      - city
+      - country
+      - name
+      - region
+      - starts_at
+      - time_zone
+      - venue_id
+    EventStatusEnum:
+      enum:
+      - scheduled
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `scheduled` - Scheduled
+        * `completed` - Completed
+        * `cancelled` - Cancelled
     InvitationOrganization:
       type: object
       properties:
@@ -1239,6 +1972,57 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ActivityEntry'
+    PaginatedCompetitionList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Competition'
+    PaginatedEventList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+    PaginatedVenueOptionList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/VenueOption'
     PasswordResetConfirmRequest:
       type: object
       properties:
@@ -1316,6 +2100,22 @@ components:
       - ready
       - region
       - total
+    RegionEnum:
+      enum:
+      - north_america
+      - south_america
+      - europe
+      - africa
+      - asia
+      - oceania
+      type: string
+      description: |-
+        * `north_america` - North America
+        * `south_america` - South America
+        * `europe` - Europe
+        * `africa` - Africa
+        * `asia` - Asia
+        * `oceania` - Oceania
     RegisterRequest:
       type: object
       properties:
@@ -1540,6 +2340,25 @@ components:
       - time_zone
       - venue
       - venue_id
+    VenueOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        country:
+          type: string
+          nullable: true
+          readOnly: true
+          description: ISO 3166-1 alpha-2 code, when the venue has registered one.
+      required:
+      - country
+      - id
+      - name
     VenuesScreen:
       type: object
       properties:

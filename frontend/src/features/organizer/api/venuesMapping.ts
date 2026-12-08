@@ -77,6 +77,7 @@ export function toVenuesData(response: VenuesResponse): VenuesData {
       id: v.id,
       venueId: v.venue_id,
       venue: v.venue,
+      eventId: v.event_id,
       event: v.event,
       competitionId: v.competition_id,
       competition: v.competition,

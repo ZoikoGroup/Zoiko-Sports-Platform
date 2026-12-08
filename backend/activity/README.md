@@ -42,3 +42,5 @@ people, unscoped events, the endpoint (pages, refusals) and invitation → worke
 
 - From P5, entries about an event will also be visible to the organizations taking part in it.
 - The frontend's "Recent Updates" cards connect through the screen endpoints (P5, P9).
+- No filter by record: the feed neither accepts a target nor returns one (`id`, `occurred_at`,
+  `kind`, `summary`). The Competitions page's per-competition history needs both (P5.7).

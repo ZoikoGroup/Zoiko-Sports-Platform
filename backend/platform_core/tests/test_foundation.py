@@ -32,9 +32,17 @@ def load_settings(env: dict[str, str]) -> ModuleType:
     return module
 
 
+# The minimum a deployment (DEBUG off) must set.
+PRODUCTION = {
+    "DJANGO_SECRET_KEY": "k" * 50,
+    "DJANGO_ALLOWED_HOSTS": "sports.example.com",
+    "DJANGO_CSRF_TRUSTED_ORIGINS": "https://sports.example.com",
+}
+
+
 class SettingsDefaultsTests(SimpleTestCase):
     def test_debug_is_off_unless_enabled(self):
-        settings = load_settings({"DJANGO_SECRET_KEY": "k" * 50})
+        settings = load_settings(PRODUCTION)
         self.assertFalse(settings.DEBUG)
         self.assertTrue(settings.SESSION_COOKIE_SECURE)  # secure cookies follow debug off
 
@@ -49,9 +57,63 @@ class SettingsDefaultsTests(SimpleTestCase):
         self.assertEqual(settings.LOG_FORMAT, "text")
 
     def test_empty_values_count_as_unset(self):
-        settings = load_settings({"DJANGO_DEBUG": "", "DJANGO_SECRET_KEY": "k" * 50, "DJANGO_DEFAULT_FROM_EMAIL": ""})
+        settings = load_settings({**PRODUCTION, "DJANGO_DEBUG": "", "DJANGO_DEFAULT_FROM_EMAIL": ""})
         self.assertFalse(settings.DEBUG)
         self.assertEqual(settings.DEFAULT_FROM_EMAIL, "Zoiko Sports <no-reply@zoikosports.local>")
+
+
+class ProductionHostSettingsTests(SimpleTestCase):
+    """S7: with DEBUG off, hosts and trusted origins must be stated, never the development defaults."""
+
+    def test_debug_off_without_hosts_or_origins_refuses_to_start(self):
+        for missing in ("DJANGO_ALLOWED_HOSTS", "DJANGO_CSRF_TRUSTED_ORIGINS"):
+            with self.subTest(missing=missing):
+                env = {**PRODUCTION, missing: ""}
+                with self.assertRaisesMessage(Exception, f"{missing} must be set when DJANGO_DEBUG is off"):
+                    load_settings(env)
+
+    def test_debug_off_uses_exactly_the_stated_values(self):
+        settings = load_settings(PRODUCTION)
+        self.assertEqual(settings.ALLOWED_HOSTS, ["sports.example.com"])
+        self.assertEqual(settings.CSRF_TRUSTED_ORIGINS, ["https://sports.example.com"])
+
+    def test_debug_on_keeps_the_local_defaults(self):
+        settings = load_settings({"DJANGO_DEBUG": "true"})
+        self.assertEqual(settings.ALLOWED_HOSTS, ["localhost", "127.0.0.1"])
+        self.assertIn("http://localhost:5173", settings.CSRF_TRUSTED_ORIGINS)
+
+
+class ProxySettingsTests(SimpleTestCase):
+    """S1: "no proxy" must stay 0. None makes REST framework trust a client-supplied X-Forwarded-For."""
+
+    def test_no_proxy_is_zero_not_none(self):
+        self.assertEqual(load_settings(PRODUCTION).REST_FRAMEWORK["NUM_PROXIES"], 0)
+        self.assertEqual(load_settings({**PRODUCTION, "DJANGO_NUM_PROXIES": "0"}).REST_FRAMEWORK["NUM_PROXIES"], 0)
+
+    def test_a_proxy_count_is_kept(self):
+        self.assertEqual(load_settings({**PRODUCTION, "DJANGO_NUM_PROXIES": "1"}).REST_FRAMEWORK["NUM_PROXIES"], 1)
+
+    def test_an_invalid_count_refuses_to_start(self):
+        for value in ("-1", "many"):
+            with self.subTest(value=value), self.assertRaisesMessage(Exception, "DJANGO_NUM_PROXIES"):
+                load_settings({**PRODUCTION, "DJANGO_NUM_PROXIES": value})
+
+
+class EmailSettingsTests(SimpleTestCase):
+    """S9: a mail server timeout, and implicit TLS (port 465) as an alternative to STARTTLS (587)."""
+
+    def test_defaults_are_starttls_with_a_timeout(self):
+        settings = load_settings(PRODUCTION)
+        self.assertEqual((settings.EMAIL_USE_TLS, settings.EMAIL_USE_SSL, settings.EMAIL_TIMEOUT), (True, False, 10))
+
+    def test_ssl_switches_the_tls_default_off(self):
+        settings = load_settings({**PRODUCTION, "DJANGO_EMAIL_USE_SSL": "true", "DJANGO_EMAIL_TIMEOUT": "20"})
+        self.assertEqual((settings.EMAIL_USE_TLS, settings.EMAIL_USE_SSL, settings.EMAIL_TIMEOUT), (False, True, 20))
+
+    def test_tls_and_ssl_together_refuse_to_start(self):
+        env = {**PRODUCTION, "DJANGO_EMAIL_USE_SSL": "true", "DJANGO_EMAIL_USE_TLS": "true"}
+        with self.assertRaisesMessage(Exception, "Set only one of DJANGO_EMAIL_USE_TLS"):
+            load_settings(env)
 
 
 @override_settings(ALLOWED_HOSTS=["sports.example.com"])

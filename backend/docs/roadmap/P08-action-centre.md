@@ -2,7 +2,7 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P8 | ⬜ Pending | B | P5, P6, P7 | GB4 and 3 more | Action Centre page, sidebar badge |
+| P8 | ⬜ Pending | B | P5, P6, P7 | C08 (was GB4) | Action Centre page, sidebar badge |
 
 **Objective:** one definition of "what needs my attention", shared by every page.
 
@@ -10,13 +10,21 @@
 
 **Entry criteria:** P5, P6 and P7 merged (for the approval and acknowledgment sources).
 
-**Company decisions needed:**
-- Priority rules (high / medium / low).
-- Where deadlines come from (approval due, check due, …).
-- What counts as an alert, and the severity scale (GB4).
-- Whether the design's sponsorship, media and registration item types stay (they are outside Phase 1).
+**Specified by:**
+- Doc 05, Action Center & Priority Rules:
+  - queue and review panels WF-05A–D; reassignment WF-05E; venue and club views WF-05F;
+  - priority and escalation §05, action catalogue and states §06, permissions §07;
+  - backend contract §08, tests A01–A08.
 
-**Source requirements:** FSD O-01 and §13 ("totals must equal the lists").
+Older source: FSD O-01 and §13 ("totals must equal the lists").
+
+**Company decisions needed:**
+- **C08 (Product):**
+  - the priority rules (Critical / High / Normal / Info);
+  - the due-time sources;
+  - the escalation defaults;
+  - whether manual priority override is allowed (proposed: off in the pilot).
+- The design's sponsorship, media and registration item types stay out: they are outside Phase 1.
 
 ## Work packages (in order)
 
@@ -26,25 +34,57 @@
 | P8.2 | Plug-in sources listening to events: approvals, invitations, acknowledgments | ⬜ Pending | B | P8.1, P6, P7 | |
 | P8.3 | Summary totals computed with the same filter as the lists | ⬜ Pending | B | P8.1 | |
 | P8.4 | Screen data: Action Centre endpoint; Overview, Needs Attention and badge sections | ⬜ Pending | B | P8.2, P8.3 | |
+| P8.5 | Priority and escalation rules, deadline worker, reassignment | ⬜ Pending | B | P8.1; C08 | |
 
 ### P8.1 Work-item store
 - Planned code: new module `backend/workitems/`. Indexes on (assignee, status, due) and (organization, kind).
+- Each obligation has one stable identity per source: source type, ID, revision, kind and generation. A replay never duplicates it.
+- Each obligation records its priority rule and version.
+- States (Doc 05 §06):
+  - open: Unassigned, Assigned / In progress, Waiting on dependency;
+  - closed: Resolved, or Canceled / Superseded / Revoked / Waived.
+  - "Overdue" is computed (open and due before now), never stored.
 
 ### P8.2 Sources
 - Each source is a small consumer of another module's events; venue readiness and exceptions (P12.1, P12.2) add theirs later without changing the engine.
+- Kinds (Doc 05 §06): `FIXTURE_REVIEW`, `FIXTURE_INFO`, `READINESS_REVIEW`, `READINESS_CORRECTION`, `VENUE_UPDATE`, `ACK_REQUIRED`, `EVENT_EXCEPTION` (only once P12.2 exists).
+- An item closes only when its source moves on (a source event), never through a button in the Action Centre.
 - Venue readiness has no "became overdue" event yet: P12.14 adds `readiness.check_overdue` at the start of P8, so overdue checks can become Action Centre items.
 
 ### P8.3 Totals equal lists
-- Every summary figure comes from the same query as its list.
+- Every summary figure comes from the same query as its list, with permissions applied before counting.
 
 ### P8.4 Screen data
 - `GET /api/v1/organizer/action-center/`; planned location `backend/workspaces/organizer/action_center.py`. Connect `actionCenter` in `endpoints.ts`.
+- Order: Critical > High > Normal; then overdue first; then due time (none last); then created time; then ID.
+- Venue and club workspaces list only their own assigned items (P12.5).
+- **Shell counts (audit 2026-12-08):** every Organizer page loads the full Overview only to show the sidebar badge and the bell (`frontend/src/features/organizer/layout/OrganizerLayout.tsx`). Deliver one small endpoint with the open Action Centre count and the unread notice count (P7.4), and point the shell at it.
+
+### P8.5 Priority, escalation and reassignment
+- **Why:** Doc 05 §05 makes priority a rule evaluated on the server, with escalation at deadlines. Nothing in P8.1–P8.4 covers that.
+- High: a failed mandatory shared check; an overdue mandatory obligation; an outstanding acknowledgment of a material change; a blocking dependency due within 6 h.
+- Critical: only an explicitly approved condition. Lateness alone never makes an item critical.
+- The highest matching rule wins. Rules are re-evaluated when the source, the assignment or the policy changes, and at deadlines.
+- Reminders: one at due − 2 h when that time is still ahead; one overdue notice, then one follow-up after 2 h.
+- Escalation never approves anything. It reaches people through the P7 pipeline.
+- Reassignment stays inside the accountable organization, to an eligible active member, with a reason (1–500 characters); the due time is unchanged.
+- **Accepted when:** Doc 05 A03 (priority and time), A05 (reassignment) and A06 (escalation) pass.
 
 ## Exit criteria
 
+- [ ] Doc 05 A01–A08 pass:
+  - replay and ordering;
+  - domain authority;
+  - priority and time;
+  - tenancy;
+  - reassignment;
+  - escalation;
+  - user experience and resilience;
+  - reconciliation.
 - [ ] Every total equals the length of its full list.
 - [ ] Replaying events opens and closes items correctly.
 - [ ] Adding a new source requires no change to Action Centre code (proved by a test).
+- [ ] 95% of list reads under 500 ms on the server at pilot load (Doc 05 §08, proposed).
 
 ## Frontend unlocked
 

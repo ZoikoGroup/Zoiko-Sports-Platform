@@ -231,13 +231,35 @@ export interface NewCompetition {
 }
 
 /** What the Create Event form collects. */
+/** An event to schedule (POST /api/v1/competitions/{id}/events/, backend P5.6). */
 export interface NewCompetitionEvent {
   competitionId: string
+  /** For the confirmation message only; not sent. */
+  competitionName: string
   name: string
-  venue: string
-  /** Calendar day as entered (YYYY-MM-DD). */
-  date: string
-  status: CompetitionEventStatus
+  /** A venue organization from the venue options. */
+  venueId: string
+  city: string
+  country: CountryCode
+  region: RegionId
+  /** IANA time zone the date and time were entered in. */
+  timeZone: string
+  /** The start as an instant in UTC (RFC 3339), computed from the local date, time and zone. */
+  startsAt: string
+}
+
+/** A competition the organizer can add events to (GET /api/v1/competitions/, backend P5.6/P5.8). */
+export interface CompetitionOption {
+  id: string
+  name: string
+}
+
+/** A venue an event can be scheduled at (GET /api/v1/events/venue-options/, backend P5.8). */
+export interface VenueOption {
+  id: string
+  name: string
+  /** ISO 3166-1 alpha-2, when the venue registered one. */
+  country: string | null
 }
 
 /* ------------------------------------------------------ Fixtures & Schedule */
@@ -375,6 +397,8 @@ export interface VenueReadiness {
   id: string
   venueId: string
   venue: string
+  /** The event this readiness is for (the Event-Day page selects events by it). */
+  eventId: string
   event: string
   competitionId: string
   competition: string
@@ -439,4 +463,120 @@ export interface VenuesData {
   /** Today's readiness activity across venues. */
   activity: VenueActivityItem[]
   regions: RegionalReadiness[]
+}
+
+/* --------------------------------------------------- Event-Day Coordination */
+
+/**
+ * Event-day coordination (backend P12.2, Doc 07). Not built yet: these shapes follow the
+ * document's proposal and are confirmed when the backend delivers the endpoint. Events,
+ * start times, venues and readiness come from the venue readiness module meanwhile.
+ */
+export type MilestoneState = 'pending' | 'in-progress' | 'done' | 'skipped'
+
+/** One run-of-show milestone (Doc 07 WF-07B). A milestone linked to a fixture is read-only here. */
+export interface RunOfShowItem {
+  id: string
+  eventId: string
+  title: string
+  /** Responsible role or organization, as the server names it. */
+  owner: string
+  plannedAt: string
+  timeZone: string
+  state: MilestoneState
+}
+
+export type ExceptionSeverity = 'critical' | 'high' | 'normal'
+export type ExceptionStatus = 'open' | 'in-review' | 'action-pending' | 'resolved'
+
+/** An operational exception logged on event day (Doc 07 WF-07C/D). */
+export interface EventException {
+  id: string
+  eventId: string
+  summary: string
+  severity: ExceptionSeverity
+  status: ExceptionStatus
+  owner: string | null
+  reportedAt: string
+  reviewDueAt: string | null
+}
+
+/** One coordination session per event (Doc 07 §05). */
+export interface CoordinationSession {
+  eventId: string
+  state: 'planned' | 'active' | 'closed'
+  /** Every due milestone done on time; null when the session has no milestones yet. */
+  onSchedule: boolean | null
+}
+
+export interface EventDayData {
+  generatedAt: string
+  sessions: CoordinationSession[]
+  runOfShow: RunOfShowItem[]
+  exceptions: EventException[]
+}
+
+/* ---------------------------------------------- Participating Organizations */
+
+/**
+ * Organizations taking part in the organizer's competitions (Doc 01 venue and team
+ * references, Doc 08 event sharing, Doc 10 clubs). Participation is backend P5.2/P5.4 and
+ * P12.3, not built yet: these shapes are confirmed when it is. Until then the page lists the
+ * venue organizations that host the organizer's events (venue readiness, backend P12.1).
+ */
+export type OrganizationType = 'club' | 'venue' | 'federation' | 'partner'
+export type ParticipationStatus = 'confirmed' | 'pending-review' | 'needs-attention'
+
+export interface ParticipantOrganization {
+  id: string
+  name: string
+  type: OrganizationType
+  /** A verified organization on the platform, or a reference record only the organizer keeps (Doc 01, C01). */
+  registered: boolean
+  competitions: { id: string; name: string }[]
+  /** ISO 3166-1 alpha-2, when known. */
+  country: string | null
+  region: RegionId | null
+  /** Shared only when the organization allows it (Doc 13). */
+  contact: { name: string; email: string } | null
+  /** Participation status; null when it is not known. */
+  status: ParticipationStatus | null
+}
+
+export interface ParticipantReview {
+  id: string
+  organizationId: string
+  organization: string
+  reason: string
+}
+
+export interface ParticipantActivity {
+  id: string
+  organization: string
+  summary: string
+  at: string
+}
+
+export interface ParticipantsData {
+  generatedAt: string
+  organizations: ParticipantOrganization[]
+  reviews: ParticipantReview[]
+  activity: ParticipantActivity[]
+}
+
+/** "Add Organization": a reference record, optionally linked to a registered organization later (Doc 01). */
+export interface NewParticipantOrganization {
+  name: string
+  type: OrganizationType
+  country: string
+  competitionId: string | null
+  contactEmail: string | null
+}
+
+/** "Send Invite": asks an organization to take part in a competition (participation, backend P5.4). */
+export interface ParticipantInvite {
+  email: string
+  type: OrganizationType
+  competitionId: string
+  message: string | null
 }

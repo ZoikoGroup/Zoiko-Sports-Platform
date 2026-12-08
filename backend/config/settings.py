@@ -61,7 +61,20 @@ if not SECRET_KEY:
         "For local development set DJANGO_DEBUG=true in backend/.env (see .env.example)."
     )
 
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+
+def env_list_required_in_production(name: str, development_default: str) -> list[str]:
+    """A comma-separated list that falls back to its local default only when DEBUG is on.
+
+    With DEBUG off a missing value stops start-up, so a deployment never runs on the
+    development hosts and origins by accident.
+    """
+    values = env_list(name, development_default if DEBUG else "")
+    if not values:
+        raise ImproperlyConfigured(f"{name} must be set when DJANGO_DEBUG is off (comma-separated).")
+    return values
+
+
+ALLOWED_HOSTS = env_list_required_in_production("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -182,7 +195,9 @@ SESSION_COOKIE_AGE = 60 * 60 * 24 * SESSION_REMEMBER_DAYS
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = SECURE_COOKIES
 CSRF_COOKIE_HTTPONLY = False  # the SPA reads it to send X-CSRFToken
-CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+CSRF_TRUSTED_ORIGINS = env_list_required_in_production(
+    "DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+)
 # API paths answer a CSRF failure in the platform error envelope (csrf_failed).
 CSRF_FAILURE_VIEW = "platform_core.errors.csrf_failure"
 
@@ -211,8 +226,11 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "platform_core.pagination.CursorPage",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     # Behind a reverse proxy (nginx in Docker) throttling must key on the client
-    # address from X-Forwarded-For, not the proxy's. 0 = no proxy (direct access).
-    "NUM_PROXIES": int(env_str("DJANGO_NUM_PROXIES", "0")) or None,
+    # address the proxy appended to X-Forwarded-For, not the proxy's own address.
+    # 0 = no proxy: key on the connecting address and ignore the header. Never None:
+    # REST framework would then trust the whole client-supplied header, and a caller
+    # could change it on every request to escape the rate limits.
+    "NUM_PROXIES": env_int("DJANGO_NUM_PROXIES", 0, minimum=0, maximum=5),
 }
 
 # --- Platform kernel conventions (platform_core) ---------------------------
@@ -274,6 +292,9 @@ SPECTACULAR_SETTINGS = {
         "ContextStatusEnum": "accounts.serializers.CONTEXT_STATUSES",
         "OrganizationKindEnum": "organizations.models.Organization.Kind",
         "InvitationStateEnum": "organizations.api.serializers.INVITATION_STATES",
+        # Two "status" choice sets: keep the venue readiness name stable, name the competition's.
+        "StatusEnum": "readiness.selectors.STATUSES",
+        "CompetitionStatusEnum": "competitions.models.CompetitionStatus",
     },
 }
 
@@ -286,7 +307,14 @@ EMAIL_HOST = env_str("DJANGO_EMAIL_HOST", "localhost")
 EMAIL_PORT = int(env_str("DJANGO_EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("DJANGO_EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("DJANGO_EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = env_bool("DJANGO_EMAIL_USE_TLS", True)
+# Port 587 uses STARTTLS (EMAIL_USE_TLS); port 465 uses implicit TLS (EMAIL_USE_SSL).
+# Setting SSL switches the TLS default off; asking for both is a configuration error.
+EMAIL_USE_SSL = env_bool("DJANGO_EMAIL_USE_SSL", False)
+EMAIL_USE_TLS = env_bool("DJANGO_EMAIL_USE_TLS", not EMAIL_USE_SSL)
+if EMAIL_USE_SSL and EMAIL_USE_TLS:
+    raise ImproperlyConfigured("Set only one of DJANGO_EMAIL_USE_TLS (port 587) and DJANGO_EMAIL_USE_SSL (port 465).")
+# Seconds before a slow mail server gives up, so it cannot hold a request open.
+EMAIL_TIMEOUT = env_int("DJANGO_EMAIL_TIMEOUT", 10, minimum=1, maximum=120)
 
 # Public URL of the frontend, used to build links in password-reset and
 # verification emails.

@@ -4,6 +4,8 @@
 //   Northfield Arena (pending review; 16 checks, 14 shared), Harbour Point Stadium (ready),
 //   Lakeside Park (needs attention), Southern Cross Ground (pending review), Bayfront Arena (ready).
 import { expect, test, type Page } from '@playwright/test'
+import { invitationLinkFromEmail, linkFromEmail } from '../mail'
+import { manage, organizationId } from '../manage'
 import { openNavigation, signInAsOrganizer } from './helpers'
 
 const VENUES = ['Northfield Arena', 'Lakeside Park', 'Harbour Point Stadium', 'Bayfront Arena', 'Southern Cross Ground']
@@ -136,24 +138,85 @@ test.describe('venues & readiness', () => {
     await expect(message).toHaveValue('')
   })
 
-  test('regions, competition and today’s activity come from the same data', async ({ page }) => {
+  test('the regional snapshot shows the design’s four region groups', async ({ page }) => {
     await openVenues(page)
-    const regions = page.locator('.org-vr-region')
-    await expect(regions).toHaveCount(4)
-    await expect(regions.nth(0)).toContainText('North America')
-    await expect(regions.nth(0)).toContainText('0 / 2 Ready')
-    await expect(page.locator('.org-vr-regions')).toContainText('1 / 1 Ready')
-
-    await regions.filter({ hasText: 'Europe' }).click()
-    await expect(page.getByRole('combobox', { name: 'Region' })).toHaveValue('europe')
-    await expect(rowNames(page)).toHaveText(['Harbour Point Stadium'])
-    await page.getByRole('combobox', { name: 'Region' }).selectOption('all')
+    // North America: Northfield + Lakeside; Europe: Harbour Point; Asia-Pacific: Bayfront (Asia) + Southern Cross (Oceania).
+    const groups = [
+      ['north-america', 'North America', '0 / 2 Ready', '0%'],
+      ['europe', 'Europe', '1 / 1 Ready', '100%'],
+      ['asia-pacific', 'Asia-Pacific', '1 / 2 Ready', '50%'],
+      ['rest-of-world', 'Rest of World', 'No venues', '—'],
+    ]
+    for (const [key, label, figures, share] of groups) {
+      const group = page.getByTestId(`vr-region-${key}`)
+      await expect(group).toContainText(label)
+      await expect(group).toContainText(figures)
+      await expect(group.locator('.org-vr-region__pct')).toHaveText(share)
+    }
+    await expect(page.locator('.org-vr-region')).toHaveText([/^North America/, /^Europe/, /^Asia-Pacific/, /^Rest of World/])
+    await expect(page.getByRole('progressbar', { name: 'Europe ready' })).toHaveAttribute('aria-valuenow', '100')
 
     const competition = page.getByRole('combobox', { name: 'Competition', exact: true })
     await expect(competition.locator('option')).toHaveText(['All Competitions', 'Riverside Invitational Cup'])
-
     // Several venues have something today in their own time zone (seeded relative to now).
     await expect(page.locator('.org-vr-activity .org-list__row').first()).toBeVisible()
+  })
+
+  test('the region and competition filters scope the cards, tab counts and side cards', async ({ page }) => {
+    await openVenues(page)
+    const status = page.getByTestId('vr-status')
+    await expect(status).toContainText('Showing all venues')
+
+    await page.getByRole('combobox', { name: 'Region' }).selectOption('europe')
+    await expect(rowNames(page)).toHaveText(['Harbour Point Stadium'])
+    await expect(page.getByTestId('vr-tab-all')).toHaveText('All Venues (1)')
+    await expect(page.getByTestId('vr-tab-ready')).toHaveText('Ready (1)')
+    await expect(page.getByTestId('vr-tab-needs-attention')).toHaveText('Needs Attention (0)')
+    await expect(page.getByTestId('vr-stat-total')).toContainText('1')
+    await expect(page.getByTestId('vr-stat-attention')).toContainText('0')
+    // Lakeside Park (North America) is out of scope: nothing needs attention in Europe.
+    await expect(page.locator('.org-vr-attention')).toContainText('No venue needs your attention.')
+    await expect(page.locator('.org-vr-activity')).not.toContainText('Northfield Arena')
+    // The snapshot still compares every region.
+    await expect(page.getByTestId('vr-region-north-america')).toContainText('0 / 2 Ready')
+    await expect(status).toContainText('Showing Europe')
+
+    await status.getByRole('button', { name: 'Show all' }).click()
+    await expect(page.getByRole('combobox', { name: 'Region' })).toHaveValue('all')
+    await expect(page.getByTestId('vr-tab-all')).toHaveText('All Venues (5)')
+    await expect(page.locator('.org-vr-attention__row')).toHaveCount(2)
+
+    // A competition with no venues empties every figure (none is invented).
+    await page.goto('/organizer/venues?competition=cmp-anything')
+    await expect(page.getByTestId('vr-tab-all')).toHaveText('All Venues (0)')
+    await expect(page.getByTestId('vr-stat-total')).toContainText('0')
+    await expect(page.getByText('No regional readiness to show yet.')).toBeVisible()
+    await expect(status).toContainText('Showing Selected competition')
+  })
+
+  test('“View all venues” is always offered and clears the status and competition filters', async ({ page }) => {
+    await openVenues(page)
+    const viewAll = page.getByTestId('vr-view-all')
+    // Five venues, no filter: everything is already shown.
+    await expect(viewAll).toBeVisible()
+    await expect(viewAll).toBeDisabled()
+
+    await page.getByTestId('vr-tab-ready').click()
+    await expect(rows(page)).toHaveCount(2)
+    await expect(viewAll).toBeEnabled()
+    await viewAll.click()
+    await expect(page).not.toHaveURL(/status=/)
+    await expect(rows(page)).toHaveCount(5)
+    await expect(viewAll).toBeDisabled()
+  })
+
+  test('each venue keeps one tile colour, in the table and in its details', async ({ page }) => {
+    await openVenues(page)
+    const tile = rows(page).filter({ hasText: 'Lakeside Park' }).locator('.org-vr-tile')
+    const tone = (await tile.getAttribute('class'))?.match(/org-vr-tile--(\w+)/)?.[1]
+    expect(['blue', 'violet', 'green', 'orange']).toContain(tone)
+    await rows(page).getByRole('button', { name: 'Lakeside Park', exact: true }).click()
+    await expect(page.getByTestId('venue-drawer').locator('.org-vr-tile')).toHaveClass(new RegExp(`org-vr-tile--${tone}`))
   })
 
   test('hero actions lead to the review queue and the calendar', async ({ page }) => {
@@ -178,5 +241,137 @@ test.describe('venues & readiness', () => {
     await competition.selectOption('all')
     await expect(page).not.toHaveURL(/competition=/)
     await expect(rows(page)).toHaveCount(5)
+  })
+})
+
+test.describe('venues & readiness: a real organizer with no venue readiness', () => {
+  test('every section shows its empty state and no figure is invented', async ({ page }) => {
+    // Creating a real organizer and account (three backend commands, two emails) takes longer
+    // than one page test on a cold machine.
+    test.setTimeout(180_000)
+    // A real organizer created through the backend (no intercepted or fabricated responses),
+    // with a competition director who has no competitions, events or venues yet.
+    const stamp = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
+    const league = `Empty League ${stamp}`
+    const email = `empty-director-${stamp}@example.com`
+    const password = 'Fresh-Pitch-2026!'
+    manage('organizations', 'create', '--name', league, '--kind', 'organizer', '--verified')
+
+    await page.goto('/register')
+    await page.getByLabel('Full name').fill('Emma Empty')
+    await page.getByLabel('Email address').fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await page.goto(await linkFromEmail(email, '/verify-email'))
+    await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible()
+
+    manage('organizations', 'invite', organizationId(league), '--email', email, '--role', 'competition_director')
+    await page.goto(await invitationLinkFromEmail(email))
+    await page.getByRole('button', { name: 'Sign in to accept' }).click()
+    await page.getByRole('radio', { name: 'Individual (Participant / Staff)' }).check()
+    await page.getByLabel('Email address').fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Sign In', exact: true }).click()
+    await page.getByRole('button', { name: 'Accept invitation' }).click()
+    await expect(page).not.toHaveURL(/\/invitations\/accept$/)
+
+    await page.goto('/organizer/venues')
+    await expect(page.getByRole('heading', { level: 1, name: 'Venues & Readiness' })).toBeVisible()
+    // Live data, genuinely empty: not the "not connected" notice, and zeros rather than invented figures.
+    await expect(page.getByTestId('not-connected')).toHaveCount(0)
+    await expect(page.getByTestId('vr-updated')).toHaveText(/^Updated /)
+    for (const key of ['total', 'ready', 'pending', 'attention']) {
+      await expect(page.getByTestId(`vr-stat-${key}`)).toContainText('0')
+    }
+    await expect(page.getByTestId('vr-tab-all')).toHaveText('All Venues (0)')
+    await expect(page.getByTestId('venue-row')).toHaveCount(0)
+    await expect(page.getByText('No venues share readiness with your events yet.')).toBeVisible()
+    await expect(page.locator('.org-vr-attention')).toContainText('No venue needs your attention.')
+    await expect(page.locator('.org-vr-activity')).toContainText('No venue activity today.')
+    await expect(page.locator('.org-vr-regions')).toContainText('No regional readiness to show yet.')
+    await expect(page.getByTestId('vr-view-all')).toBeDisabled()
+    // The seeded demo venues belong to another organizer and never appear here.
+    for (const venue of VENUES) await expect(page.getByText(venue)).toHaveCount(0)
+  })
+})
+
+const SCREEN = '**/api/v1/organizer/venues/'
+const serverError = { status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'server_error', message: 'Something went wrong on our side. Please try again.' } }) }
+
+test.describe('venues & readiness: freshness, failures, themes, permissions', () => {
+  test('the data refreshes every minute and on demand, and says when it was updated', async ({ page }) => {
+    await page.clock.install()
+    await openVenues(page)
+    await expect(page.getByTestId('vr-updated')).toHaveText(/^Updated \d{1,2}:\d{2} [AP]M$/)
+
+    // Automatic: one minute later the page fetches again on its own.
+    const automatic = page.waitForRequest((r) => r.url().endsWith('/api/v1/organizer/venues/'))
+    await page.clock.fastForward(61_000)
+    await automatic
+
+    // Manual: the refresh button fetches at once and keeps the page on screen.
+    const manual = page.waitForRequest((r) => r.url().endsWith('/api/v1/organizer/venues/'))
+    await page.getByRole('button', { name: 'Refresh venue readiness' }).click()
+    await manual
+    await expect(page.getByTestId('vr-updated')).toHaveText(/^Updated /)
+    await expect(rows(page)).toHaveCount(5)
+  })
+
+  test('a failed refresh keeps the data and says so; a failed first load shows the error state', async ({ page }) => {
+    await openVenues(page)
+    await page.route(SCREEN, (route) => route.fulfill(serverError))
+    await page.getByRole('button', { name: 'Refresh venue readiness' }).click()
+    await expect(page.getByTestId('vr-updated')).toHaveText(/^Couldn't refresh\. Showing data from /)
+    await expect(rows(page)).toHaveCount(5)
+
+    await page.reload()
+    await expect(page.getByRole('alert')).toContainText("We couldn't load venue readiness")
+    await page.unroute(SCREEN)
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(rows(page)).toHaveCount(5)
+  })
+
+  test('the page renders in the dark theme', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('zs.theme', 'dark'))
+    await openVenues(page)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    const channels = (css: string) => (css.match(/\d+(\.\d+)?/g) ?? []).slice(0, 4).map(Number)
+    const card = await page.locator('.org-vr-queue').evaluate((el) => getComputedStyle(el).backgroundColor)
+    const title = await page.getByRole('heading', { name: 'Venue Readiness Queue' }).evaluate((el) => getComputedStyle(el).color)
+    const [r, g, b, alpha = 1] = channels(card)
+    // An opaque dark card under light text.
+    expect(alpha).toBeGreaterThan(0.5)
+    expect(Math.max(r, g, b)).toBeLessThan(80)
+    expect(Math.min(...channels(title).slice(0, 3))).toBeGreaterThan(180)
+  })
+
+  test('at laptop width the side cards sit below the queue and the table fits', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one laptop viewport is enough')
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await openVenues(page)
+    const queue = await page.locator('.org-vr-queue').boundingBox()
+    const attention = await page.locator('.org-vr-attention').boundingBox()
+    expect(attention!.y).toBeGreaterThan(queue!.y + queue!.height)
+    const overflow = await page.locator('.org-vr-queue__scroll').evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(overflow).toBe(0)
+  })
+
+  test('a role without the permission is not offered “Request an update”', async ({ page }) => {
+    await signInAsOrganizer(page)
+    // The session the server returns for a role whose permissions lack readiness.request_update.
+    await page.route('**/api/v1/auth/session/', async (route) => {
+      const response = await route.fetch()
+      const session = await response.json()
+      session.permissions = (session.permissions ?? []).filter((p: string) => p !== 'readiness.request_update')
+      await route.fulfill({ response, json: session })
+    })
+    await page.goto('/organizer/venues')
+    await expect(rows(page).first()).toBeVisible()
+    await rows(page).first().getByRole('button', { name: /^Actions for / }).click()
+    await expect(page.getByRole('menuitem', { name: 'View readiness' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Request an update' })).toHaveCount(0)
+    await page.getByRole('menuitem', { name: 'View readiness' }).click()
+    await expect(page.getByTestId('venue-drawer')).toBeVisible()
+    await expect(page.getByTestId('venue-drawer').getByRole('button', { name: 'Send request' })).toHaveCount(0)
   })
 })

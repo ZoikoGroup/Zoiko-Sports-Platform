@@ -19,3 +19,9 @@ Seed the roles the documents name: competition_director, organizer_coordinator, 
 ## Consequences
 
 `backend/access/migrations/0002_seed_catalogue.py`; `backend/organizations/migrations/0003_roles_from_catalogue.py`. Changing it is a data change (`manage.py access grant|revoke` or a migration), not a code change.
+
+**Challenged (2026-12-04):** Document 08 proposes 11 customer roles with delegation limits
+(owner, access admin, viewer, competition manager, schedule reviewer, event lead, venue lead,
+venue contributor, readiness reviewer, team coordinator, event participant). Document 14 asks
+Security to adopt them (C03). The seed stays until C03 closes. P12.3 then migrates existing
+memberships to the new codes (D-048; conflict 11 in [specifications.md](../specifications.md)).

@@ -1,12 +1,90 @@
 """Read operations of the competitions module (the public read interface).
 
-Nothing is listed through HTTP yet (P5.6). Venue readiness reaches events through
-its own foreign key and scopes them with access.selectors.scope_to_context.
+Competitions are listed through GET /api/v1/competitions/ (P5.6, P5.8) and the
+organizer's events by local date through GET /api/v1/events/ (P5.8). Venue readiness
+reaches events through its own foreign key and scopes them with
+access.selectors.scope_to_context.
 """
 
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
-from .models import Event
+from django.db.models import Count, DateField, DateTimeField, Exists, F, Func, Max, Min, OuterRef, QuerySet
+from django.db.models.functions import Cast
+
+from access.selectors import scope_to_context
+from platform_core.workspace import WorkspaceContext
+
+from .models import Competition, Event
+
+
+def visible_competitions(
+    context: WorkspaceContext | None, *, q: str = "", sport: str = "", status: str = "", region: str = ""
+) -> QuerySet[Competition]:
+    """The competitions the context's organization owns (none without an organization context).
+
+    Each row carries `event_count`, `first_event_at` and `last_event_at` from its events. Filters:
+    `q` (name contains), `sport`, `status`, and `region` (has at least one event in that region).
+    """
+    competitions = scope_to_context(Competition.objects.all(), context).annotate(
+        event_count=Count("events"),
+        first_event_at=Min("events__starts_at"),
+        last_event_at=Max("events__starts_at"),
+    )
+    if q:
+        competitions = competitions.filter(name__icontains=q)
+    if sport:
+        competitions = competitions.filter(sport=sport)
+    if status:
+        competitions = competitions.filter(status=status)
+    if region:
+        competitions = competitions.filter(Exists(Event.objects.filter(competition=OuterRef("pk"), region=region)))
+    return competitions
+
+
+def visible_competition(context: WorkspaceContext | None, public_id: UUID) -> Competition | None:
+    """One of the context's competitions, or None (unknown and not visible look the same: 404)."""
+    return visible_competitions(context).select_related("organization").filter(public_id=public_id).first()
+
+
+def competition_events(competition: Competition) -> QuerySet[Event]:
+    """A competition's events with their venues, soonest first."""
+    return competition.events.select_related("competition", "venue").order_by("starts_at", "pk")
+
+
+def organizer_events(
+    context: WorkspaceContext | None,
+    *,
+    date_from: date,
+    date_to: date,
+    competition_id: UUID | None = None,
+    region: str = "",
+    status: str = "",
+) -> QuerySet[Event]:
+    """The organization's events across its competitions whose local start date is in [date_from, date_to].
+
+    "Local" is the event's own time zone, so an event on 7 March in Los Angeles is on 7 March even
+    though it starts on 8 March in UTC. A coarse UTC window (local offsets lie between UTC-12 and
+    UTC+14) keeps the (competition, starts_at) index useful before the exact local-date test.
+    """
+    events = scope_to_context(
+        Event.objects.select_related("competition", "venue"), context, owner_field="competition__organization_id"
+    )
+    events = events.filter(
+        starts_at__gte=datetime.combine(date_from - timedelta(days=1), time.min, tzinfo=UTC),
+        starts_at__lt=datetime.combine(date_to + timedelta(days=2), time.min, tzinfo=UTC),
+    )
+    local_start = Func(F("time_zone"), F("starts_at"), function="timezone", output_field=DateTimeField())
+    events = events.annotate(local_date=Cast(local_start, output_field=DateField())).filter(
+        local_date__gte=date_from, local_date__lte=date_to
+    )
+    if competition_id is not None:
+        events = events.filter(competition__public_id=competition_id)
+    if region:
+        events = events.filter(region=region)
+    if status:
+        events = events.filter(status=status)
+    return events
 
 
 def event_names(public_ids: list[str]) -> dict[str, str]:

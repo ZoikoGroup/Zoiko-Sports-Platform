@@ -7,8 +7,13 @@ repository contains:
   **Venue** (stadium / arena), **Team / Club** and **Individual** (participant / staff) — with
   registration, email verification, password reset, invitations and workspace switching;
 * the **Organizer workspace** (Overview, Action Center, Competitions & Events, Fixtures &
-  Schedule, Venues & Readiness). **Venues & Readiness runs on live data**; the other pages show
-  their layout with a "Live data isn't connected yet" notice until their backend phase lands;
+  Schedule, Venues & Readiness, Event-Day Coordination, Participating Organizations).
+  **Venues & Readiness runs on live data**; **Event-Day Coordination** shows live events,
+  venues and readiness (its run of show, incidents and live operations wait for backend
+  P12.2); **Participating Organizations** lists the venue organizations hosting your events
+  (clubs, partners, participation status, contacts and reviews wait for backend P5 and
+  P12.3); the other pages show their layout with a "Live data isn't connected yet" notice
+  until their backend phase lands;
 * a session-based **Django API** with roles and permissions as data, an append-only audit
   trail, an event outbox with its worker, an activity feed and venue readiness.
 
@@ -445,7 +450,7 @@ is optional and has a safe default.
 | `ZS_SEED_DEMO` | `false` | Create the fictional demo accounts on start |
 | `ZS_DEMO_PASSWORD` | — | Required when seeding; must pass Django's password rules |
 | `DJANGO_EMAIL_BACKEND` | console | `django.core.mail.backends.smtp.EmailBackend` for real email |
-| `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD`, `DJANGO_EMAIL_USE_TLS` | — | SMTP settings |
+| `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD`, `DJANGO_EMAIL_USE_TLS`, `DJANGO_EMAIL_USE_SSL`, `DJANGO_EMAIL_TIMEOUT` | — | SMTP settings (port 587 STARTTLS by default; `DJANGO_EMAIL_USE_SSL=true` for port 465; timeout 10 s) |
 | `AUTH_GOOGLE_CLIENT_ID`, `AUTH_MICROSOFT_CLIENT_ID`, `AUTH_APPLE_CLIENT_ID`, `AUTH_SSO_METADATA_URL`, `AUTH_PASSKEYS_ENABLED` | — | Mark federated sign-in / passkeys as configured (see §10) |
 | `VITE_LINK_PRIVACY`, `VITE_LINK_TERMS`, `VITE_LINK_SECURITY`, `VITE_LINK_ACCESSIBILITY`, `VITE_LINK_HELP` | — | Footer link targets, baked in at image build time |
 
@@ -455,8 +460,8 @@ is optional and has a safe default.
 | --- | --- | --- |
 | `DJANGO_DEBUG` | `false` | Development mode. Off unless set to `true`; `.env.example` turns it on for local work, the Docker stack always sets `false`, CI sets `true` for its checks |
 | `DJANGO_SECRET_KEY` | dev-only key when `DEBUG` | **Required** when `DEBUG` is off |
-| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
-| `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated origins |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` when `DEBUG` | Comma-separated. **Required** when `DEBUG` is off |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` when `DEBUG` | Comma-separated origins. **Required** when `DEBUG` is off |
 | `DJANGO_SECURE_COOKIES` | `not DEBUG` | HTTPS-only session and CSRF cookies |
 | `DATABASE_HOST`, `DATABASE_PORT` | `127.0.0.1`, `5432` | PostgreSQL server (`.env.example` sets port `5433` for the Docker database) |
 | `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD` | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Database credentials; fall back to the container variables, then `zoiko` / empty |
@@ -470,7 +475,8 @@ is optional and has a safe default.
 | `DJANGO_LOG_FORMAT` | `text` with `DEBUG`, else `json` | `json` = one JSON object per line |
 | `DJANGO_LOG_LEVEL` | `INFO` | Root log level |
 | `DJANGO_CACHE_DIR` | *(in-memory)* | Shared file cache (needed with several app-server workers) |
-| `DJANGO_NUM_PROXIES` | `0` | Reverse proxies in front of the API (throttling keys on the real client IP) |
+| `DJANGO_NUM_PROXIES` | `0` | Reverse proxies in front of the API (0–5). Rate limits key on the address the last proxy added to `X-Forwarded-For`; with `0` the header is ignored, so a client cannot forge its address |
+| `DJANGO_EMAIL_USE_SSL`, `DJANGO_EMAIL_TIMEOUT` | `false`, `10` | Implicit TLS for port 465 (instead of `DJANGO_EMAIL_USE_TLS`); seconds before a slow mail server gives up |
 | `FRONTEND_URL` | `http://localhost:5173` | Base URL for links in emails |
 | `AUTH_THROTTLE_RATE` | `10/min` | Rate limit for the auth endpoints |
 | `API_PAGE_SIZE` | `25` | Default rows per page on list endpoints |
@@ -529,13 +535,35 @@ is optional and has a safe default.
   competition / region / status filters, Needs Attention, today's venue activity,
   the regional snapshot and a details panel with the venue's shared checks and
   "Request an update"; `?status=`, `?competition=` and `?venue=<id>` open or filter
-  directly). The other sidebar modules render a "coming in a later build" page
+  directly; the Competition and Region filters scope every card on the page; the
+  data refreshes every minute while the page is visible, on return to the tab and
+  on demand, with an "Updated" time and a quiet notice if a refresh fails) and
+  Event-Day Coordination (`/organizer/event-day`: the selected event with its
+  venue-local time, five summary figures, today's events with competition / venue /
+  readiness filters and five tabs, the run of show, Needs Your Decision, the
+  event-day checklist, the next event and the coordination hub; `?event=<id>`,
+  `?tab=` and the filters stay in the address. Events, start times, venues and
+  readiness come from `GET /api/v1/organizer/venues/`; the run of show, incidents,
+  on-schedule status and live operations read `eventDay` in `endpoints.ts`, which
+  stays `null` until backend P12.2, so they show "—" and say they are not
+  connected) and Participating Organizations (`/organizer/participants`: four summary
+  figures, the organization directory with competition / type / region / status filters
+  and a details panel, registration status, organizations requiring review, recent
+  activity, and the type and regional breakdowns; "Add Organization" and "Send Invite"
+  forms; `?org=<id>`, `?type=`, `?competition=` stay in the address. The venue
+  organizations hosting your events come from `GET /api/v1/organizer/venues/`; everything
+  that needs participation reads `participants`, `addParticipantOrganization` and
+  `inviteParticipant` in `endpoints.ts`, which stay `null` until backend P5 and P12.3, so
+  those parts show "—" or say they are not connected, and the forms report that saving
+  isn't available). The other sidebar modules render a "coming in a later build" page
   inside the same shell.
 * **Organizer data** (`frontend/src/features/organizer/api/`): there is no
   sample data. Pages read and write only through `organizerApi.ts`, which
   runs the operations listed in `endpoints.ts`. An entry is filled in when its
   backend phase delivers it: today **`venues` and `requestReadinessUpdate`** are
-  connected (P12.1) and the other 11 are `null`. A page whose entry is `null`
+  connected (P12.1), **`createCompetition`** is connected (P5.6: name and sport are
+  saved; country and dates wait for decision C02), and the other 14 (including
+  `eventDay`, P12.2, and the three participation entries, P5/P12.3) are `null`. A page whose entry is `null`
   shows its layout with "—" figures, empty lists and a "Live data isn't
   connected yet" notice, and its form submissions report that saving is not
   available. API responses in the backend's snake_case are mapped onto the

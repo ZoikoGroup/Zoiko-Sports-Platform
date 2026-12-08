@@ -2,7 +2,7 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P5 | 🔄 In progress | A | P3, P4 | GD3, K3 and 4 more | Competitions & Events page |
+| P5 | 🔄 In progress | A | P3, P4 | C01, C02 (was GD3, K3) | Competitions & Events page |
 
 **Objective:** competitions, events and the second security gate, "an organization does not equal an event".
 
@@ -10,61 +10,130 @@
 
 **Entry criteria:** P3 and P4 merged.
 
-**Company decisions needed before starting:**
-- How competitions, events and fixtures relate (GD3).
-- Competition and event lifecycle states (K3: the documents disagree).
-- Whether the create-competition form collects city and time zone.
-- Whether a venue is an organization or free text.
-- The sports reference list ("football" versus "soccer").
-- What "active competition" means for the KPI.
+**Specified by:**
+- Doc 01, Competitions & Events: domain model §02, lifecycles §03, listing WF-01, create competition WF-02, event detail WF-03, reference catalogue §07, access §08, tests T01–T08.
+- Doc 14, Company Decisions: C01 and C02, the minimal create fields §03, reference-data rules §04, the 26-sport seed §05.
 
-**Source requirements:** FSD §12 lifecycles, HO §08 `POST /v1/events`, FSD T04, T05, T07, T08.
+Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
+
+**Company decisions needed:**
+- **C01 (Product):** the hierarchy and lifecycles. Docs 01 and 14 disagree (conflicts 1–4 in [specifications.md](../specifications.md)):
+  - Doc 01: Competition → Season/edition → Event → Fixture, with standalone events. Competition Draft → Active → Closed → Archived; Event Draft → Planned → In progress → Completed, plus Canceled and Abandoned.
+  - Doc 14: no edition level. Competition Draft → Active → Completed → Archived; Event Draft → Scheduled → In progress → Completed.
+  - Both: a venue or team may be a **reference-only** record (no login, no inbox) or a verified, linked organization.
+- **C02 (Product):** the sports seed and keys (Doc 01 ~50 slugs versus Doc 14 26 keys), countries (ISO 3166-1), subdivisions (ISO 3166-2), regions (UN M49), enabled pilot markets, and the minimum create fields (Doc 14 adds country and IANA zone to the draft).
+- Until they close, the code keeps D-047 (D-048).
 
 ## Work packages (in order)
 
 | ID | Work package | Status | Owner | Depends on | PR / commit |
 |---|---|---|---|---|---|
-| P5.1 | Reference data: sports, countries, regions, time zones | ⬜ Pending | A | P3 | |
-| P5.2 | Competition, event and event-participation tables | 🔄 In progress | A | P5.1 | PR #7 (subset) |
-| P5.3 | Lifecycle transitions defined as data (allowed from/to pairs) | ⬜ Pending | A | P5.2 | |
-| P5.4 | Services: create competition, create event, invite/accept/revoke participation | ⬜ Pending | A | P5.3, P4 | |
+| P5.1 | Reference data: sports, countries, regions, time zones | ⬜ Pending | A | P3; C02 | |
+| P5.2 | Competition, event and event-participation tables | 🔄 In progress | A | P5.1; C01 | PR #7 (subset) |
+| P5.3 | Lifecycle transitions defined as data (allowed from/to pairs) | ⬜ Pending | A | P5.2; C01 | |
+| P5.4 | Services: create competition, create event, invite/accept/revoke participation | 🔄 In progress | A | P5.3, P4 | PR #7 (create, schedule); 4fc0f2c (409 on a closed competition) |
 | P5.5 | Event participation added to the policy engine as the second gate | ⬜ Pending | A | P5.2, P3.2 | |
-| P5.6 | Read endpoints with server-side filters and cursor pagination | ⬜ Pending | A | P5.5 | |
-| P5.7 | Competitions & Events screen endpoint, shaped like the frontend view model | ⬜ Pending | A | P5.6 | |
+| P5.6 | First endpoints: list and create competitions, list and schedule a competition's events | 👀 In review | A | P5.4 | 4fc0f2c (branch `vivekkumar`, pull request to open) |
+| P5.7 | Competitions & Events screen endpoint, shaped like the frontend view model | ⬜ Pending | A | P5.8, P5.2 | |
+| P5.8 | Competition details and filters, the organizer's events by local date, venue choices; "Create Event" connected | 👀 In review | A | P5.6 | branch `vivekkumar` (pull request to open) |
 
 ### P5.1 Reference data
 - Planned code: new module `backend/reference/`. Replaces the hard-coded lists in `frontend/src/features/organizer/` over time.
+- Each sport stores a stable key that is never reused, its label, aliases, family and discipline, participant model, allowed formats, status and effective date (Doc 01 §07, Doc 14 §05).
+- Pilot sports to enable first: basketball and soccer (Doc 14).
+- Countries come from an authorized ISO 3166 source; regions from a UN M49 mapping; time zones are IANA identifiers. Each import records its version, date and checksum, and retired codes stay readable in history.
+- A country is a selection aid only: never use it as a time zone. A region filter never grants access.
+- Replaces `competitions.models.Region` (6 fixed values) and the free-text sport code.
 
 ### P5.2 Tables
-- Planned code: new module `backend/competitions/`: `Competition` (owner organization, sport, country, dates, IANA zone, status, version), `Event`, `EventParticipation` (invited, accepted, revoked).
+- Planned code: `backend/competitions/`.
+- `Competition`: owner organization, name, sport, format, status, version.
+- `Edition` (only if C01 keeps it): label, dates, status; one default edition per competition.
+- `Event`: owner, edition (nullable for standalone), name, sport, IANA zone, start and end (may be "to be decided" in draft), status.
+- `EventParticipation`: invited, accepted, revoked.
 - Indexes: (owner organization, status), (competition, start).
-- **Started for P12.1 (D-047):** `Competition` (organizer, name, sport, status, version) and `Event` (venue organization, city, country, region, IANA zone, start, status, version) exist in `backend/competitions/`, with `create_competition` / `schedule_event` services, audit entries and events. Still to do: `EventParticipation`, competition dates and country, and replacing the D-047 defaults with GD3/K3 once decided.
+- **Started for P12.1 (D-047):** `Competition` (organizer, name, sport, status, version) and `Event` (venue organization, city, country, region, IANA zone, start, status, version) exist in `backend/competitions/`, with `create_competition` / `schedule_event` services, audit entries and events.
+- Still to do:
+  - `EventParticipation`;
+  - competition dates, format and countries;
+  - venue and team reference records (organizer-scoped, optionally linked to a verified organization);
+  - moving the D-047 defaults to the C01 decision. Change existing values only with an upgrade migration (D-046).
 
 ### P5.3 Lifecycle as data
 - One table of allowed transitions; services refuse anything else with a clear error code.
+- Guards from Doc 01 §03:
+  - activating needs a valid sport, dates and an enabled market;
+  - closing or completing needs every child in a final state;
+  - cancelling needs a reason and an impact preview;
+  - cancelling is blocked while a child is in progress.
+- A parent's cancellation never silently rewrites its children (Doc 14 §02 invariant).
 
 ### P5.4 Services
 - Each write is idempotent (`platform_core.idempotency`), version-checked (`platform_core.concurrency`), audited (P3.7) and emits an event (P4.1).
-- First editable resource: add `ETag`/`If-Match` support here (D-015).
-- **Already present (from P12.1, D-047):** `competitions.services.create_competition()` and
-  `schedule_event()` (audited, publishing `competition.created` / `event.scheduled`), plus the
-  `ensure_*` helpers the demo seed uses. Not present: edits, cancellation, participation
-  (invite/accept/revoke) and the HTTP layer with idempotency (P5.6).
+- First editable resource: add `ETag`/`If-Match` support here (D-015). Docs 02–13 expect 409 or 412 on stale edits.
+- Create competition (Doc 14 §03): display name 1–120 characters, sport ID, plus country and IANA zone if C02 adopts Doc 14. The owner always comes from the session.
+- Duplicate names only warn. Sport becomes fixed once the first fixture exists.
+- **Already present (from P12.1, D-047):** `competitions.services.create_competition()` and `schedule_event()` (audited, publishing `competition.created` / `event.scheduled`), plus the `ensure_*` helpers the demo seed uses.
+- **Reachable over HTTP since 4fc0f2c (P5.6 first slice):** both services, behind `competition.create` and `event.create`; `schedule_event` now refuses a completed or cancelled competition (409 `competition_closed`).
+- Not present: edits (with `ETag`/`If-Match`), transitions, cancellation, participation (invite/accept/revoke), reference records, duplicate-name warnings.
 - **Unblocks:** P12.12 (readiness checklist set-up needs events created through the API).
 
 ### P5.5 Participation as the second gate
 - An organization without accepted participation gets 404 on the event and everything below it.
+- Linking a venue or team reference to a real organization needs an authorized representative to accept. Never merge records on name or email alone (Doc 14 §02).
 
-### P5.6 Read endpoints
-- `GET/POST /api/v1/competitions/`, `GET /api/v1/competitions/{id}/`, `POST /api/v1/competitions/{id}/events/`, participation endpoints. Filters: search, sport, region, status.
+### P5.6 First endpoints
+- **Built (2026-12-07):**
+  - `GET /api/v1/competitions/` (`competition.view`): the acting organization's competitions, newest first, cursor pages.
+  - `POST /api/v1/competitions/` (`competition.create`, `Idempotency-Key` required): name and sport code; the owner comes from the workspace, never the body.
+  - `GET` and `POST /api/v1/competitions/{id}/events/` (`competition.view` / `event.create`): a competition's events, and scheduling one at a venue organization; another organization's competition is 404; a completed or cancelled competition answers 409 `competition_closed`.
+  - The permissions are granted to competition_director and organizer_coordinator (`backend/competitions/migrations/0002_permissions.py`).
+  - The Competitions page's "Create Competition" form is connected (name and sport saved; country and dates wait for C02).
+  - Code: `backend/competitions/api/`, `organizations.selectors` (`acting_organization`, `organization_by_public_id`). Tests: `backend/competitions/tests/test_api.py`, `test_event_api.py`, the permission matrix, `frontend/e2e/organizer/competitions.spec.ts`.
+- The rest of the original "read endpoints" scope moved on 2026-12-08: details, filters, events by date and venue choices to **P5.8**; participation endpoints to P5.4/P5.5; reference lists to P5.1; edition filters to P5.2 (if C01 keeps editions).
+
+### P5.8 Details, filters, events by date, venue choices
+- **Built (2026-12-08), Stage 1 step 3:**
+  - `GET /api/v1/competitions/` gains filters `q` (name contains), `sport`, `status`, `region` (has an event there), and each competition now carries `event_count`, `first_event_at`, `last_event_at` (computed from its events: the page's dates until C02 adds the competition's own). The create response has the same shape.
+  - `GET /api/v1/competitions/{id}/` (`competition.view`): one competition; another organization's is 404.
+  - `GET /api/v1/events/?from=YYYY-MM-DD&to=YYYY-MM-DD` (`competition.view`): the organization's events across its competitions whose start, **in the event's own time zone**, falls in the range (both ends included, at most 92 days); optional `competition`, `region`, `status`; soonest first, cursor pages. A coarse UTC window keeps the `(competition, starts_at)` index useful before the exact local-date test (PostgreSQL `timezone()`).
+  - `GET /api/v1/events/venue-options/` (`event.create`): active venue organizations by name, `q` searches; `id`, `name`, `country` (from the registered jurisdiction). **Assumption until C01 (D-047):** any active venue organization may host; C01 may add organizer-owned reference venues.
+  - Event responses also carry the competition's name (`competition`).
+  - **Frontend:** the "Create Event" form is connected. It loads its competitions and venues from the two endpoints above when it opens, collects city, country (which sets the region), IANA time zone, local date and start time, converts them to the UTC instant (refusing a local time skipped by a clock change), and sends an `Idempotency-Key`. The invented "Status" field is gone: new events are Scheduled. Centered dialogs now scroll on small screens.
+  - Code: `backend/competitions/api/` (`views.py`, `serializers.py`, `urls.py`, new `event_urls.py`), `backend/competitions/selectors.py` (`visible_competitions` filters, `organizer_events`), `backend/organizations/selectors.py` (`active_venues`), `backend/config/urls.py`; frontend `features/organizer/competitions/CreateDialogs.tsx`, `api/endpoints.ts`, `api/organizerApi.ts`, `api/types.ts`, `format.ts` (`localStartToInstant`).
+  - Tests: `backend/competitions/tests/test_directory_api.py` (14), the permission matrix (3 new routes), `frontend/e2e/organizer/competitions.spec.ts` (Create Event end to end, clock-change refusal, server refusal).
+- **Next (not in P5.8):** connect the Event-Day page to `GET /api/v1/events/` so it lists events that have no readiness set up. Its panels are built around readiness rows, so they need a "readiness not set up" state; the entry `eventsByDate` in `endpoints.ts` is ready for it.
 
 ### P5.7 Screen endpoint
 - `GET /api/v1/organizer/competitions/`, one permission-filtered call that fills the page. Planned location: `backend/workspaces/organizer/competitions.py` (one file per screen).
-- Connect the page: set the entries in `frontend/src/features/organizer/api/endpoints.ts` (`competitions`, `createCompetition`, `createEvent`) and map fields in `organizerApi.ts`.
+- Connect the page: set the `competitions` entry in `frontend/src/features/organizer/api/endpoints.ts` (`createCompetition` and `createEvent` are already connected) and map fields in `organizerApi.ts`.
+
+### What the built Competitions page needs (audit 2026-12-08)
+The page was built before the API. Compared with the API today (detail in [architecture.md](../architecture.md), "What the built pages need from the backend"):
+
+| Need | API today | Change | Work package |
+|---|---|---|---|
+| Directory rows: country, region, city, time zone, start and end dates, organization count, events, history | List returns id, name, sport, status, version, created date, event count, first and last event start (P5.8) | Screen endpoint; `Competition` gains country and dates (C02); organization count from participation | P5.7, P5.2 |
+| Status labels | Backend `planned/active/completed/cancelled`; events `scheduled/completed/cancelled` | Follow C01's lifecycle; until then map in `organizerApi.ts` (conflict 19) | P5.3 |
+| "Create Event" form | ✅ Connected (P5.8): venue choices from `GET events/venue-options/`, local date, time and zone sent as an instant, `Idempotency-Key` | Reference venues after C01 | P5.2 (C01) |
+| "Create Competition" country and dates | Name and sport only | Add fields when C02 closes | P5.4 |
+| Filters and counts (search, sport, status, region; upcoming, awaiting review) | Server filters exist (P5.8); the page still filters in the browser until its list connects | Totals in the screen endpoint | P5.7 |
+| Recent updates | — | Read `GET activity/` (exists) | P5.7 |
+| Per-competition history (details drawer) | The activity feed has no target filter and returns no target | Add a target filter and target ID to `activity` (see `activity/README.md`), or build history from the audit trail | P5.7 |
+| Participating Organizations "Add Organization" | — | Create an organizer-owned reference organization (venue or team), later linkable to a verified one | P5.2, P5.4 (C01) |
+| Overview totals (registered teams, countries) and fixtures' home and away | No team record exists | Team reference records | P5.2 |
 
 ## Exit criteria
 
-- [ ] FSD T04, T05, T07 and T08 pass.
+- [ ] Doc 01 T01–T08 pass:
+  - model;
+  - states;
+  - draft and publish visibility (with P6);
+  - tenancy;
+  - conflicts and retries;
+  - geography and daylight saving;
+  - accessibility (frontend);
+  - no regression in readiness or sign-in.
 - [ ] A double-submitted create produces exactly one record.
 - [ ] Club C gets 404 on every path.
 - [ ] Directory responds in under 300 ms for 95% of requests at pilot volume (assumption: 500 competitions and 5,000 events per organization), with a constant query count.

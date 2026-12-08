@@ -11,6 +11,7 @@ import {
   Globe,
   Layers,
   MapPin,
+  RefreshCw,
   ShieldAlert,
   TriangleAlert,
   type LucideIcon,
@@ -22,7 +23,7 @@ import { hasPermission } from '../../../auth/roles'
 import { StadiumIcon } from '../../../components/icons'
 import { emptyVenues } from '../api/empty'
 import { organizerApi } from '../api/organizerApi'
-import type { ReadinessStatus, RegionalReadiness, RegionId, VenueActivityItem, VenueAttentionItem, VenueReadiness, VenueSummary, VenuesData } from '../api/types'
+import type { ReadinessStatus, RegionId, VenueActivityItem, VenueAttentionItem, VenueReadiness, VenueSummary, VenuesData } from '../api/types'
 import { useVenues } from '../api/useOrganizerOverview'
 import { useAvailability } from '../components/availability'
 import { EmptyMessage, Metric, NotConnectedNotice, ResourceView } from '../components/DataState'
@@ -32,7 +33,18 @@ import { formatCount, formatLocalDateTime, REGION_LABELS, zoneAbbreviation } fro
 import { organizerPath } from '../navigation'
 import { HeroBanner } from '../overview/HeroBanner'
 import { useDocumentTitle, useOrganizerShell } from '../shellContext'
-import { FRAMEWORK_STAGES, isReadinessStatus, percent, placeLabel, READINESS_LABELS, READINESS_STATUSES } from './readiness'
+import {
+  FRAMEWORK_STAGES,
+  isReadinessStatus,
+  percent,
+  placeLabel,
+  READINESS_LABELS,
+  READINESS_STATUSES,
+  regionGroupTotals,
+  summarize,
+  venueTone,
+} from './readiness'
+import { useAutoRefresh, type RefreshState } from './useAutoRefresh'
 import { VenueDrawer } from './VenueDrawer'
 
 type Icon = LucideIcon | ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
@@ -40,7 +52,7 @@ type Icon = LucideIcon | ComponentType<{ size?: number; strokeWidth?: number; cl
 const PREVIEW_ROWS = 5
 const ATTENTION_PREVIEW = 3
 
-/** The design's four summary figures, in order; the values are organization totals from the server. */
+/** The design's four summary figures, in order, for the venues the Competition and Region filters select. */
 const SUMMARY_CARDS: { key: keyof VenueSummary; label: string; icon: Icon; tone: string; testId: string }[] = [
   { key: 'totalVenues', label: 'Total Venues', icon: StadiumIcon, tone: 'blue', testId: 'total' },
   { key: 'ready', label: 'Ready', icon: CircleCheck, tone: 'green', testId: 'ready' },
@@ -48,7 +60,7 @@ const SUMMARY_CARDS: { key: keyof VenueSummary; label: string; icon: Icon; tone:
   { key: 'needsAttention', label: 'Needs Attention', icon: TriangleAlert, tone: 'red', testId: 'attention' },
 ]
 
-/** Tab and status-filter counts come from the summary, so they match the cards above. */
+/** Tab counts come from the same summary as the cards above, so both always agree with the queue. */
 const STATUS_COUNT: Record<ReadinessStatus, keyof VenueSummary> = {
   ready: 'ready',
   'pending-review': 'pendingReview',
@@ -104,7 +116,10 @@ function SummaryCards({ summary }: { summary: VenueSummary | null }) {
 }
 
 interface QueueProps {
+  /** The rows the Competition and Region filters select (the status tab narrows them further). */
   venues: VenueReadiness[]
+  /** Every row, for the Competition filter's options. */
+  allVenues: VenueReadiness[]
   summary: VenueSummary | null
   status: ReadinessStatus | null
   competition: string | null
@@ -112,6 +127,8 @@ interface QueueProps {
   onStatus: (status: ReadinessStatus | null) => void
   onCompetition: (competitionId: string | null) => void
   onRegion: (region: RegionId | 'all') => void
+  /** "View all venues": clears the status and competition filters (the region is the workspace's). */
+  onViewAll: () => void
   /** Opens a venue's details; `request` focuses the request-an-update form. */
   onOpen: (venue: VenueReadiness, request?: boolean) => void
   /** The active role may ask venues for an update (session permissions, D-045). */
@@ -119,27 +136,26 @@ interface QueueProps {
   headingRef: RefObject<HTMLHeadingElement | null>
 }
 
-function ReadinessQueue({ venues, summary, status, competition, region, onStatus, onCompetition, onRegion, onOpen, canRequest, headingRef }: QueueProps) {
+function ReadinessQueue(props: QueueProps) {
+  const { venues, allVenues, summary, status, competition, region, onStatus, onCompetition, onRegion, onViewAll, onOpen, canRequest, headingRef } = props
   const [expanded, setExpanded] = useState(false)
   const live = useAvailability() === 'live'
 
   const competitions = useMemo(() => {
     const byId = new Map<string, string>()
-    for (const v of venues) byId.set(v.competitionId, v.competition)
+    for (const v of allVenues) byId.set(v.competitionId, v.competition)
     if (competition && !byId.has(competition)) byId.set(competition, 'Selected competition')
     return [...byId].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))
-  }, [venues, competition])
+  }, [allVenues, competition])
 
   const rows = useMemo(
-    () =>
-      venues
-        .filter((v) => !status || v.status === status)
-        .filter((v) => !competition || v.competitionId === competition)
-        .filter((v) => region === 'all' || v.region === region)
-        .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
-    [venues, status, competition, region],
+    () => venues.filter((v) => !status || v.status === status).sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+    [venues, status],
   )
+  const canExpand = rows.length > PREVIEW_ROWS
   const visible = expanded ? rows : rows.slice(0, PREVIEW_ROWS)
+  // Nothing left to reveal: no status or competition filter, and every row already on screen.
+  const showingAll = status === null && competition === null && (expanded || !canExpand)
   const count = (key: keyof VenueSummary) => (live && summary ? summary[key] : null)
 
   const tabs: { value: ReadinessStatus | null; label: string; total: number | null }[] = [
@@ -154,9 +170,23 @@ function ReadinessQueue({ venues, summary, status, competition, region, onStatus
         <h2 id="vr-queue-title" className="org-card__title" ref={headingRef} tabIndex={-1}>
           Venue Readiness Queue
         </h2>
-        {rows.length > PREVIEW_ROWS && (
-          <button type="button" className="org-card__link org-card__link--button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
-            {expanded ? 'Show fewer' : 'View all venues'} <ArrowRight size={18} aria-hidden="true" className={expanded ? 'is-up' : undefined} />
+        {expanded && canExpand ? (
+          <button type="button" className="org-card__link org-card__link--button" aria-expanded="true" onClick={() => setExpanded(false)}>
+            Show fewer <ArrowRight size={18} aria-hidden="true" className="is-up" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="org-card__link org-card__link--button"
+            data-testid="vr-view-all"
+            disabled={!live || showingAll}
+            title={showingAll ? 'All venues are shown' : undefined}
+            onClick={() => {
+              onViewAll()
+              setExpanded(true)
+            }}
+          >
+            View all venues <ArrowRight size={18} aria-hidden="true" />
           </button>
         )}
       </header>
@@ -198,7 +228,7 @@ function ReadinessQueue({ venues, summary, status, competition, region, onStatus
         />
       </div>
 
-      {venues.length === 0 ? (
+      {allVenues.length === 0 ? (
         <EmptyMessage>No venues share readiness with your events yet.</EmptyMessage>
       ) : visible.length === 0 ? (
         <div className="org-empty">
@@ -227,7 +257,7 @@ function ReadinessQueue({ venues, summary, status, competition, region, onStatus
                   <tr key={v.id} data-testid="venue-row">
                     <th scope="row">
                       <span className="org-vr-venue">
-                        <span className={`org-vr-tile org-vr-tile--${v.status}`} aria-hidden="true">
+                        <span className={`org-vr-tile org-vr-tile--${venueTone(v.venueId)}`} aria-hidden="true">
                           <StadiumIcon size={20} />
                         </span>
                         <button type="button" className="org-table__link" onClick={() => onOpen(v)}>
@@ -408,7 +438,54 @@ function ActivityCard({ items, onOpen }: { items: VenueActivityItem[]; onOpen: (
   )
 }
 
-function RegionalSnapshot({ regions, onRegion }: { regions: RegionalReadiness[]; onRegion: (region: RegionId) => void }) {
+/** "Updated 10:42 AM" in the viewer's own clock, from the server's generatedAt. */
+const clockTime = (iso: string) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
+
+interface StatusLineProps {
+  generatedAt: string
+  /** "Europe · Riverside Invitational Cup" when filters narrow the page, else null. */
+  scope: string | null
+  onShowAll: () => void
+  refresh: RefreshState
+  onRefresh: () => void
+}
+
+/** What the figures cover and how fresh they are, with a manual refresh. */
+function StatusLine({ generatedAt, scope, onShowAll, refresh, onRefresh }: StatusLineProps) {
+  return (
+    <div className="org-vr-status" data-testid="vr-status">
+      <p className="org-vr-status__scope">
+        {scope ? (
+          <>
+            Showing <strong>{scope}</strong>
+            <button type="button" className="org-card__link org-card__link--button" onClick={onShowAll}>
+              Show all
+            </button>
+          </>
+        ) : (
+          'Showing all venues'
+        )}
+      </p>
+      <p className="org-vr-status__fresh" aria-live="polite">
+        <span data-testid="vr-updated">
+          {refresh === 'failed'
+            ? `Couldn't refresh. Showing data from ${clockTime(generatedAt)}.`
+            : refresh === 'refreshing'
+              ? 'Updating…'
+              : `Updated ${clockTime(generatedAt)}`}
+        </span>
+        <button type="button" className="org-card__tool" onClick={onRefresh} disabled={refresh === 'refreshing'} aria-label="Refresh venue readiness">
+          <RefreshCw size={17} aria-hidden="true" className={refresh === 'refreshing' ? 'is-spinning' : undefined} />
+        </button>
+      </p>
+    </div>
+  )
+}
+
+type RegionGroupTotal = ReturnType<typeof regionGroupTotals>[number]
+
+function RegionalSnapshot({ groups }: { groups: RegionGroupTotal[] }) {
+  const empty = groups.every((g) => g.total === 0)
   return (
     <section className="org-card org-vr-regions" aria-labelledby="vr-regions-title">
       <header className="org-card__head">
@@ -420,26 +497,29 @@ function RegionalSnapshot({ regions, onRegion }: { regions: RegionalReadiness[];
           View by region <ArrowRight size={18} aria-hidden="true" />
         </Link>
       </header>
-      {regions.length === 0 ? (
+      {empty ? (
         <EmptyMessage>No regional readiness to show yet.</EmptyMessage>
       ) : (
         <ul className="org-vr-regions__list">
-          {regions.map((r) => {
-            const share = percent(r.ready, r.total)
+          {groups.map((g) => {
+            const share = percent(g.ready, g.total)
             return (
-              <li key={r.region}>
-                <button type="button" className="org-vr-region" onClick={() => onRegion(r.region)} aria-label={`Show ${REGION_LABELS[r.region]} venues: ${r.ready} of ${r.total} ready`}>
-                  <strong>{REGION_LABELS[r.region]}</strong>
-                  <span>
-                    {formatCount(r.ready)} / {formatCount(r.total)} Ready
+              <li key={g.key} className="org-vr-region" data-testid={`vr-region-${g.key}`}>
+                <strong>{g.label}</strong>
+                <span>{g.total === 0 ? 'No venues' : `${formatCount(g.ready)} / ${formatCount(g.total)} Ready`}</span>
+                <span className="org-vr-region__bar">
+                  <span
+                    className="org-progress"
+                    role="progressbar"
+                    aria-label={`${g.label} ready`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={share ?? 0}
+                  >
+                    <span className="org-progress__fill" style={{ width: `${share ?? 0}%` }} />
                   </span>
-                  <span className="org-vr-region__bar">
-                    <span className="org-progress" aria-hidden="true">
-                      <span className="org-progress__fill" style={{ width: `${share ?? 0}%` }} />
-                    </span>
-                    <span className="org-vr-region__pct">{share === null ? '—' : `${share}%`}</span>
-                  </span>
-                </button>
+                  <span className="org-vr-region__pct">{share === null ? '—' : `${share}%`}</span>
+                </span>
               </li>
             )
           })}
@@ -476,8 +556,8 @@ function ReadinessFramework() {
 
 interface VenuesViewProps {
   data: VenuesData
-  /** Fetches the page data again after a change the server accepted. */
-  refresh: () => Promise<VenuesData | null>
+  /** Fetches the page data again; `quiet` keeps the page on screen if it fails. */
+  refresh: (options?: { quiet?: boolean }) => Promise<VenuesData | null>
 }
 
 function VenuesView({ data, refresh }: VenuesViewProps) {
@@ -488,12 +568,35 @@ function VenuesView({ data, refresh }: VenuesViewProps) {
   const live = useAvailability() === 'live'
   const { session } = useAuth()
   const canRequest = hasPermission(session, 'readiness.request_update')
+  const { state: refreshState, refreshNow } = useAutoRefresh(refresh, live)
 
   // What is shown lives in the URL: ?status=…, ?competition=… (filters) and ?venue=… (details).
   const statusParam = params.get('status')
   const status = isReadinessStatus(statusParam) ? statusParam : null
   const competition = params.get('competition')
   const open = data.venues.find((v) => v.id === params.get('venue')) ?? null
+
+  // The Competition and Region filters scope the whole page: cards, tab counts, the queue,
+  // Needs Attention and today's activity. The regional snapshot follows the competition only,
+  // since comparing regions is its point. The status tab narrows the queue alone.
+  const byCompetition = useMemo(
+    () => data.venues.filter((v) => !competition || v.competitionId === competition),
+    [data.venues, competition],
+  )
+  const scoped = useMemo(() => byCompetition.filter((v) => region === 'all' || v.region === region), [byCompetition, region])
+  const narrowed = competition !== null || region !== 'all'
+  const inScope = useMemo(() => {
+    const ids = new Set(scoped.map((v) => v.id))
+    return (readinessId: string | null) => (readinessId ? ids.has(readinessId) : !narrowed)
+  }, [scoped, narrowed])
+  const summary = live ? summarize(scoped) : null
+  const attention = data.attention.filter((a) => inScope(a.readinessId))
+  const activity = data.activity.filter((a) => inScope(a.readinessId))
+  const groups = live ? regionGroupTotals(byCompetition) : []
+  const competitionName = competition
+    ? (data.venues.find((v) => v.competitionId === competition)?.competition ?? 'Selected competition')
+    : null
+  const scope = narrowed ? [region !== 'all' ? REGION_LABELS[region] : null, competitionName].filter(Boolean).join(' · ') : null
 
   const update = (changes: Record<string, string | null>, push = false) =>
     setParams(
@@ -538,39 +641,48 @@ function VenuesView({ data, refresh }: VenuesViewProps) {
         {announcement}
       </p>
 
-      <SummaryCards summary={data.summary} />
+      {live && (
+        <StatusLine
+          generatedAt={data.generatedAt}
+          scope={scope}
+          onShowAll={() => {
+            update({ competition: null })
+            setRegion('all')
+          }}
+          refresh={refreshState}
+          onRefresh={() => void refreshNow()}
+        />
+      )}
+
+      <SummaryCards summary={summary} />
 
       <div className="org-vr__layout">
         <div className="org-vr__main">
           <ReadinessQueue
-            venues={data.venues}
-            summary={data.summary}
+            venues={scoped}
+            allVenues={data.venues}
+            summary={summary}
             status={status}
             competition={competition}
             region={region}
             onStatus={(s) => update({ status: s })}
             onCompetition={(c) => update({ competition: c })}
             onRegion={setRegion}
+            onViewAll={() => update({ status: null, competition: null })}
             onOpen={(v, request) => update({ venue: v.id, request: request ? '1' : null }, true)}
             canRequest={canRequest}
             headingRef={queueHeading}
           />
-          <RegionalSnapshot
-            regions={data.regions}
-            onRegion={(r) => {
-              setRegion(r)
-              showQueue({})
-            }}
-          />
+          <RegionalSnapshot groups={groups} />
         </div>
         <aside className="org-vr__side" aria-label="Attention, activity and framework">
           <AttentionCard
-            items={data.attention}
-            total={live ? data.attention.length : null}
+            items={attention}
+            total={live ? attention.length : null}
             onOpen={(id) => update({ venue: id }, true)}
             onViewAll={() => showQueue({ status: 'needs-attention' })}
           />
-          <ActivityCard items={data.activity} onOpen={(id) => update({ venue: id }, true)} />
+          <ActivityCard items={activity} onOpen={(id) => update({ venue: id }, true)} />
           <ReadinessFramework />
         </aside>
       </div>
@@ -583,7 +695,7 @@ function VenuesView({ data, refresh }: VenuesViewProps) {
         onRequestUpdate={async (v, message) => {
           await organizerApi.requestReadinessUpdate(v.id, message)
           setAnnouncement(`Update requested from ${v.venue}.`)
-          await refresh()
+          await refreshNow()
         }}
       />
     </div>

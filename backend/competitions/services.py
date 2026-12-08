@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from django.db import transaction
+from rest_framework import status
 
 from audit.services import record
 from outbox.services import publish
@@ -99,6 +100,13 @@ def schedule_event(
     actor: Any = None,
 ) -> Event:
     """A new scheduled event of `competition`, hosted by `venue` (an active venue organization)."""
+    if competition.status in (Competition.Status.COMPLETED, Competition.Status.CANCELLED):
+        # Doc 14 §02: nothing new under a finished or cancelled parent.
+        raise ApiError(
+            "competition_closed",
+            "This competition is completed or cancelled, so no new events can be added to it.",
+            status.HTTP_409_CONFLICT,
+        )
     _require_organization(venue, "venue", "venue")
     name = _name(name)
     city = (city or "").strip()

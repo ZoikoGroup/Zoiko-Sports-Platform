@@ -48,3 +48,9 @@ Build venue readiness now on these defaults, each replaceable when the company d
 - If K5 picks 7 states, `readiness.models.CheckState` grows and the mapping to the page's three
   check states (complete, pending, attention) in `readiness/selectors.py` is extended.
 - P5 continues from these tables (participation, transitions, endpoints) rather than starting over.
+
+**Challenged (2026-12-04):** Documents 01, 03 and 14 propose different lifecycles, an edition
+level, venues per fixture, six check states with a separate Pass/Fail result, and an
+update-request lifecycle (conflicts 1–4 and 8–10 in [specifications.md](../specifications.md)).
+These defaults stay until C01 and C06 close (D-048). The changes are planned in P5.2, P5.3 and
+P12.15.
