@@ -37,6 +37,7 @@ work package that needs it, and then becomes a row in the table above.
 | Authorization version | Revoking access bumps a version that keys caches and closes live connections | P10.1, P12.3 |
 | Status, not zero | A count that cannot be computed is returned as unavailable, never 0; ratios return numerator and denominator | P8.3, P9.2 |
 | Snapshots | Screen and report responses state their `as_of` time and source watermark | P9.2, P12.4 |
+| Screen filters (from the built pages) | The Organizer shell's region selector applies to every page, and pages filter by competition. Every screen endpoint accepts `region` (and `competition` where the page has it) and returns totals computed with the same filter as its rows; today the pages filter and total in the browser, which breaks once rows are paged | P5.7, P8.3, P9.2, P12.13 |
 
 Expired idempotency records are removed whenever their user stores a new one;
 `python manage.py purge_idempotency_records` removes all of them and can run on a schedule.

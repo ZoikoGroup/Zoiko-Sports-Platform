@@ -188,6 +188,7 @@ review, 1 needing attention).
   - [ ] After a review the page refreshes; status, Needs Attention and today's activity agree.
 
 ### P12.11 Venue access to its own readiness
+- **When (audit 2026-12-08):** with P12.5. No built page reads it (the Venue workspace is still a placeholder), so it moves after the organizer-side work.
 - **Why:** readiness is owned by the event's organizer (`VenueReadiness.owner_organization_id` in
   `readiness/models.py`), so the policy engine shows a venue nothing of its own readiness.
   `UpdateRequest` is written by `request_update()` and **read nowhere**: the venue's feed says a
@@ -303,6 +304,7 @@ review, 1 needing attention).
   - Waiting for participation (P5.2/P5.4) and this work package: clubs, federations and partners; participation status; contacts; reviews; activity; "Add Organization" and "Send Invite".
   - The page reads the `participants`, `addParticipantOrganization` and `inviteParticipant` entries of `endpoints.ts` (now `null`), in the shapes `ParticipantsData`, `NewParticipantOrganization` and `ParticipantInvite` of `frontend/src/features/organizer/api/types.ts`.
   - Still to specify (C13): who may add references and send invitations, whether contacts are shared across organizations, and the review states.
+  - Delivered in two steps: "Add Organization" and the directory with participation status come with P5.2/P5.4 (reference organizations and participation, after C01); "Send Invite" comes with this work package and email (P7.2, C07).
   - When connecting: the page's refresh re-reads only the venues data (`ParticipantsPage.tsx`, `refresh={venues.refresh}`); it must also refresh `participants`, or an added organization will not appear until reload. "Send Invite" depends on email delivery (C07, P7.2); "Export Directory" on P12.4.
 
 ### P12.4 Reports and audit exports

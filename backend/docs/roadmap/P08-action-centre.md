@@ -58,6 +58,7 @@ Older source: FSD O-01 and §13 ("totals must equal the lists").
 - `GET /api/v1/organizer/action-center/`; planned location `backend/workspaces/organizer/action_center.py`. Connect `actionCenter` in `endpoints.ts`.
 - Order: Critical > High > Normal; then overdue first; then due time (none last); then created time; then ID.
 - Venue and club workspaces list only their own assigned items (P12.5).
+- **Shell counts (audit 2026-12-08):** every Organizer page loads the full Overview only to show the sidebar badge and the bell (`frontend/src/features/organizer/layout/OrganizerLayout.tsx`). Deliver one small endpoint with the open Action Centre count and the unread notice count (P7.4), and point the shell at it.
 
 ### P8.5 Priority, escalation and reassignment
 - **Why:** Doc 05 §05 makes priority a rule evaluated on the server, with escalation at deadlines. Nothing in P8.1–P8.4 covers that.

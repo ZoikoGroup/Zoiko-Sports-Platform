@@ -89,7 +89,12 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
   - The permissions are granted to competition_director and organizer_coordinator (`backend/competitions/migrations/0002_permissions.py`).
   - The Competitions page's "Create Competition" form is connected (name and sport saved; country and dates wait for C02).
   - Code: `backend/competitions/api/`, `organizations.selectors` (`acting_organization`, `organization_by_public_id`). Tests: `backend/competitions/tests/test_api.py`, `test_event_api.py`, the permission matrix, `frontend/e2e/organizer/competitions.spec.ts`.
-- Still to do in P5.6: `GET /api/v1/competitions/{id}/`, participation endpoints, reference lists, filters (search, sport, region, status).
+- Still to do in P5.6, in this order (audit 2026-12-08):
+  1. Venue lookup for "Create Event": the active venue organizations. **Assumption until C01:** any active venue organization may be chosen; C01 may add organizer-owned reference venues.
+  2. `GET /api/v1/competitions/{id}/`.
+  3. The organizer's events across competitions with a local date range (`GET /api/v1/events/?from=&to=`): Event-Day lists only events with readiness today, and this fixes it without waiting for P12.2.
+  4. Server filters: search, sport, region, status.
+  5. Participation endpoints and reference lists once P5.2 and P5.1 exist.
 - Filters: search, sport, region, status; events also by local date range and edition.
 - Stable sort (name or next event, then ID).
 
@@ -108,6 +113,9 @@ The page was built before the API. Compared with the API today (detail in [archi
 | "Create Competition" country and dates | Name and sport only | Add fields when C02 closes | P5.4 |
 | Filters and counts (search, sport, status, region; upcoming, awaiting review) | Computed in the browser over loaded rows | Server filters and totals | P5.6, P5.7 |
 | Recent updates | — | Read `GET activity/` (exists) | P5.7 |
+| Per-competition history (details drawer) | The activity feed has no target filter and returns no target | Add a target filter and target ID to `activity` (see `activity/README.md`), or build history from the audit trail | P5.7 |
+| Participating Organizations "Add Organization" | — | Create an organizer-owned reference organization (venue or team), later linkable to a verified one | P5.2, P5.4 (C01) |
+| Overview totals (registered teams, countries) and fixtures' home and away | No team record exists | Team reference records | P5.2 |
 
 ## Exit criteria
 

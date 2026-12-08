@@ -71,7 +71,12 @@ the backend". The changes that affect the backend design, not just more endpoint
 6. **Polling every 60 seconds** stands in for server push; screen endpoints must stay cheap at
    that rate (P10, P12.13).
 7. **Event-Day and Participants** borrow the readiness data; they need their own endpoints
-   (P12.2, P12.3) and, for Participants, a frontend refresh fix when connected.
+   (P5.6 events by date, P12.2, P5.2/P5.4, P12.3) and, for Participants, a frontend refresh fix
+   when connected.
+8. **Per-record history:** the activity feed cannot be filtered by record and returns no target,
+   so the Competitions details drawer has no source (P5.7, `activity/README.md`).
+9. **Team records:** Overview (registered teams) and Fixtures (home and away) need team
+   reference records, which no table holds (P5.2).
 
 ## Security gaps found in the code
 
@@ -80,48 +85,74 @@ found in the code". **S1 is a real defect that needs no decision:** with
 `DJANGO_NUM_PROXIES=0` the setting becomes `None`, and a caller can bypass the sign-in and
 invitation rate limits by forging `X-Forwarded-For` (`config/settings.py` line 215).
 
-## Implementation checklist, in priority order
+## Implementation order (validated against the built pages, 2026-12-08)
 
-Each item needs only the items above it and the decision named.
+The order was checked against every built page up to Participating Organizations. Changes from
+the previous order:
+- **Added:** P12.14 (overdue readiness feeds the Action Centre); events by date range (Event-Day);
+  per-competition history; team and reference organizations in P5.2; a shell counts endpoint in
+  P8.4; the screen-filter rule ([conventions.md](conventions.md)).
+- **Moved:** P12.11 to Stage 3 (no built page reads it yet); Participating Organizations split
+  ("Add Organization" in Stage 2, "Send Invite" in Stage 4).
 
-**Now: no company decision needed**
+Each step needs only the steps above it and the decision named. "→ page" marks where a built
+page becomes fully live.
 
-- [ ] 1. **Pull request for `vivekkumar` → `main`.** The tracker check refuses a `[P5.6]` title
-      while P5.6 is 🔄. Either set P5.6 to 👀 for this first slice and move the rest (detail,
-      filters, participation endpoints) into a new work package, or open the pull request as
-      `[P12.1]` plus a separate `[P5.6]` pull request once P5.6 is complete. Project lead decides.
-- [ ] 2. **Fix S1** (`NUM_PROXIES`) with a test; then S7 (fail fast on missing production hosts) and S9 (`EMAIL_TIMEOUT`, `EMAIL_USE_SSL`).
-- [ ] 3. **P5.6 continued:** venue lookup endpoint; `GET competitions/{id}/`; server filters (search, sport, status, region); connect "Create Event".
-- [ ] 4. **P12.10** organizer review and **P12.11** venue access to its own readiness (track A).
-- [ ] 5. **P11.7** contract freeze gates A and C (track B).
-- [ ] 6. **P7.1** notification tables and **P8.1** work-item store (track B; D-035).
-- [ ] 7. **P12.13** readiness detail endpoint and filter-aware totals, before real data volumes.
-- [ ] 8. Preparation for **P11.4** monitoring and **P11.2** load-test scripts.
+**Stage 0: now**
+- [ ] 1. **S1** rate-limit bypass, with a test; then S7, S9 (no decision).
+- [ ] 2. **Merge `vivekkumar` → `main`.** The tracker check refuses `[P5.6]` while P5.6 is 🔄: set the first slice to 👀 and move the rest to a new work package, or merge as `[P12.1]` and send P5.6 later. Project lead decides.
 
-**After C01 and C02** (model, lifecycles, sports and regions)
+**Stage 1: no company decision** (A and B in parallel)
+- [ ] 3. A · **P5.6** venue lookup → `GET competitions/{id}/` → events by local date range → server filters; connect "Create Event" (frontend form and `Idempotency-Key`).
+- [ ] 4. A · **P12.10** organizer review (Venues drawer, Event-Day "Needs Your Decision").
+- [ ] 5. A · **P12.9** readiness queue hygiene (needs the finished-event window, proposed 24 h).
+- [ ] 6. A · **P12.13** detail endpoint, paged queue, filter-aware totals.
+- [ ] 7. B · **P11.7** contract freeze gates A and C.
+- [ ] 8. B · **P7.1** notice tables, **P8.1** work-item store (D-035).
+- [ ] 9. A · **P12.14** overdue readiness event (needs P8.1).
+- [ ] 10. B · preparation for **P11.4** monitoring and **P11.2** load tests.
 
-- [ ] 9. **P5.1** reference data, **P5.2** dates, country and participation, **P5.3** lifecycle, **P5.5** participation gate, **P5.7** screen endpoint; then **P12.12** checklist set-up (also C06).
+**Stage 2: after C01, C02**
+- [ ] 11. **P5.1** reference data.
+- [ ] 12. **P5.2** competition dates and country, event end, edition (if C01 keeps it), participation, venue and team reference records.
+- [ ] 13. **P5.3** lifecycle as data (resolves conflict 19).
+- [ ] 14. **P5.4** edit (ETag) and cancel, participation invite / accept / revoke, add reference organization (Participants "Add Organization").
+- [ ] 15. **P5.5** participation as the second gate.
+- [ ] 16. **P5.7** screen endpoint with per-competition history → **Competitions & Events**.
+- [ ] 17. **P12.12** checklist set-up (also C06).
 
-**After C06** (fixture and readiness policies)
+**Stage 3: after C06**
+- [ ] 18. **P6.1–P6.5** fixtures, revisions, approvals, allowed actions, screen endpoint → **Fixtures & Schedule**.
+- [ ] 19. **P6.6** venue confirmation and club consultation.
+- [ ] 20. **P12.15** readiness aligned with Doc 03.
+- [ ] 21. **P12.11** venue access, with **P12.5** Venue and Club workspaces.
 
-- [ ] 10. **P6.1–P6.6** fixtures, approvals, venue confirmation and club consultation.
-- [ ] 11. **P12.15** readiness aligned with Doc 03; then **P12.5** Venue and Club workspaces.
+**Stage 4: after C03, C07, C08**
+- [ ] 22. **P7.2–P7.5** notices, email (C07, S9), acknowledgments, unread counts, reminders.
+- [ ] 23. **P8.2–P8.5** Action Centre sources (approvals, invitations, acknowledgments, overdue readiness), totals, screen endpoint, shell counts endpoint, priority rules → **Action Center**, sidebar badge, bell.
+- [ ] 24. **P9.1–P9.2** counters and Overview → **Overview**.
+- [ ] 25. **P9.3** server search (top bar).
+- [ ] 26. **P12.3** Team & Access, self-service invitations, "Send Invite" (fixes S8) → **Participating Organizations**.
+- [ ] 27. **P12.2** event-day sessions, run of show, exceptions → **Event-Day Coordination**.
+- [ ] 28. **P12.4** reports and exports; **P12.7** settings.
 
-**After C03, C07 and C08** (roles, email, priority and KPI rules)
+**Stage 5: after C09–C12**
+- [ ] 29. **P10** shared cache, conditional requests, server push (fixes S2).
+- [ ] 30. **P12.8** evidence files; **P12.6** staff console with MFA (S4).
+- [ ] 31. **P11.1, P11.3, P11.5, P11.6** security review, database and backups, environments, database roles (S3, S5, S6).
+- [ ] 32. **P11.8** pilot rehearsal and GO / NO-GO (C09).
 
-- [ ] 12. **P12.3** Team & Access and Participating Organizations on the 11 roles (fixes S8); **P7.2–P7.5** notifications; **P8.2–P8.5** Action Centre; **P9** Overview and search; **P12.2** event day; **P12.4** reports; **P12.7** settings.
-
-**After C10, C11 and C12** (hosting, legal, files and MFA)
-
-- [ ] 13. **P10** live updates (fixes S2), **P11.1–P11.6** (S3, S5, S6), **P12.6** staff console (S4), **P12.8** evidence files.
-- [ ] 14. **P11.8** pilot rehearsal and GO / NO-GO (C09).
+**Blocked on a specification (C13), not on code:** Fixtures "Import Schedule" and "Sync
+Calendar" (P13.1), Event-Day "Team Chat", Participants "Export Directory", contacts and reviews,
+"Upload Documents", "Send Communication", and the placeholder pages Content, Communications,
+Sponsorships, Documents, Help.
 
 ## Who is doing what
 
 Each developer edits only their own line. A and B are the two tracks in D-034; names are added
 when assigned.
 
-- **Developer A (domain track):** Now: `vivekkumar` awaiting a pull request (P12.1 refinements, P5.6 first slice) · Next: S1 fix, P5.6 continued, P12.10, P12.11 · Blocked: C01, C02 (rest of P5); C06 (P6, P12.12, P12.15)
+- **Developer A (domain track):** Now: `vivekkumar` awaiting a pull request (P12.1 refinements, P5.6 first slice) · Next: S1 fix, P5.6 continued, P12.10, P12.9, P12.13, P12.14 · Blocked: C01, C02 (rest of P5); C06 (P6, P12.12, P12.15)
 - **Developer B (platform track):** Now: P4 done · Next: P11.7 gates A and C, P7.1 (if D-035 is approved), P11 preparation · Blocked: C07 (email), C10 (hosting)
 
 ## Waiting on people outside the code
