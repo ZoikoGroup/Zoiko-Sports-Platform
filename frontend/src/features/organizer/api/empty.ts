@@ -50,9 +50,11 @@ export const emptyVenues = (): VenuesData => ({
   generatedAt: now(),
   summary: null,
   venues: [],
+  venuesTotal: 0,
   attention: [],
   activity: [],
   regions: [],
+  competitions: [],
 })
 
 export const emptyEventDay = (): EventDayData => ({

@@ -35,6 +35,7 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
     "api/v1/invitations/accept/": [("post", "signed_in")],
     "api/v1/activity/": [("get", "activity.view")],
     "api/v1/organizer/venues/": [("get", "readiness.view")],
+    "api/v1/venue-readiness/<uuid:readiness_id>/": [("get", "readiness.view")],
     "api/v1/venue-readiness/<uuid:readiness_id>/update-requests/": [("post", "readiness.request_update")],
     "api/v1/readiness-checks/<uuid:check_id>/review/": [("post", "readiness.review")],
     "api/v1/competitions/": [("get", "competition.view"), ("post", "competition.create")],

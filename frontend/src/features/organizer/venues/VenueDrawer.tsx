@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleAlert, CircleCheck, Clock, Send, TriangleAlert, Undo2, X } from 'lucide-react'
+import { ArrowRight, Check, CircleAlert, CircleCheck, Clock, RefreshCw, Send, TriangleAlert, Undo2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { describeError } from '../../../api/resource'
@@ -23,8 +23,17 @@ const CHECK_ICONS: Record<ReadinessCheck['state'], typeof CircleCheck> = {
   attention: TriangleAlert,
 }
 
+/** The checks' read (GET /api/v1/venue-readiness/{id}/): still loading, loaded, or failed with a message. */
+export type ChecksState = 'loading' | 'ready' | { error: string }
+
 interface VenueDrawerProps {
+  /** A record is selected (?venue=…): the panel opens at once, before its details arrive. */
+  open: boolean
+  /** The record: its details once read, else the queue row while they load, else null. */
   venue: VenueReadiness | null
+  /** Where the checks' read is; the facts above them show as soon as the row is known. */
+  checks: ChecksState
+  onRetryChecks: () => void
   /** Put the cursor in the request-an-update message (opened from "Request an update"). */
   focusRequest?: boolean
   /** The active role may ask the venue for an update; otherwise the form is not shown. */
@@ -41,22 +50,68 @@ interface VenueDrawerProps {
 }
 
 /** Side panel with one venue's readiness for one event: facts, checklist with reviews, and a request for an update. */
-export function VenueDrawer({ venue, ...rest }: VenueDrawerProps) {
-  const v = venue
+export function VenueDrawer({ open, venue, ...rest }: VenueDrawerProps) {
   return (
-    <Dialog open={Boolean(v)} onClose={rest.onClose} labelledBy="vr-drawer-title" variant="drawer">
-      {v && <VenueDetails key={v.id} venue={v} {...rest} />}
+    <Dialog open={open} onClose={rest.onClose} labelledBy="vr-drawer-title" variant="drawer">
+      {venue ? (
+        <VenueDetails key={venue.id} venue={venue} {...rest} />
+      ) : (
+        open && <DrawerPlaceholder checks={rest.checks} onRetry={rest.onRetryChecks} onClose={rest.onClose} />
+      )}
     </Dialog>
   )
 }
 
-function VenueDetails({ venue: v, focusRequest = false, canRequest = false, canReview = false, focusReview = null, onClose, onRequestUpdate, onReview }: { venue: VenueReadiness } & Omit<VenueDrawerProps, 'venue'>) {
+/** The panel before anything about the record is known (it is not among the queue rows on screen). */
+function DrawerPlaceholder({ checks, onRetry, onClose }: { checks: ChecksState; onRetry: () => void; onClose: () => void }) {
+  return (
+    <div className="org-drawer" data-testid="venue-drawer" aria-busy={checks === 'loading'}>
+      <header className="org-drawer__head">
+        <div className="org-drawer__heading">
+          <h2 id="vr-drawer-title">Venue readiness</h2>
+        </div>
+        <button type="button" className="org-icon-button" onClick={onClose} aria-label="Close details">
+          <X size={22} aria-hidden="true" />
+        </button>
+      </header>
+      <ChecksNotice checks={checks} onRetry={onRetry} />
+    </div>
+  )
+}
+
+/** "Loading checks…", or why they could not be read with a retry; nothing once they are loaded. */
+function ChecksNotice({ checks, onRetry }: { checks: ChecksState; onRetry: () => void }) {
+  if (checks === 'loading') {
+    return (
+      <p className="org-drawer__empty" role="status" data-testid="venue-checks-loading">
+        Loading readiness checks…
+      </p>
+    )
+  }
+  if (checks === 'ready') return null
+  return (
+    <div className="org-form__error" role="alert">
+      <CircleAlert size={18} aria-hidden="true" /> {checks.error}{' '}
+      <button type="button" className="org-card__link org-card__link--button" onClick={onRetry}>
+        <RefreshCw size={16} aria-hidden="true" /> Try again
+      </button>
+    </div>
+  )
+}
+
+function VenueDetails({ venue: v, checks, onRetryChecks, focusRequest = false, canRequest = false, canReview = false, focusReview = null, onClose, onRequestUpdate, onReview }: { venue: VenueReadiness } & Omit<VenueDrawerProps, 'venue' | 'open'>) {
   const [message, setMessage] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState(false)
   const id = useId()
+  const messageField = useRef<HTMLTextAreaElement>(null)
   const { date, time } = formatLocalDateTime(v.startsAt, v.timeZone)
+
+  // The panel may open before the record is known; focus the message once the form exists.
+  useEffect(() => {
+    if (focusRequest) messageField.current?.focus()
+  }, [focusRequest])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -135,7 +190,9 @@ function VenueDetails({ venue: v, focusRequest = false, canRequest = false, canR
         <h3 id="vr-drawer-checks" className="org-drawer__section">
           Readiness checks {v.checkList && <span>({v.checkList.length})</span>}
         </h3>
-        {!v.checkList || v.checkList.length === 0 ? (
+        {checks !== 'ready' || !v.checkList ? (
+          <ChecksNotice checks={checks === 'ready' ? 'loading' : checks} onRetry={onRetryChecks} />
+        ) : v.checkList.length === 0 ? (
           <p className="org-drawer__empty">The venue hasn't shared its checklist for this event yet.</p>
         ) : (
           <ul className="org-drawer__list org-vr-checks" data-testid="venue-checks">
@@ -165,6 +222,7 @@ function VenueDetails({ venue: v, focusRequest = false, canRequest = false, canR
             <label htmlFor={`${id}-message`}>Message to {v.venue}</label>
             <textarea
               id={`${id}-message`}
+              ref={messageField}
               data-autofocus={focusRequest ? '' : undefined}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
@@ -216,6 +274,12 @@ function ReviewActions({ check, autoFocus, onReview }: ReviewActionsProps) {
   const [error, setError] = useState<string | null>(null)
   const id = useId()
   const noteField = useRef<HTMLTextAreaElement>(null)
+  const acceptButton = useRef<HTMLButtonElement>(null)
+
+  // Opened from Event-Day's "Review": the checks arrive after the panel opens, so focus here.
+  useEffect(() => {
+    if (autoFocus) acceptButton.current?.focus()
+  }, [autoFocus])
 
   // "Request changes" opens the reason field and puts the cursor in it.
   useEffect(() => {
@@ -282,6 +346,7 @@ function ReviewActions({ check, autoFocus, onReview }: ReviewActionsProps) {
         <div className="org-vr-review__buttons">
           <button
             type="button"
+            ref={acceptButton}
             className="org-btn org-btn--secondary"
             data-autofocus={autoFocus ? '' : undefined}
             disabled={busy}

@@ -1249,9 +1249,64 @@ paths:
       operationId: organizer_venues_retrieve
       description: 'Readiness of the venues hosting the acting organizer''s events:
         summary, queue, items needing attention, today''s activity and totals by region,
-        from one scoped read. Only checks the venue shared are included. Needs an
-        organization workspace whose role grants `readiness.view`.'
+        from one scoped read. Only checks the venue shared are included. `competition`
+        and `region` narrow the summary, queue, attention and activity alike (`regions`
+        follows `competition` only); `status` narrows the queue only; the queue holds
+        at most `limit` rows and `venues_total` counts every match. A queue row has
+        check counts; GET /api/v1/venue-readiness/{id}/ has the checks. Unknown parameters
+        answer 400. Needs an organization workspace whose role grants `readiness.view`.'
       summary: Venues & Readiness page
+      parameters:
+      - in: query
+        name: competition
+        schema:
+          type: string
+          format: uuid
+        description: One of the organizer's competitions.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+        description: The most queue rows to return (default 50, at most 200).
+      - in: query
+        name: region
+        schema:
+          enum:
+          - north_america
+          - south_america
+          - europe
+          - africa
+          - asia
+          - oceania
+          type: string
+          minLength: 1
+        description: |-
+          The event's region.
+
+          * `north_america` - North America
+          * `south_america` - South America
+          * `europe` - Europe
+          * `africa` - Africa
+          * `asia` - Asia
+          * `oceania` - Oceania
+      - in: query
+        name: status
+        schema:
+          enum:
+          - ready
+          - pending_review
+          - needs_attention
+          type: string
+          minLength: 1
+        description: |-
+          Queue rows with this status (the tab).
+
+          * `ready` - ready
+          * `pending_review` - pending_review
+          * `needs_attention` - needs_attention
       tags:
       - organizer
       security:
@@ -1263,6 +1318,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/VenuesScreen'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
         '401':
           content:
             application/json:
@@ -1363,6 +1425,51 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: The Idempotency-Key was already used for a different request
             (idempotency_key_reused).
+  /api/v1/venue-readiness/{readiness_id}/:
+    get:
+      operationId: venue_readiness_retrieve
+      description: 'The details panel of the Venues & Readiness page: the queue row''s
+        fields plus every check the venue shared, in checklist order (the queue itself
+        carries only counts). Needs an organization workspace whose role grants `readiness.view`;
+        another organizer''s readiness, or a cancelled event''s, answers 404.'
+      summary: One venue's readiness for one event, with its checks
+      parameters:
+      - in: path
+        name: readiness_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - readiness
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
   /api/v1/venue-readiness/{readiness_id}/update-requests/:
     post:
       operationId: venue_readiness_update_requests_create
@@ -1574,24 +1681,6 @@ components:
       - passkeys_enabled
       - providers
       - session_remember_days
-    Check:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        title:
-          type: string
-        state:
-          $ref: '#/components/schemas/CheckStateEnum'
-        label:
-          type: string
-          description: Accepted, Submitted, Open, Changes requested or Overdue.
-      required:
-      - id
-      - label
-      - state
-      - title
     CheckCount:
       type: object
       properties:
@@ -1657,16 +1746,6 @@ components:
       description: |-
         * `accepted` - accepted
         * `changes_requested` - changes_requested
-    CheckStateEnum:
-      enum:
-      - complete
-      - pending
-      - attention
-      type: string
-      description: |-
-        * `complete` - complete
-        * `pending` - pending
-        * `attention` - attention
     Competition:
       type: object
       properties:
@@ -1735,6 +1814,17 @@ components:
       required:
       - name
       - sport
+    CompetitionOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - id
+      - name
     CompetitionStatusEnum:
       enum:
       - planned
@@ -2229,6 +2319,116 @@ components:
       - message
       - request_id
       - retry_after
+    ReadinessCheckCount:
+      type: object
+      properties:
+        complete:
+          type: integer
+        total:
+          type: integer
+      required:
+      - complete
+      - total
+    ReadinessCheckItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        state:
+          $ref: '#/components/schemas/ReadinessCheckItemStateEnum'
+        label:
+          type: string
+          description: Accepted, Submitted, Open, Changes requested or Overdue.
+      required:
+      - id
+      - label
+      - state
+      - title
+    ReadinessCheckItemStateEnum:
+      enum:
+      - complete
+      - pending
+      - attention
+      type: string
+      description: |-
+        * `complete` - complete
+        * `pending` - pending
+        * `attention` - attention
+    ReadinessDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The readiness record (one venue for one event).
+        venue_id:
+          type: string
+          format: uuid
+        venue:
+          type: string
+        event_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        competition_id:
+          type: string
+          format: uuid
+        competition:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2.
+        region:
+          type: string
+        time_zone:
+          type: string
+          description: The event's IANA time zone.
+        starts_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        evidence_items:
+          type: integer
+          description: Evidence the venue submitted for its shared checks.
+        checks:
+          allOf:
+          - $ref: '#/components/schemas/ReadinessCheckCount'
+          nullable: true
+          description: Null when the venue shares no checks.
+        issue:
+          type: string
+          nullable: true
+          description: Why it needs attention.
+        check_list:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReadinessCheckItem'
+          description: Shared checks only, in checklist order.
+      required:
+      - check_list
+      - checks
+      - city
+      - competition
+      - competition_id
+      - country
+      - event
+      - event_id
+      - evidence_items
+      - id
+      - issue
+      - region
+      - starts_at
+      - status
+      - time_zone
+      - venue
+      - venue_id
     Region:
       type: object
       properties:
@@ -2459,13 +2659,7 @@ components:
           type: string
           nullable: true
           description: Why it needs attention.
-        check_list:
-          type: array
-          items:
-            $ref: '#/components/schemas/Check'
-          description: Shared checks only, in checklist order.
       required:
-      - check_list
       - checks
       - city
       - competition
@@ -2508,11 +2702,17 @@ components:
           type: string
           format: date-time
         summary:
-          $ref: '#/components/schemas/Summary'
+          allOf:
+          - $ref: '#/components/schemas/Summary'
+          description: Follows `competition` and `region`, not `status`.
         venues:
           type: array
           items:
             $ref: '#/components/schemas/Venue'
+          description: Soonest event first; at most `limit` rows.
+        venues_total:
+          type: integer
+          description: Queue rows matching the filters, before `limit`.
         attention:
           type: array
           items:
@@ -2526,13 +2726,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Region'
+          description: Follows `competition` only, so regions can be compared.
+        competitions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompetitionOption'
+          description: 'Every competition in the queue, by name: the Competition filter''s
+            options.'
       required:
       - activity
       - attention
+      - competitions
       - generated_at
       - regions
       - summary
       - venues
+      - venues_total
     VersionConflict:
       type: object
       properties:

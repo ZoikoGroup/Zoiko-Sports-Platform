@@ -15,6 +15,7 @@ Severity of an attention item: high for a critical check, else medium.
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Protocol
 from uuid import UUID
 
 from django.db.models import Count, QuerySet
@@ -31,6 +32,47 @@ PENDING_REVIEW = "pending_review"
 NEEDS_ATTENTION = "needs_attention"
 STATUSES = (READY, PENDING_REVIEW, NEEDS_ATTENTION)
 ACTIVITY_LIMIT = 8
+# What the page reads of a check and of a record: loading less keeps 500 venues fast (P12.13).
+CHECK_FIELDS = (
+    "public_id",
+    "readiness_id",
+    "title",
+    "state",
+    "critical",
+    "note",
+    "due_at",
+    "submitted_at",
+    "reviewed_at",
+)
+RECORD_FIELDS = (
+    "public_id",
+    "venue__public_id",
+    "venue__name",
+    "event__public_id",
+    "event__name",
+    "event__city",
+    "event__country",
+    "event__region",
+    "event__time_zone",
+    "event__starts_at",
+    "event__competition__public_id",
+    "event__competition__name",
+)
+
+
+class SharedCheck(Protocol):
+    """The fields of a shared check the page reads (a plain row, not a model: P12.13)."""
+
+    public_id: UUID
+    readiness_id: int
+    title: str
+    state: str
+    critical: bool
+    note: str
+    due_at: datetime | None
+    submitted_at: datetime | None
+    reviewed_at: datetime | None
+    evidence_count: int
 
 
 @dataclass(frozen=True)
@@ -82,13 +124,27 @@ class RegionTotal:
     total: int
 
 
+@dataclass(frozen=True)
+class CompetitionChoice:
+    id: UUID
+    name: str
+
+
 @dataclass
 class Board:
+    """The page's data for one Competition and Region choice (P12.13, conventions "Screen filters").
+
+    rows, attention and activity follow both filters; regions follows the competition only
+    (comparing regions is its point); competitions lists every competition in the queue, for
+    the Competition filter's options.
+    """
+
     generated_at: datetime
     rows: list[ReadinessRow] = field(default_factory=list)
     attention: list[AttentionItem] = field(default_factory=list)
     activity: list[ActivityItem] = field(default_factory=list)
     regions: list[RegionTotal] = field(default_factory=list)
+    competitions: list[CompetitionChoice] = field(default_factory=list)
 
     def count(self, status: str) -> int:
         return sum(1 for row in self.rows if row.status == status)
@@ -130,12 +186,12 @@ def check_titles(public_ids: list[str]) -> dict[str, str]:
     return {str(public_id): title for public_id, title in rows}
 
 
-def _is_overdue(check: ReadinessCheck, now: datetime) -> bool:
+def _is_overdue(check: SharedCheck, now: datetime) -> bool:
     return check.state == CheckState.OPEN and check.due_at is not None and check.due_at < now
 
 
-def _view(check: ReadinessCheck, now: datetime) -> CheckView:
-    evidence = getattr(check, "evidence_count", 0)
+def _view(check: SharedCheck, now: datetime) -> CheckView:
+    evidence = check.evidence_count
     if check.state == CheckState.ACCEPTED:
         return CheckView(check.public_id, check.title, "complete", "Accepted", check.critical, evidence)
     if check.state == CheckState.CHANGES_REQUESTED:
@@ -163,7 +219,7 @@ def _same_local_day(instant: datetime, now: datetime, time_zone: str) -> bool:
     return to_local(instant, time_zone).date() == to_local(now, time_zone).date()
 
 
-def _activity(record: VenueReadiness, check: ReadinessCheck, now: datetime) -> list[ActivityItem]:
+def _activity(record: VenueReadiness, check: SharedCheck, now: datetime) -> list[ActivityItem]:
     """What happened to (or is due for) a shared check today, in the event's time zone."""
     zone = record.event.time_zone
     venue = record.venue.name
@@ -185,41 +241,84 @@ def _activity(record: VenueReadiness, check: ReadinessCheck, now: datetime) -> l
     return items
 
 
-def board(context: WorkspaceContext | None, *, now: datetime | None = None) -> Board:
-    """Everything the Venues & Readiness page shows, from one scoped read."""
-    now = now or timezone.now()
-    result = Board(generated_at=now)
-    records = list(visible_readiness(context))
-    if not records:
-        return result
+def _shared_checks(records: list[VenueReadiness]) -> dict[int, list[SharedCheck]]:
+    """The shared checks of these records, in checklist order, with their evidence counted (one query).
 
-    checks_by_record: dict[int, list[ReadinessCheck]] = defaultdict(list)
+    Read as plain rows of only the fields the page uses: at 500 venues that is 7,000 checks (P12.13).
+    """
+    checks_by_record: dict[int, list[SharedCheck]] = defaultdict(list)
+    if not records:
+        return checks_by_record
     shared = (
         ReadinessCheck.objects.filter(readiness__in=records, shared=True)
         .annotate(evidence_count=Count("evidence"))
         .order_by("readiness_id", "position")
+        .values_list(*CHECK_FIELDS, "evidence_count", named=True)
     )
     for shared_check in shared:
         checks_by_record[shared_check.readiness_id].append(shared_check)
+    return checks_by_record
+
+
+def _row(record: VenueReadiness, checks: list[SharedCheck], now: datetime) -> ReadinessRow:
+    views = [_view(check, now) for check in checks]
+    # Critical problems first, then checklist order.
+    problems = sorted((v for v in views if v.state == "attention"), key=lambda v: not v.critical)
+    return ReadinessRow(
+        record=record,
+        status=_status(views),
+        checks=views,
+        evidence_items=sum(v.evidence for v in views),
+        complete=sum(1 for v in views if v.state == "complete"),
+        issue=problems[0].detail if problems else None,
+    )
+
+
+def readiness_detail(
+    context: WorkspaceContext | None, public_id: UUID, *, now: datetime | None = None
+) -> ReadinessRow | None:
+    """One visible record with its shared checks (the details panel, P12.13), or None (404)."""
+    record = readiness_record(context, public_id)
+    if record is None:
+        return None
+    return _row(record, _shared_checks([record])[record.pk], now or timezone.now())
+
+
+def board(
+    context: WorkspaceContext | None,
+    *,
+    competition: UUID | None = None,
+    region: str | None = None,
+    now: datetime | None = None,
+) -> Board:
+    """Everything the Venues & Readiness page shows for one Competition and Region choice.
+
+    Two queries whatever the number of records: the scoped records, then their shared checks.
+    """
+    now = now or timezone.now()
+    result = Board(generated_at=now)
+    scoped = visible_readiness(context).select_related(None).select_related("event__competition", "venue")
+    records = list(scoped.only(*RECORD_FIELDS))
+    choices = {r.event.competition.public_id: r.event.competition.name for r in records}
+    result.competitions = [
+        CompetitionChoice(id_, name) for id_, name in sorted(choices.items(), key=lambda item: (item[1], str(item[0])))
+    ]
+    in_competition = [r for r in records if competition is None or r.event.competition.public_id == competition]
+    if not in_competition:
+        return result
+    checks_by_record = _shared_checks(in_competition)
 
     regions: dict[str, list[int]] = defaultdict(lambda: [0, 0])
-    for record in records:
+    for record in in_competition:
         checks = checks_by_record[record.pk]
-        views = [_view(check, now) for check in checks]
-        status = _status(views)
-        # Critical problems first, then checklist order.
-        problems = sorted((v for v in views if v.state == "attention"), key=lambda v: not v.critical)
-        result.rows.append(
-            ReadinessRow(
-                record=record,
-                status=status,
-                checks=views,
-                evidence_items=sum(v.evidence for v in views),
-                complete=sum(1 for v in views if v.state == "complete"),
-                issue=problems[0].detail if problems else None,
-            )
-        )
-        for problem in problems:
+        row = _row(record, checks, now)
+        totals = regions[record.event.region]
+        totals[0] += row.status == READY
+        totals[1] += 1
+        if region is not None and record.event.region != region:
+            continue
+        result.rows.append(row)
+        for problem in (v for v in row.checks if v.state == "attention"):
             result.attention.append(
                 AttentionItem(
                     problem.id,
@@ -231,9 +330,6 @@ def board(context: WorkspaceContext | None, *, now: datetime | None = None) -> B
             )
         for check in checks:
             result.activity.extend(_activity(record, check, now))
-        totals = regions[record.event.region]
-        totals[0] += status == READY
-        totals[1] += 1
 
     result.attention.sort(key=lambda a: (a.severity != "high", a.venue))
     result.activity.sort(key=lambda a: a.at, reverse=True)

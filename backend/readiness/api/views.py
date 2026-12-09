@@ -19,9 +19,33 @@ from .. import policies, selectors, services
 from .serializers import (
     CheckReviewInputSerializer,
     CheckReviewSerializer,
+    ReadinessDetailSerializer,
     UpdateRequestInputSerializer,
     UpdateRequestSerializer,
+    detail,
 )
+
+
+class ReadinessDetailView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkspaceContext, RequirePermission(policies.VIEW)]
+
+    @extend_schema(
+        tags=["readiness"],
+        summary="One venue's readiness for one event, with its checks",
+        description=(
+            "The details panel of the Venues & Readiness page: the queue row's fields plus every check the "
+            "venue shared, in checklist order (the queue itself carries only counts). Needs an organization "
+            "workspace whose role grants `readiness.view`; another organizer's readiness, or a cancelled "
+            "event's, answers 404."
+        ),
+        responses={200: ReadinessDetailSerializer, **error_responses(401, 403, 404)},
+    )
+    def get(self, request: Request, readiness_id: UUID) -> Response:
+        context = require_workspace_context(request)
+        row = selectors.readiness_detail(context, readiness_id)
+        if row is None:
+            deny(visible=False)
+        return Response(ReadinessDetailSerializer(detail(row)).data)
 
 
 class UpdateRequestCreateView(APIView):

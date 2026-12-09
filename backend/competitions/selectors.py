@@ -15,7 +15,10 @@ from django.db.models.functions import Cast
 from access.selectors import scope_to_context
 from platform_core.workspace import WorkspaceContext
 
-from .models import Competition, Event
+from .models import Competition, Event, Region
+
+# The six operating regions as (value, label) pairs, for other modules' region filters.
+REGION_CHOICES: list[tuple[str, str]] = list(Region.choices)
 
 
 def visible_competitions(

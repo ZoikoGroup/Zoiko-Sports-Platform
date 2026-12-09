@@ -1,7 +1,7 @@
 import { newIdempotencyKey } from '../../../api/client'
 import { call, type OperationFor } from '../../../api/resource'
 import { ORGANIZER_ENDPOINTS as API } from './endpoints'
-import { toVenuesData, type VenuesResponse } from './venuesMapping'
+import { toReadinessDetail, toVenuesData, venuesQuery, type ReadinessDetailResponse, type VenuesResponse } from './venuesMapping'
 import type {
   ActionCenterData,
   CompetitionOption,
@@ -18,7 +18,9 @@ import type {
   ParticipantsData,
   PublishInput,
   VenueOption,
+  VenueReadiness,
   VenuesData,
+  VenuesFilters,
 } from './types'
 
 /** A cursor page of the API (platform convention: backend/platform_core/pagination.py). */
@@ -47,8 +49,12 @@ export const organizerApi = {
   actionCenter: (signal?: AbortSignal) => call<ActionCenterData>(API.actionCenter, undefined, { signal }),
   competitions: (signal?: AbortSignal) => call<CompetitionsData>(API.competitions, undefined, { signal }),
   fixtures: (signal?: AbortSignal) => call<FixturesData>(API.fixtures, undefined, { signal }),
-  venues: (signal?: AbortSignal): Promise<VenuesData> =>
-    call<VenuesResponse>(API.venues, undefined, { signal }).then(toVenuesData),
+  /** Venues & Readiness for one choice of filters (totals follow them, backend P12.13). */
+  venues: (filters: VenuesFilters = {}, signal?: AbortSignal): Promise<VenuesData> =>
+    call<VenuesResponse>(at(API.venues, venuesQuery(filters)), undefined, { signal }).then(toVenuesData),
+  /** One venue's readiness for one event with its checks: the details panel (backend P12.13). */
+  readinessDetail: (readinessId: string, signal?: AbortSignal): Promise<VenueReadiness> =>
+    call<ReadinessDetailResponse>(at(API.readinessDetail, readinessId), undefined, { signal }).then(toReadinessDetail),
   eventDay: (signal?: AbortSignal) => call<EventDayData>(API.eventDay, undefined, { signal }),
   participants: (signal?: AbortSignal) => call<ParticipantsData>(API.participants, undefined, { signal }),
 

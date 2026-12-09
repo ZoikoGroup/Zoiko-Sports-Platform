@@ -1,9 +1,12 @@
-"""GET /api/v1/organizer/venues/: the Venues & Readiness screen endpoint (P12.1)."""
+"""GET /api/v1/organizer/venues/: the Venues & Readiness screen endpoint (P12.1, P12.13)."""
 
+import json
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from access.tests.golden import Golden, build_golden
 from readiness import services
@@ -38,9 +41,9 @@ class VenuesScreenTests(TestCase):
         )
         accept(readiness.checks.get(), NOW - timedelta(hours=1))
 
-    def get(self, actor: str = "director"):
+    def get(self, actor: str = "director", **params: str):
         with patch("readiness.selectors.timezone.now", return_value=NOW):
-            return self.golden.client(actor).get(URL)
+            return self.golden.client(actor).get(URL, params)
 
     def test_one_read_fills_the_whole_page(self):
         response = self.get()
@@ -56,11 +59,7 @@ class VenuesScreenTests(TestCase):
         self.assertEqual((first["city"], first["country"], first["region"]), ("Sacramento", "US", "north_america"))
         self.assertEqual((first["time_zone"], first["status"]), ("America/Los_Angeles", "pending_review"))
         self.assertEqual(first["checks"], {"complete": 0, "total": 14})
-        self.assertEqual(len(first["check_list"]), 14)
-        self.assertEqual(
-            first["check_list"][0],
-            {"id": first["check_list"][0]["id"], "title": SHARED[0], "state": "pending", "label": "Open"},
-        )
+        self.assertNotIn("check_list", first)  # the details panel reads them (P12.13)
         self.assertIsNone(first["issue"])
         self.assertEqual(
             (second["venue"], second["status"], second["evidence_items"]), ("Harbour Point Stadium", "ready", 1)
@@ -75,6 +74,69 @@ class VenuesScreenTests(TestCase):
             data["regions"],
             [{"region": "europe", "ready": 1, "total": 1}, {"region": "north_america", "ready": 0, "total": 1}],
         )
+        self.assertEqual(data["venues_total"], 2)
+        self.assertEqual([c["name"] for c in data["competitions"]], ["Group Stage Cup", "Opening Round Cup"])
+
+    def test_competition_and_region_narrow_the_totals_with_the_rows(self):
+        data = self.get(region="europe").json()
+        self.assertEqual(data["summary"], {"total": 1, "ready": 1, "pending_review": 0, "needs_attention": 0})
+        self.assertEqual([v["venue"] for v in data["venues"]], ["Harbour Point Stadium"])
+        self.assertEqual([a["venue"] for a in data["activity"]], ["Harbour Point Stadium"])
+        # Regions compare regions, so they ignore the region filter; competitions always list every option.
+        self.assertEqual([r["region"] for r in data["regions"]], ["europe", "north_america"])
+        self.assertEqual(len(data["competitions"]), 2)
+
+        opening = str(self.ready.readiness.event.competition.public_id)
+        data = self.get(competition=opening).json()
+        self.assertEqual(data["summary"], {"total": 1, "ready": 0, "pending_review": 1, "needs_attention": 0})
+        self.assertEqual(data["regions"], [{"region": "north_america", "ready": 0, "total": 1}])
+        self.assertEqual(data["activity"], [])
+
+        data = self.get(competition=opening, region="europe").json()
+        self.assertEqual((data["summary"]["total"], data["venues"], data["venues_total"]), (0, [], 0))
+
+    def test_status_narrows_the_queue_but_not_the_counts(self):
+        data = self.get(status="ready").json()
+        self.assertEqual([v["venue"] for v in data["venues"]], ["Harbour Point Stadium"])
+        self.assertEqual(data["venues_total"], 1)
+        self.assertEqual(data["summary"]["total"], 2)  # the tabs keep their counts
+
+    def test_the_queue_is_capped_and_says_how_many_matched(self):
+        data = self.get(limit="1").json()
+        self.assertEqual([v["venue"] for v in data["venues"]], ["Northfield Arena"])
+        self.assertEqual((data["venues_total"], data["summary"]["total"]), (2, 2))
+
+    def test_bad_filters_answer_400(self):
+        for params in [
+            {"venue": "Northfield"},
+            {"region": "atlantis"},
+            {"status": "late"},
+            {"competition": "not-an-id"},
+            {"limit": "0"},
+            {"limit": "201"},
+        ]:
+            with self.subTest(params=params):
+                response = self.get(**params)
+                self.assertEqual((response.status_code, response.json()["error"]["code"]), (400, "validation_error"))
+
+    def test_query_count_does_not_grow_with_the_queue(self):
+        def queries() -> int:
+            with CaptureQueriesContext(connection) as captured:
+                self.assertEqual(self.get().status_code, 200)
+            return len(captured)
+
+        before = queries()
+        for day in range(3):
+            _, event = schedule(self.golden, name=f"Round {day}", starts_at=NOW + timedelta(days=20 + day))
+            services.open_readiness(event=event, checks=[CheckSpec("Floodlights"), CheckSpec("Stewards")])
+        self.assertEqual(self.get().json()["venues_total"], 5)
+        self.assertEqual(queries(), before)
+
+    def test_a_queue_row_stays_small(self):
+        venues = self.get().json()["venues"]
+        sizes = [len(json.dumps(v, separators=(",", ":")).encode()) for v in venues]
+        # Four IDs and the names dominate; the 14 checks no longer travel with the row (P12.13).
+        self.assertLess(max(sizes), 600, sizes)
 
     def test_attention_items_point_at_their_readiness(self):
         check = self.ready.check(SHARED[0])

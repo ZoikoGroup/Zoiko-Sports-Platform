@@ -230,6 +230,70 @@ class BoardTests(TestCase):
         self.assertFalse(can(self.contexts["venue_staff"], "readiness.view", readiness))
 
 
+class ReadinessDetailApiTests(TestCase):
+    """GET /api/v1/venue-readiness/{id}/: the details panel's checks (P12.13)."""
+
+    golden: Golden
+    ready: GoldenReadiness
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.golden = build_golden()
+        cls.ready = build_golden_readiness(cls.golden)
+
+    def get(self, actor: str = "director", readiness_id=None):
+        url = f"/api/v1/venue-readiness/{readiness_id or self.ready.readiness.public_id}/"
+        return self.golden.client(actor).get(url)
+
+    def test_the_panel_gets_the_row_and_every_shared_check_in_order(self):
+        services.submit_evidence(self.ready.check(SHARED[1]), title="Plan", at=NOW - timedelta(days=1))
+        response = self.get()
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual(body["id"], str(self.ready.readiness.public_id))
+        self.assertEqual(
+            (body["venue"], body["event"], body["status"]), ("Northfield Arena", "Opening Round", "pending_review")
+        )
+        self.assertEqual((body["checks"], body["evidence_items"]), ({"complete": 0, "total": 14}, 1))
+        self.assertEqual([c["title"] for c in body["check_list"]], SHARED)  # private checks never appear
+        self.assertEqual(
+            body["check_list"][1],
+            {
+                "id": str(self.ready.check(SHARED[1]).public_id),
+                "title": SHARED[1],
+                "state": "pending",
+                "label": "Submitted",
+            },
+        )
+
+    def test_it_agrees_with_the_board(self):
+        context = contexts(self.golden)["director"]
+        [row] = selectors.board(context).rows
+        detail = selectors.readiness_detail(context, self.ready.readiness.public_id)
+        assert detail is not None
+        self.assertEqual((detail.status, detail.checks, detail.issue), (row.status, row.checks, row.issue))
+
+    def test_refusals_hide_other_organizers_readiness(self):
+        self.assertEqual(self.get("coordinator").status_code, 200)
+        self.assertEqual(self.get(readiness_id=uuid4()).status_code, 404)
+        elsewhere = other_organizer(self.golden)
+        _, event = schedule(self.golden, name="Elsewhere Final", organizer=elsewhere)
+        theirs, _ = services.open_readiness(event=event, checks=[CheckSpec("Floodlights")])
+        response = self.get(readiness_id=theirs.public_id)
+        self.assertEqual((response.status_code, response.json()["error"]["code"]), (404, "not_found"))
+        for actor in ("officials", "club_c", "venue_staff"):
+            with self.subTest(actor=actor):
+                response = self.get(actor)
+                self.assertEqual((response.status_code, response.json()["error"]["code"]), (403, "permission_denied"))
+        self.assertEqual(self.get("anonymous").status_code, 401)
+
+    def test_a_cancelled_event_is_gone(self):
+        from competitions.models import Event
+
+        Event.objects.filter(pk=self.ready.event.pk).update(status="cancelled")
+        self.assertEqual(self.get().status_code, 404)
+
+
 class UpdateRequestApiTests(TestCase):
     golden: Golden
     ready: GoldenReadiness

@@ -5,7 +5,8 @@
  * Until then it is `null`: the matching screen shows its "not connected" state and
  * the action reports that it is not available; nothing is simulated in the browser.
  *
- * Connected: Venues & Readiness (backend P12.1, decision D-047). The Event-Day page also
+ * Connected: Venues & Readiness (backend P12.1, decision D-047; filters, totals and the details
+ * read per readiness record from P12.13). The Event-Day page also
  * reads `venues` (events, start times, readiness) until `eventDay` exists (backend P12.2), and
  * Participating Organizations lists the venues from `venues` until `participants` exists.
  * `createCompetition` and `createEvent` are connected (backend P5.6), and the Create Event form
@@ -24,7 +25,10 @@ interface OrganizerEndpoints {
   actionCenter: Operation | null
   competitions: Operation | null
   fixtures: Operation | null
-  venues: Operation | null
+  /** The Venues & Readiness screen for a query string ("" or "?region=europe&…"). */
+  venues: OperationFor<[query: string]> | null
+  /** One venue's readiness for one event, with its shared checks (the details panel). */
+  readinessDetail: OperationFor<[readinessId: string]> | null
   /** Event-day coordination: sessions, run of show, exceptions (backend P12.2, not built yet). */
   eventDay: Operation | null
   /** Participating organizations, reviews and their activity (backend P5 participation, P12.3; not built yet). */
@@ -56,7 +60,11 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
   actionCenter: null,
   competitions: null,
   fixtures: null,
-  venues: { method: 'GET', path: '/api/v1/organizer/venues/' },
+  venues: (query) => ({ method: 'GET', path: `/api/v1/organizer/venues/${query}` }),
+  readinessDetail: (readinessId) => ({
+    method: 'GET',
+    path: `/api/v1/venue-readiness/${encodeURIComponent(readinessId)}/`,
+  }),
   eventDay: null,
   participants: null,
   createCompetition: { method: 'POST', path: '/api/v1/competitions/' },
