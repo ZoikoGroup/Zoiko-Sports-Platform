@@ -10,10 +10,14 @@
 import type { CoordinationSession, EventDayData, EventException, VenueAttentionItem, VenueReadiness } from '../api/types'
 import { localDay } from '../format'
 import { organizerPath } from '../navigation'
+import { awaitsReview } from '../venues/readiness'
 
-/** Opens a readiness record on Venues & Readiness (its details panel; `request` focuses the request form). */
-export const readinessLink = (readinessId: string, request = false) =>
-  `${organizerPath('venues')}?venue=${encodeURIComponent(readinessId)}${request ? '&request=1' : ''}`
+/**
+ * Opens a readiness record on Venues & Readiness (its details panel). `request` focuses the
+ * request-an-update form; `review` focuses that check's review actions.
+ */
+export const readinessLink = (readinessId: string, request = false, review?: string) =>
+  `${organizerPath('venues')}?venue=${encodeURIComponent(readinessId)}${request ? '&request=1' : ''}${review ? `&review=${encodeURIComponent(review)}` : ''}`
 
 /** The tabs of the Today's Events card, in the design's order. */
 export const EVENT_TABS = [
@@ -99,6 +103,8 @@ export interface DecisionItem {
   severity: 'high' | 'medium' | 'low'
   /** The readiness record it belongs to (opens it on Venues & Readiness). */
   readinessId: string
+  /** The submitted check to review (review items only). */
+  checkId?: string
 }
 
 const SEVERITY_ORDER = { high: 0, medium: 1, low: 2 } as const
@@ -115,8 +121,8 @@ export function decisionsFor(row: VenueReadiness | null, attention: VenueAttenti
     .map((a): DecisionItem => ({ id: `attention-${a.id}`, kind: 'follow-up', title: a.detail, detail: `${a.venue} · needs follow-up`, severity: a.severity, readinessId: row.id }))
     .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
   const reviews: DecisionItem[] = (row.checkList ?? [])
-    .filter((c) => c.state === 'pending' && c.label === 'Submitted')
-    .map((c): DecisionItem => ({ id: `review-${c.id}`, kind: 'review', title: c.title, detail: `Submitted by ${row.venue} · review is pending`, severity: 'medium', readinessId: row.id }))
+    .filter(awaitsReview)
+    .map((c): DecisionItem => ({ id: `review-${c.id}`, kind: 'review', title: c.title, detail: `Submitted by ${row.venue} · review is pending`, severity: 'medium', readinessId: row.id, checkId: c.id }))
   return [...followUps, ...reviews]
 }
 

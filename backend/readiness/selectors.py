@@ -109,6 +109,15 @@ def readiness_record(context: WorkspaceContext | None, public_id: UUID) -> Venue
     return visible_readiness(context).filter(public_id=public_id).first()
 
 
+def shared_check(context: WorkspaceContext | None, public_id: UUID) -> ReadinessCheck | None:
+    """One shared check of visible readiness, or None: a private check looks unknown (404)."""
+    return (
+        ReadinessCheck.objects.select_related("readiness__event__competition__organization", "readiness__venue")
+        .filter(public_id=public_id, shared=True, readiness__in=visible_readiness(context))
+        .first()
+    )
+
+
 def check_titles(public_ids: list[str]) -> dict[str, str]:
     """Check titles by public UUID (as strings); unknown IDs are left out (consumers' lookups)."""
     valid = []

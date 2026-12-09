@@ -129,7 +129,8 @@ backend/
   activity/                 activity feed built from events: GET /api/v1/activity/ (P4)
   competitions/             competitions and their events, hosted by venue organizations (P5.2 subset, D-047)
   readiness/                venue readiness: checklists (shared / private checks), evidence records,
-                            reviews, update requests; POST /api/v1/venue-readiness/{id}/update-requests/ (P12.1)
+                            reviews, update requests; POST /api/v1/venue-readiness/{id}/update-requests/ (P12.1),
+                            POST /api/v1/readiness-checks/{id}/review/ (P12.10)
   workspaces/               screen endpoints, one file per page: organizer/venues.py →
                             GET /api/v1/organizer/venues/ (owns no tables)
   accounts/                 identity: users, sign-in, the active workspace context
@@ -673,6 +674,7 @@ organization, newest first, cursor-paginated; needs a workspace whose role grant
 | --- | --- | --- |
 | GET | `/api/v1/organizer/venues/` | The Venues & Readiness page in one read: `summary`, `venues` (one per venue and event, with its shared checks), `attention`, `activity` (today, in each event's time zone), `regions`. Needs `readiness.view`; only the acting organizer's events; only checks the venue shared |
 | POST | `/api/v1/venue-readiness/<id>/update-requests/` | `{message}` (1–500 characters) with an `Idempotency-Key`: asks the venue to update its readiness; the venue sees it in its activity feed. Needs `readiness.request_update`; another organizer's readiness answers `404` |
+| POST | `/api/v1/readiness-checks/<id>/review/` | `{accepted, note}` with an `Idempotency-Key`: accepts a check the venue submitted, or sends it back with a reason (1–300 characters); the venue sees it in its activity feed. Needs `readiness.review`; a private or another organizer's check answers `404`, a check that is not submitted `409` |
 
 Data model: `Competition` (owned by an organizer) and `Event` (hosted by a venue organization,
 with city, country, region and IANA time zone) in `competitions`; `VenueReadiness`,

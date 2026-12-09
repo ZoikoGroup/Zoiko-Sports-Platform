@@ -509,7 +509,13 @@ function EventDayView({ data, refresh, coordination }: ViewProps) {
           <RunOfShow event={selected} milestones={milestones} onViewTimeline={() => showEvents({ tab: 'timeline' })} />
         </div>
         <div className="org-ed__side">
-          <Decisions event={selected} items={decisionsFor(selected, data.attention)} canRequest={canRequest} coordinationLive={coordination !== null} />
+          <Decisions
+            event={selected}
+            items={decisionsFor(selected, data.attention)}
+            canRequest={canRequest}
+            canReview={hasPermission(session, 'readiness.review')}
+            coordinationLive={coordination !== null}
+          />
           <Checklist event={selected} venue={venueChecks(selected)} />
         </div>
         <div className="org-ed__hub">

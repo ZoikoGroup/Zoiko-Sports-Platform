@@ -4864,6 +4864,21 @@ button.org-vr-attention__row:hover {
 
 .org-vr-checks li {
   align-items: center;
+  flex-wrap: wrap;
+}
+
+/* The organizer's review of a submitted check (accept, or send back with a reason). */
+.org-vr-review {
+  flex-basis: 100%;
+  display: grid;
+  gap: 8px;
+  padding-left: 32px;
+}
+
+.org-vr-review__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .org-vr-checks__icon {

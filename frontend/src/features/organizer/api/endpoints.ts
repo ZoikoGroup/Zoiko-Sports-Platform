@@ -44,6 +44,8 @@ interface OrganizerEndpoints {
   discardFixtureChange: OperationFor<[fixtureId: string]> | null
   // Venues & Readiness actions (venue readiness module, backend P12.1).
   requestReadinessUpdate: OperationFor<[readinessId: string]> | null
+  // The organizer accepts a submitted check or sends it back (backend P12.10).
+  reviewReadinessCheck: OperationFor<[checkId: string]> | null
   // Participating Organizations actions (backend P5.4 and P12.3, not built yet).
   addParticipantOrganization: Operation | null
   inviteParticipant: Operation | null
@@ -77,6 +79,10 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
   requestReadinessUpdate: (readinessId) => ({
     method: 'POST',
     path: `/api/v1/venue-readiness/${encodeURIComponent(readinessId)}/update-requests/`,
+  }),
+  reviewReadinessCheck: (checkId) => ({
+    method: 'POST',
+    path: `/api/v1/readiness-checks/${encodeURIComponent(checkId)}/review/`,
   }),
   addParticipantOrganization: null,
   inviteParticipant: null,

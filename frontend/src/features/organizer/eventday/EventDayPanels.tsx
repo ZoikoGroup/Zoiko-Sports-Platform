@@ -219,11 +219,13 @@ interface DecisionsProps {
   event: VenueReadiness | null
   items: DecisionItem[]
   canRequest: boolean
+  /** The active role may accept or send back checks (readiness.review); otherwise review items only open the record. */
+  canReview: boolean
   /** Exception decisions are part of event-day coordination (not connected yet). */
   coordinationLive: boolean
 }
 
-export function Decisions({ event, items, canRequest, coordinationLive }: DecisionsProps) {
+export function Decisions({ event, items, canRequest, canReview, coordinationLive }: DecisionsProps) {
   const live = useAvailability() === 'live'
   return (
     <section className="org-card org-ed-decisions" aria-labelledby="ed-decisions-title" data-testid="ed-decisions">
@@ -252,6 +254,7 @@ export function Decisions({ event, items, canRequest, coordinationLive }: Decisi
           {items.map((item) => {
             const Icon = item.kind === 'review' ? CircleCheck : item.severity === 'high' ? ShieldAlert : TriangleAlert
             const follow = item.kind === 'follow-up'
+            const action = follow ? (canRequest ? 'Follow Up' : 'View') : canReview ? 'Review' : 'View'
             return (
               <li key={item.id} className="org-ed-decision" data-testid="ed-decision">
                 <span className={`org-ed-decision__icon org-ed-decision__icon--${follow ? item.severity : 'review'}`} aria-hidden="true">
@@ -263,10 +266,10 @@ export function Decisions({ event, items, canRequest, coordinationLive }: Decisi
                 </span>
                 <Link
                   className="org-ed-decision__action"
-                  to={readinessLink(item.readinessId, follow && canRequest)}
-                  aria-label={`${follow ? (canRequest ? 'Follow up' : 'View') : 'Review'}: ${item.title}`}
+                  to={readinessLink(item.readinessId, follow && canRequest, !follow && canReview ? item.checkId : undefined)}
+                  aria-label={`${action === 'Follow Up' ? 'Follow up' : action}: ${item.title}`}
                 >
-                  {follow ? (canRequest ? 'Follow Up' : 'View') : 'Review'}
+                  {action}
                 </Link>
               </li>
             )

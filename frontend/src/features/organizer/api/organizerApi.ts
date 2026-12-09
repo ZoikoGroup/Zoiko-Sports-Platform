@@ -104,6 +104,9 @@ export const organizerApi = {
   /** Asks the venue to update its readiness (it appears in the venue's activity feed). One key per submission. */
   requestReadinessUpdate: (readinessId: string, message: string) =>
     call<unknown>(at(API.requestReadinessUpdate, readinessId), { message }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** Accepts a venue's submitted check, or sends it back with a reason (the venue's feed shows it). One key per submission. */
+  reviewReadinessCheck: (checkId: string, review: { accepted: boolean; note?: string }) =>
+    call<unknown>(at(API.reviewReadinessCheck, checkId), { accepted: review.accepted, note: review.note ?? '' }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
 
   /** Adds an organization reference to the organizer's directory. One key per submission. */
   addParticipantOrganization: (input: NewParticipantOrganization) =>

@@ -16,7 +16,12 @@ from platform_core.openapi import IDEMPOTENCY_KEY_PARAMETER, error_responses
 from platform_core.workspace import HasWorkspaceContext, require_workspace_context
 
 from .. import policies, selectors, services
-from .serializers import UpdateRequestInputSerializer, UpdateRequestSerializer
+from .serializers import (
+    CheckReviewInputSerializer,
+    CheckReviewSerializer,
+    UpdateRequestInputSerializer,
+    UpdateRequestSerializer,
+)
 
 
 class UpdateRequestCreateView(APIView):
@@ -48,3 +53,39 @@ class UpdateRequestCreateView(APIView):
             readiness, message=serializer.validated_data["message"], actor=request.user, context=context
         )
         return Response(UpdateRequestSerializer(update).data, status=status.HTTP_201_CREATED)
+
+
+class CheckReviewView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkspaceContext, RequirePermission(policies.REVIEW)]
+
+    @extend_schema(
+        tags=["readiness"],
+        summary="Accept a venue's readiness check, or send it back",
+        description=(
+            "The event's organizer reviews evidence the venue submitted for a shared check: "
+            '`{"accepted": true}` accepts it; `{"accepted": false, "note": "…"}` sends it back with a reason '
+            "(1 to 300 characters). Only a submitted check can be reviewed (409 `check_not_submitted`). A private "
+            "check or another organizer's check answers 404. Needs `readiness.review`. The venue sees the "
+            "outcome in its activity feed."
+        ),
+        request=CheckReviewInputSerializer,
+        parameters=[IDEMPOTENCY_KEY_PARAMETER],
+        responses={200: CheckReviewSerializer, **error_responses(400, 401, 403, 404, 409, 422)},
+    )
+    @idempotent("readiness.review")
+    def post(self, request: Request, check_id: UUID) -> Response:
+        context = require_workspace_context(request)
+        check = selectors.shared_check(context, check_id)
+        if check is None:
+            deny(visible=False)
+        if not can(context, policies.REVIEW, check.readiness):
+            deny(visible=True)
+        serializer = CheckReviewInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reviewed = services.review_check(
+            check,
+            accepted=serializer.validated_data["accepted"],
+            note=serializer.validated_data["note"],
+            actor=request.user,
+        )
+        return Response(CheckReviewSerializer(reviewed).data)

@@ -1276,6 +1276,93 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Not allowed (permission_denied, csrf_failed, or a module-specific
             code).
+  /api/v1/readiness-checks/{check_id}/review/:
+    post:
+      operationId: readiness_checks_review_create
+      description: 'The event''s organizer reviews evidence the venue submitted for
+        a shared check: `{"accepted": true}` accepts it; `{"accepted": false, "note":
+        "…"}` sends it back with a reason (1 to 300 characters). Only a submitted
+        check can be reviewed (409 `check_not_submitted`). A private check or another
+        organizer''s check answers 404. Needs `readiness.review`. The venue sees the
+        outcome in its activity feed.'
+      summary: Accept a venue's readiness check, or send it back
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: check_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - readiness
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckReviewInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CheckReviewInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CheckReviewInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckReview'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
   /api/v1/venue-readiness/{readiness_id}/update-requests/:
     post:
       operationId: venue_readiness_update_requests_create
@@ -1515,6 +1602,61 @@ components:
       required:
       - complete
       - total
+    CheckReview:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        readiness_id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/CheckReviewStateEnum'
+          readOnly: true
+        note:
+          type: string
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - id
+      - note
+      - readiness_id
+      - reviewed_at
+      - state
+      - title
+    CheckReviewInputRequest:
+      type: object
+      properties:
+        accepted:
+          type: boolean
+          description: True accepts the evidence; false sends the check back.
+        note:
+          type: string
+          default: ''
+          description: Why the venue must change it (required when not accepted; ignored
+            when accepted).
+          maxLength: 300
+      required:
+      - accepted
+    CheckReviewStateEnum:
+      enum:
+      - accepted
+      - changes_requested
+      type: string
+      description: |-
+        * `accepted` - accepted
+        * `changes_requested` - changes_requested
     CheckStateEnum:
       enum:
       - complete

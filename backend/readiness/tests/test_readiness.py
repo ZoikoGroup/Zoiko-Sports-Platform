@@ -310,3 +310,139 @@ class UpdateRequestApiTests(TestCase):
         revoke_permission("competition_director", "readiness.request_update")
         response = self.post("director", {"message": "x"})
         self.assertEqual((response.status_code, response.json()["error"]["code"]), (403, "permission_denied"))
+
+
+class CheckReviewApiTests(TestCase):
+    """P12.10: the organizer accepts a venue's submitted check, or sends it back."""
+
+    golden: Golden
+    ready: GoldenReadiness
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.golden = build_golden()
+        cls.ready = build_golden_readiness(cls.golden)
+
+    def submitted(self, title: str = SHARED[1]) -> ReadinessCheck:
+        check = self.ready.check(title)
+        services.submit_evidence(check, title="Inspection report", at=NOW)
+        return check
+
+    def post(self, actor: str, check_id, body: dict, *, key: str | None = None):
+        headers = {"Idempotency-Key": key or str(uuid4())}
+        url = f"/api/v1/readiness-checks/{check_id}/review/"
+        return self.golden.client(actor).post(url, body, format="json", headers=headers)
+
+    def test_accepting_completes_the_check_and_tells_the_venue(self):
+        check = self.submitted()
+        deliver_due()
+        ActivityEntry.objects.all().delete()
+        response = self.post("director", check.public_id, {"accepted": True, "note": "Looks good"})
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual(
+            (body["id"], body["readiness_id"], body["state"], body["note"]),
+            (str(check.public_id), str(self.ready.readiness.public_id), "accepted", ""),
+        )
+        self.assertIsNotNone(body["reviewed_at"])
+        check.refresh_from_db()
+        self.assertEqual((check.state, check.note), ("accepted", ""))
+
+        entry = AuditEntry.objects.filter(action="readiness.check_reviewed").latest("id")
+        self.assertEqual(entry.details, {"state": "accepted"})
+        self.assertEqual(entry.actor_id, self.golden.users["director"].public_id)
+        deliver_due()
+        northfield = ActivityEntry.objects.filter(organization_id=self.golden.organizations["northfield"].public_id)
+        self.assertEqual(
+            list(northfield.values_list("summary", flat=True)), [f"Riverside Invitational accepted {SHARED[1]}."]
+        )
+
+    def test_sending_back_needs_a_reason_and_shows_on_the_page(self):
+        check = self.submitted(SHARED[2])
+        for note in ("", "   ", "x" * 301):
+            with self.subTest(length=len(note)):
+                response = self.post("coordinator", check.public_id, {"accepted": False, "note": note})
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertIn("note", response.json()["error"]["fields"])
+        self.assertEqual(self.post("coordinator", check.public_id, {}).status_code, 400)
+
+        response = self.post("coordinator", check.public_id, {"accepted": False, "note": " The report is unsigned. "})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            (response.json()["state"], response.json()["note"]), ("changes_requested", "The report is unsigned.")
+        )
+        deliver_due()
+        self.assertTrue(
+            ActivityEntry.objects.filter(summary=f"Riverside Invitational requested changes to {SHARED[2]}.").exists()
+        )
+
+        # The page agrees: the venue needs attention, with the reason, and it is today's activity.
+        board = selectors.board(contexts(self.golden)["director"])  # the review happened now
+        row = board.rows[0]
+        self.assertEqual(row.status, selectors.NEEDS_ATTENTION)
+        self.assertEqual(row.issue, f"{SHARED[2]}: changes requested (The report is unsigned.)")
+        self.assertIn(check.public_id, [item.id for item in board.attention])
+        self.assertIn(f"Changes requested: {SHARED[2]}", [item.summary for item in board.activity])
+
+    def test_only_submitted_checks_can_be_reviewed(self):
+        open_check = self.ready.check(SHARED[3])
+        response = self.post("director", open_check.public_id, {"accepted": True})
+        self.assertEqual((response.status_code, response.json()["error"]["code"]), (409, "check_not_submitted"))
+        accepted = self.submitted(SHARED[4])
+        self.assertEqual(self.post("director", accepted.public_id, {"accepted": True}).status_code, 200)
+        again = self.post("director", accepted.public_id, {"accepted": False, "note": "Changed my mind"})
+        self.assertEqual((again.status_code, again.json()["error"]["code"]), (409, "check_not_submitted"))
+
+    def test_a_retry_with_the_same_key_reviews_once(self):
+        check = self.submitted(SHARED[5])
+        key = str(uuid4())
+        first = self.post("director", check.public_id, {"accepted": True}, key=key)
+        again = self.post("director", check.public_id, {"accepted": True}, key=key)
+        self.assertEqual((first.status_code, again.status_code), (200, 200))
+        self.assertEqual(again["Idempotent-Replayed"], "true")
+        self.assertEqual(
+            AuditEntry.objects.filter(action="readiness.check_reviewed", target_id=str(check.public_id)).count(), 1
+        )
+
+    def test_refusals_hide_private_and_other_organizers_checks(self):
+        private = self.ready.check(PRIVATE[0])  # submitted, but never shared with the organizer
+        self.assertEqual(private.state, "submitted")
+        for check_id in (private.public_id, uuid4()):
+            with self.subTest(check_id=check_id):
+                response = self.post("director", check_id, {"accepted": True})
+                self.assertEqual((response.status_code, response.json()["error"]["code"]), (404, "not_found"))
+        private.refresh_from_db()
+        self.assertEqual(private.state, "submitted")
+
+        elsewhere = other_organizer(self.golden)
+        _, event = schedule(self.golden, name="Elsewhere Final", organizer=elsewhere)
+        theirs, _ = services.open_readiness(event=event, checks=[CheckSpec("Floodlights")])
+        their_check = theirs.checks.get()
+        services.submit_evidence(their_check, title="Test report", at=NOW)
+        self.assertEqual(self.post("director", their_check.public_id, {"accepted": True}).status_code, 404)
+
+        check = self.submitted(SHARED[6])
+        for actor in ("officials", "club_c", "venue_staff"):
+            with self.subTest(actor=actor):
+                response = self.post(actor, check.public_id, {"accepted": True})
+                self.assertEqual((response.status_code, response.json()["error"]["code"]), (403, "permission_denied"))
+        anonymous = self.golden.client("anonymous").post(f"/api/v1/readiness-checks/{check.public_id}/review/", {})
+        self.assertEqual(anonymous.status_code, 401)
+        check.refresh_from_db()
+        self.assertEqual(check.state, "submitted")
+
+    def test_cancelled_events_cannot_be_reviewed(self):
+        from competitions.models import Event
+
+        check = self.submitted(SHARED[7])
+        Event.objects.filter(pk=self.ready.event.pk).update(status="cancelled")
+        self.assertEqual(self.post("director", check.public_id, {"accepted": True}).status_code, 404)
+
+    def test_a_role_without_review_gets_403_on_a_visible_check(self):
+        from access.services import revoke_permission
+
+        check = self.submitted(SHARED[8])
+        revoke_permission("competition_director", "readiness.review")
+        response = self.post("director", check.public_id, {"accepted": True})
+        self.assertEqual((response.status_code, response.json()["error"]["code"]), (403, "permission_denied"))
+        self.assertEqual(self.post("coordinator", check.public_id, {"accepted": True}).status_code, 200)

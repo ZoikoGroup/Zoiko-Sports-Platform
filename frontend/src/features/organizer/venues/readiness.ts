@@ -1,4 +1,7 @@
-import type { ReadinessStatus, RegionId, VenueReadiness, VenueSummary } from '../api/types'
+import type { ReadinessCheck, ReadinessStatus, RegionId, VenueReadiness, VenueSummary } from '../api/types'
+
+/** The venue submitted evidence for this check and it waits for the organizer's review (backend label "Submitted"). */
+export const awaitsReview = (check: ReadinessCheck) => check.state === 'pending' && check.label === 'Submitted'
 
 export const READINESS_STATUSES: ReadinessStatus[] = ['ready', 'pending-review', 'needs-attention']
 

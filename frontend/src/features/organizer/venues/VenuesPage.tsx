@@ -568,6 +568,7 @@ function VenuesView({ data, refresh }: VenuesViewProps) {
   const live = useAvailability() === 'live'
   const { session } = useAuth()
   const canRequest = hasPermission(session, 'readiness.request_update')
+  const canReview = hasPermission(session, 'readiness.review')
   const { state: refreshState, refreshNow } = useAutoRefresh(refresh, live)
 
   // What is shown lives in the URL: ?status=…, ?competition=… (filters) and ?venue=… (details).
@@ -691,10 +692,17 @@ function VenuesView({ data, refresh }: VenuesViewProps) {
         venue={open}
         focusRequest={params.get('request') === '1'}
         canRequest={canRequest}
-        onClose={() => update({ venue: null, request: null })}
+        canReview={canReview}
+        focusReview={params.get('review')}
+        onClose={() => update({ venue: null, request: null, review: null })}
         onRequestUpdate={async (v, message) => {
           await organizerApi.requestReadinessUpdate(v.id, message)
           setAnnouncement(`Update requested from ${v.venue}.`)
+          await refreshNow()
+        }}
+        onReview={async (v, check, review) => {
+          await organizerApi.reviewReadinessCheck(check.id, review)
+          setAnnouncement(review.accepted ? `${check.title} accepted.` : `${check.title} sent back to ${v.venue}.`)
           await refreshNow()
         }}
       />

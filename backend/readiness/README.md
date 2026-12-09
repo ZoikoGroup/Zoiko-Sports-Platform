@@ -25,6 +25,7 @@ Venues & Readiness page.
 | `services.request_update(readiness, message, actor, context)` | write | The organizer asks the venue (message 1–500 characters) |
 | `selectors.board(context)` | read | Everything the page shows, from shared checks only (statuses, attention, today's activity, regions) |
 | `selectors.visible_readiness(context)` / `readiness_record(context, id)` | read | Scoped through `access`: the organizer's own events, not cancelled |
+| `selectors.shared_check(context, id)` | read | One shared check of visible readiness (private checks look unknown) |
 | `selectors.check_titles(ids)` | read | For event consumers |
 
 ## Endpoints
@@ -32,6 +33,7 @@ Venues & Readiness page.
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/v1/venue-readiness/{id}/update-requests/` | `{"message": "Upload the renewed certificate."}` → 201 `{"id", "readiness_id", "message", "created_at"}`. Needs `readiness.request_update` and an `Idempotency-Key`; another organizer's readiness answers 404 |
+| `POST /api/v1/readiness-checks/{id}/review/` | `{"accepted": true}` or `{"accepted": false, "note": "The report is unsigned."}` → 200 `{"id", "readiness_id", "title", "state", "note", "reviewed_at"}` (P12.10). Needs `readiness.review` and an `Idempotency-Key`; a private or another organizer's check answers 404; a check that is not submitted 409 `check_not_submitted` |
 
 The page's read, `GET /api/v1/organizer/venues/`, is a screen endpoint in `workspaces/organizer/venues.py`.
 
@@ -41,15 +43,16 @@ The page's read, `GET /api/v1/organizer/venues/`, is a screen endpoint in `works
   venue), `readiness.check_reviewed` (scope: venue), `readiness.update_requested` (scope: venue).
   Payloads carry IDs only (never the request message), with `venue_id` and `organizer_id`.
 - **Consumed by** `activity.feed`: update requests and reviews become lines in the venue's feed.
-- **Permissions** (`policies.py`, migration `0002_permissions`): `readiness.view`,
-  `readiness.request_update`, held by competition_director and organizer_coordinator.
+- **Permissions** (`policies.py`, migrations `0002_permissions` and `0003_review_permission`):
+  `readiness.view`, `readiness.request_update`, `readiness.review`, held by competition_director
+  and organizer_coordinator.
 - **Audit:** every write (`readiness.opened`, `.check_submitted`, `.check_reviewed`, `.update_requested`).
 
 ## Tests
 
 | File | Covers |
 |---|---|
-| `tests/test_readiness.py` | State rules, database constraints, golden 16/14 sharing, statuses and severities, today's activity across time zones, scoping, the update-request API (idempotency, refusals, feed) |
+| `tests/test_readiness.py` | State rules, database constraints, golden 16/14 sharing, statuses and severities, today's activity across time zones, scoping, the update-request API (idempotency, refusals, feed), the review API (accept, send back with a reason, 404 for private and other organizers' checks, 409, idempotency, feed wording) |
 | `tests/fixtures.py` | The golden event's readiness, used by `workspaces` tests too |
 
 ## Known gaps
@@ -59,7 +62,6 @@ Each is a tracked work package with acceptance criteria in
 
 - **P12.9:** the queue drops only cancelled events (`visible_readiness()`); finished events and
   cancelled competitions stay. No rate limit on update requests.
-- **P12.10:** `review_check()` has no endpoint; the organizer cannot accept or send back a check.
 - **P12.11:** a venue cannot see its own readiness, and `UpdateRequest` is read nowhere (the
   message never reaches the venue).
 - **P12.12:** `open_readiness()` is called only by the demo seed; there is no checklist set-up.

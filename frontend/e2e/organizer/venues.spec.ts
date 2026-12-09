@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { invitationLinkFromEmail, linkFromEmail } from '../mail'
 import { manage, organizationId } from '../manage'
-import { openNavigation, signInAsOrganizer } from './helpers'
+import { DEMO_PASSWORD, openNavigation, signIn, signInAsOrganizer } from './helpers'
 
 const VENUES = ['Northfield Arena', 'Lakeside Park', 'Harbour Point Stadium', 'Bayfront Arena', 'Southern Cross Ground']
 
@@ -107,6 +107,9 @@ test.describe('venues & readiness', () => {
     await expect(drawer.getByTestId('venue-checks').locator('li')).toHaveCount(14)
     await expect(drawer).toContainText('7 of 14')
     await expect(drawer).toContainText('Emergency evacuation plan')
+    // The three checks the venue submitted offer the organizer's review (P12.10); nothing else does.
+    await expect(drawer.getByTestId('check-review')).toHaveCount(3)
+    await expect(drawer.getByRole('button', { name: 'Accept Emergency evacuation plan' })).toBeVisible()
     // The venue's two private checks never reach the organizer.
     await expect(drawer).not.toContainText('Internal staffing roster')
     await expect(drawer).not.toContainText('Catering supplier contracts')
@@ -295,6 +298,91 @@ test.describe('venues & readiness: a real organizer with no venue readiness', ()
   })
 })
 
+/**
+ * A real organizer (its own league, director and venue) with one event in three days whose two
+ * shared checks the venue has submitted, set up through the backend's services: the venue
+ * workspace does not exist yet. Its own data, so reviewing it changes nothing other tests read.
+ */
+function seedOrganizerAwaitingReview() {
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1e6)}`
+  const email = `review-director-${stamp}@example.com`
+  const venue = `Review Ground ${stamp}`
+  const script = `
+from datetime import timedelta
+from django.utils import timezone
+from accounts.models import User
+from organizations.services import ensure_organization, grant_membership
+from competitions.services import ensure_competition, schedule_event
+from readiness.services import CheckSpec, open_readiness, submit_evidence
+
+league = ensure_organization(name="Review League ${stamp}", kind="organizer")
+ground = ensure_organization(name="${venue}", kind="venue")
+user = User(email="${email}", full_name="Rory Review", is_active=True)
+user.set_password("${DEMO_PASSWORD}")
+user.save()
+grant_membership(user=user, organization=league, role="competition_director")
+cup = ensure_competition(organization=league, name="Review Cup ${stamp}", sport="football")
+final = schedule_event(competition=cup, name="Review Cup: Final", venue=ground, city="Leeds", country="GB",
+                       region="europe", time_zone="Europe/London", starts_at=timezone.now() + timedelta(days=3))
+readiness, _ = open_readiness(event=final, checks=[CheckSpec("Fire safety certificate"), CheckSpec("Stewarding plan")])
+for check in readiness.checks.order_by("position"):
+    submit_evidence(check, title=f"{check.title}: evidence pack")
+`
+  manage('shell', '-c', script)
+  return { email, venue }
+}
+
+test.describe('venues & readiness: the organizer reviews submitted checks (P12.10)', () => {
+  test('Event-Day leads to the review; accept one check and send the other back with a reason', async ({ page }) => {
+    test.setTimeout(120_000)
+    const { email, venue } = seedOrganizerAwaitingReview()
+    await page.goto('/login')
+    await signIn(page, email)
+    await expect(page).toHaveURL(/\/organizer\/overview$/)
+
+    // Event-Day's "Needs Your Decision" lists both submitted checks; "Review" opens the first one.
+    await page.goto('/organizer/event-day')
+    const decisions = page.getByTestId('ed-decisions')
+    await expect(decisions.getByTestId('ed-decision')).toHaveCount(2)
+    await decisions.getByRole('link', { name: 'Review: Fire safety certificate' }).click()
+    await expect(page).toHaveURL(/\/organizer\/venues\?venue=[^&]+&review=/)
+    const drawer = page.getByTestId('venue-drawer')
+    await expect(drawer.getByRole('heading', { name: venue })).toBeVisible()
+    await expect(drawer.getByTestId('check-review')).toHaveCount(2)
+    const accept = drawer.getByRole('button', { name: 'Accept Fire safety certificate' })
+    await expect(accept).toBeFocused()
+
+    // Accept: saved with a fresh Idempotency-Key, and the check shows as accepted after the refresh.
+    const accepted = page.waitForResponse((r) => r.url().includes('/review/') && r.request().method() === 'POST')
+    await accept.click()
+    const response = await accepted
+    expect(response.status()).toBe(200)
+    expect(response.request().headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(response.request().postDataJSON()).toEqual({ accepted: true, note: '' })
+    const checks = drawer.getByTestId('venue-checks').locator('li')
+    await expect(checks.filter({ hasText: 'Fire safety certificate' })).toContainText('Accepted')
+    await expect(drawer.getByTestId('check-review')).toHaveCount(1)
+
+    // Send back: a reason is required, then the venue needs attention with that reason.
+    await drawer.getByRole('button', { name: 'Request changes to Stewarding plan' }).click()
+    const note = drawer.getByLabel('What should the venue change in “Stewarding plan”?')
+    await expect(note).toBeFocused()
+    await drawer.getByRole('button', { name: 'Send back' }).click()
+    await expect(drawer.getByTestId('check-review').getByRole('alert')).toHaveText(/Say what the venue should change/)
+    await note.fill('The plan has no steward count for the north stand.')
+    await drawer.getByRole('button', { name: 'Send back' }).click()
+    await expect(checks.filter({ hasText: 'Stewarding plan' })).toContainText('Changes requested')
+    await expect(drawer.getByTestId('check-review')).toHaveCount(0)
+    await expect(drawer).toContainText('Stewarding plan: changes requested (The plan has no steward count for the north stand.)')
+
+    await page.getByRole('button', { name: 'Close details' }).click()
+    await expect(rows(page)).toHaveCount(1)
+    await expect(rows(page).first()).toContainText('Needs Attention')
+    await expect(page.locator('.org-vr-attention')).toContainText('Stewarding plan: changes requested')
+    await expect(page.getByTestId('vr-stat-attention')).toContainText('1')
+  })
+})
+
 const SCREEN = '**/api/v1/organizer/venues/'
 const serverError = { status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'server_error', message: 'Something went wrong on our side. Please try again.' } }) }
 
@@ -356,13 +444,13 @@ test.describe('venues & readiness: freshness, failures, themes, permissions', ()
     expect(overflow).toBe(0)
   })
 
-  test('a role without the permission is not offered “Request an update”', async ({ page }) => {
+  test('a role without the permissions is not offered “Request an update” or the review', async ({ page }) => {
     await signInAsOrganizer(page)
-    // The session the server returns for a role whose permissions lack readiness.request_update.
+    // The session the server returns for a role whose permissions lack readiness.request_update and readiness.review.
     await page.route('**/api/v1/auth/session/', async (route) => {
       const response = await route.fetch()
       const session = await response.json()
-      session.permissions = (session.permissions ?? []).filter((p: string) => p !== 'readiness.request_update')
+      session.permissions = (session.permissions ?? []).filter((p: string) => p !== 'readiness.request_update' && p !== 'readiness.review')
       await route.fulfill({ response, json: session })
     })
     await page.goto('/organizer/venues')
@@ -373,5 +461,6 @@ test.describe('venues & readiness: freshness, failures, themes, permissions', ()
     await page.getByRole('menuitem', { name: 'View readiness' }).click()
     await expect(page.getByTestId('venue-drawer')).toBeVisible()
     await expect(page.getByTestId('venue-drawer').getByRole('button', { name: 'Send request' })).toHaveCount(0)
+    await expect(page.getByTestId('venue-drawer').getByTestId('check-review')).toHaveCount(0)
   })
 })

@@ -36,6 +36,7 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
     "api/v1/activity/": [("get", "activity.view")],
     "api/v1/organizer/venues/": [("get", "readiness.view")],
     "api/v1/venue-readiness/<uuid:readiness_id>/update-requests/": [("post", "readiness.request_update")],
+    "api/v1/readiness-checks/<uuid:check_id>/review/": [("post", "readiness.review")],
     "api/v1/competitions/": [("get", "competition.view"), ("post", "competition.create")],
     "api/v1/competitions/<uuid:competition_id>/": [("get", "competition.view")],
     "api/v1/competitions/<uuid:competition_id>/events/": [("get", "competition.view"), ("post", "event.create")],
@@ -52,6 +53,7 @@ SAMPLE_PATHS = {
     "<str:provider>": "google",
     "<uuid:readiness_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:competition_id>": "00000000-0000-4000-8000-000000000000",
+    "<uuid:check_id>": "00000000-0000-4000-8000-000000000000",
 }
 # Golden actors whose role grants each permission (access migration 0002, readiness migration 0002).
 HOLDERS = {
@@ -67,6 +69,7 @@ HOLDERS = {
     },
     "readiness.view": {"director", "coordinator"},
     "readiness.request_update": {"director", "coordinator"},
+    "readiness.review": {"director", "coordinator"},
     "competition.view": {"director", "coordinator"},
     "competition.create": {"director", "coordinator"},
     "event.create": {"director", "coordinator"},
