@@ -50,6 +50,6 @@ test.describe('action center', () => {
     await page.goto('/organizer/action-center')
     await expect(page).toHaveURL(/\/login$/)
     await signIn(page, 'venue@zoikosports.test', 'Venue (Stadium / Arena)')
-    await expect(page).toHaveURL(/\/workspace$/)
+    await expect(page).toHaveURL(/\/venue\/readiness$/)
   })
 })

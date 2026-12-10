@@ -487,6 +487,46 @@ export interface VenuesFilters {
   limit?: number
 }
 
+/** An upcoming event whose venue has no readiness checklist yet (backend P12.12). */
+export interface ReadinessSetupEvent {
+  id: string
+  name: string
+  competitionId: string
+  competition: string
+  venueId: string
+  venue: string
+  city: string
+  region: RegionId
+  /** The event's IANA time zone. */
+  timeZone: string
+  startsAt: string
+}
+
+/** One checklist item: a suggested one, or one the organizer adds. */
+export interface ReadinessSetupCheck {
+  title: string
+  /** Safety-critical: its problems are high severity. */
+  critical: boolean
+}
+
+/** What the Set Up Readiness form offers (GET /api/v1/venue-readiness/setup-options/). */
+export interface ReadinessSetupOptions {
+  /** Soonest first, at most 200. */
+  events: ReadinessSetupEvent[]
+  /** All such events, including any beyond the first 200. */
+  eventsTotal: number
+  /** The suggested checklist (decision D-049, until templates are decided). */
+  suggestedChecks: ReadinessSetupCheck[]
+}
+
+/** A venue checklist to set up (POST /api/v1/venue-readiness/). Every check is shared with the organizer. */
+export interface NewReadinessSetup {
+  eventId: string
+  checks: ReadinessSetupCheck[]
+  /** When every check is due (UTC instant), or null. */
+  dueAt: string | null
+}
+
 /* --------------------------------------------------- Event-Day Coordination */
 
 /**

@@ -33,9 +33,14 @@ Venues & Readiness page.
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/v1/venue-readiness/{id}/update-requests/` | `{"message": "Upload the renewed certificate."}` → 201 `{"id", "readiness_id", "message", "created_at"}`. Needs `readiness.request_update` and an `Idempotency-Key`; another organizer's readiness answers 404 |
+| `GET /api/v1/venue-readiness/{id}/` | One record's shared checks for the organizer's details panel (P12.13). Needs `readiness.view` |
+| `GET /api/v1/venue-readiness/setup-options/` | Upcoming events whose venue has no checklist, and the suggested checks (P12.12, D-049). Needs `readiness.setup` |
+| `POST /api/v1/venue-readiness/` | `{"event_id", "checks": [{"title", "critical"}], "due_at"}` → 201 the new readiness, or 200 the existing one (P12.12). Needs `readiness.setup` and an `Idempotency-Key`; a cancelled or started event 409 `event_not_upcoming` |
+| `POST /api/v1/readiness-checks/{id}/evidence/` | `{"title": "Fire NOC 2026"}` → 201 `{"id", "check_id", "title", "check_state", "created_at"}` (P12.11, D-050). Needs `readiness.submit` and an `Idempotency-Key`; another venue's check 404; an accepted check 409 `check_already_accepted` |
 | `POST /api/v1/readiness-checks/{id}/review/` | `{"accepted": true}` or `{"accepted": false, "note": "The report is unsigned."}` → 200 `{"id", "readiness_id", "title", "state", "note", "reviewed_at"}` (P12.10). Needs `readiness.review` and an `Idempotency-Key`; a private or another organizer's check answers 404; a check that is not submitted 409 `check_not_submitted` |
 
-The page's read, `GET /api/v1/organizer/venues/`, is a screen endpoint in `workspaces/organizer/venues.py`.
+The pages' reads are screen endpoints: `GET /api/v1/organizer/venues/` (`workspaces/organizer/venues.py`)
+and the venue's `GET /api/v1/venue/readiness/` and `/{id}/` (`workspaces/venue/readiness.py`).
 
 ## Events, permissions, audit
 
@@ -43,9 +48,10 @@ The page's read, `GET /api/v1/organizer/venues/`, is a screen endpoint in `works
   venue), `readiness.check_reviewed` (scope: venue), `readiness.update_requested` (scope: venue).
   Payloads carry IDs only (never the request message), with `venue_id` and `organizer_id`.
 - **Consumed by** `activity.feed`: update requests and reviews become lines in the venue's feed.
-- **Permissions** (`policies.py`, migrations `0002_permissions` and `0003_review_permission`):
-  `readiness.view`, `readiness.request_update`, `readiness.review`, held by competition_director
-  and organizer_coordinator.
+- **Permissions** (`policies.py`, migrations `0002`–`0005`): `readiness.view`,
+  `readiness.request_update`, `readiness.review` and `readiness.setup`, held by
+  competition_director and organizer_coordinator; `readiness.venue_view` and `readiness.submit`,
+  held by venue_manager and venue_staff (D-050).
 - **Audit:** every write (`readiness.opened`, `.check_submitted`, `.check_reviewed`, `.update_requested`).
 
 ## Tests

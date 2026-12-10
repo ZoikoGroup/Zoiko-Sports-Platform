@@ -383,6 +383,96 @@ test.describe('venues & readiness: the organizer reviews submitted checks (P12.1
   })
 })
 
+/** A real organizer (its own league, director and venue) with one event in five days and no checklist yet. */
+function seedOrganizerWithoutChecklist() {
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1e6)}`
+  const email = `setup-director-${stamp}@example.com`
+  const venue = `Setup Ground ${stamp}`
+  const script = `
+from datetime import timedelta
+from django.utils import timezone
+from accounts.models import User
+from organizations.services import ensure_organization, grant_membership
+from competitions.services import ensure_competition, schedule_event
+
+league = ensure_organization(name="Setup League ${stamp}", kind="organizer")
+ground = ensure_organization(name="${venue}", kind="venue")
+user = User(email="${email}", full_name="Sam Setup", is_active=True)
+user.set_password("${DEMO_PASSWORD}")
+user.save()
+grant_membership(user=user, organization=league, role="competition_director")
+cup = ensure_competition(organization=league, name="Setup Cup ${stamp}", sport="cricket")
+schedule_event(competition=cup, name="Setup Cup: Match 1", venue=ground, city="Hyderabad", country="IN",
+               region="asia", time_zone="Asia/Kolkata", starts_at=timezone.now() + timedelta(days=5))
+`
+  manage('shell', '-c', script)
+  return { email, venue }
+}
+
+test.describe('venues & readiness: the organizer sets up a venue checklist (P12.12)', () => {
+  test('from the empty queue: keep the suggested checks, untick one, add one, and the venue appears', async ({ page }) => {
+    test.setTimeout(120_000)
+    const { email, venue } = seedOrganizerWithoutChecklist()
+    await page.goto('/login')
+    await signIn(page, email)
+    await expect(page).toHaveURL(/\/organizer\/overview$/)
+
+    await page.goto('/organizer/venues')
+    const empty = page.getByTestId('vr-queue-empty')
+    await expect(empty).toContainText('No venues share readiness with your events yet.')
+    await empty.getByRole('button', { name: 'Set Up Readiness' }).click()
+    await expect(page).toHaveURL(/new=readiness/)
+
+    const dialog = page.getByRole('dialog', { name: 'Set Up Readiness' })
+    const event = dialog.getByLabel('Event')
+    await expect(event).toBeFocused()
+    await expect(event.locator('option:checked')).toHaveText(new RegExp(`^Setup Cup: Match 1 — ${venue}`))
+    await expect(dialog.getByTestId('setup-event')).toContainText('Hyderabad')
+    await expect(dialog.getByTestId('setup-event')).toContainText('IST')
+    const checks = dialog.getByTestId('setup-checks').locator('li')
+    await expect(checks).toHaveCount(12)
+    await expect(dialog.getByLabel('Stadium safety certificate is safety-critical')).toBeChecked()
+    await expect(dialog.getByText('(12 selected)')).toBeVisible()
+
+    // Untick one, add one of its own (critical), and refuse a duplicate.
+    await checks.filter({ hasText: 'Spectator signage' }).getByRole('checkbox').first().uncheck()
+    await dialog.getByLabel('Add a check').fill('Police permission letter')
+    await dialog.locator('.org-vr-setup__add').getByRole('checkbox').check()
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+    await dialog.getByLabel('Add a check').fill('floodlight TEST')
+    await dialog.getByLabel('Add a check').press('Enter')
+    await expect(dialog).toContainText('“floodlight TEST” is already on the list.')
+    await dialog.getByLabel('Add a check').fill('')
+    await expect(dialog.getByText('(12 selected)')).toBeVisible()
+
+    const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue-readiness/') && r.request().method() === 'POST')
+    await dialog.getByRole('button', { name: 'Set Up Checklist' }).click()
+    const response = await saved
+    expect(response.status()).toBe(201)
+    expect(response.request().headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+    const body = response.request().postDataJSON()
+    expect(body.checks).toHaveLength(12)
+    expect(body.checks).toContainEqual({ title: 'Police permission letter', critical: true })
+    expect(body.checks).not.toContainEqual(expect.objectContaining({ title: 'Spectator signage' }))
+    expect(body.due_at).toBeNull()
+
+    // The details open on the new checklist, and the venue joins the queue.
+    const drawer = page.getByTestId('venue-drawer')
+    await expect(drawer.getByRole('heading', { name: venue })).toBeVisible()
+    await expect(drawer.getByTestId('venue-checks').locator('li')).toHaveCount(12)
+    await expect(drawer.getByTestId('venue-checks')).toContainText('Police permission letter')
+    await page.getByRole('button', { name: 'Close details' }).click()
+    await expect(rows(page)).toHaveCount(1)
+    await expect(rows(page).first()).toContainText(venue)
+    await expect(page.getByTestId('vr-stat-total')).toContainText('1')
+
+    // Nothing else needs a checklist now: the form says so and offers to create an event.
+    await page.getByRole('button', { name: 'Set Up Readiness' }).click()
+    await expect(dialog.getByTestId('setup-nothing')).toContainText('Every upcoming event')
+    await expect(dialog.getByRole('link', { name: 'Create Event' })).toHaveAttribute('href', '/organizer/competitions?new=event')
+  })
+})
+
 const SCREEN = '**/api/v1/organizer/venues/'
 const serverError = { status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'server_error', message: 'Something went wrong on our side. Please try again.' } }) }
 
@@ -444,17 +534,19 @@ test.describe('venues & readiness: freshness, failures, themes, permissions', ()
     expect(overflow).toBe(0)
   })
 
-  test('a role without the permissions is not offered “Request an update” or the review', async ({ page }) => {
+  test('a role without the permissions is not offered “Request an update”, the review or the set-up', async ({ page }) => {
     await signInAsOrganizer(page)
-    // The session the server returns for a role whose permissions lack readiness.request_update and readiness.review.
+    // The session the server returns for a role whose permissions lack readiness.request_update, .review and .setup.
     await page.route('**/api/v1/auth/session/', async (route) => {
       const response = await route.fetch()
       const session = await response.json()
-      session.permissions = (session.permissions ?? []).filter((p: string) => p !== 'readiness.request_update' && p !== 'readiness.review')
+      session.permissions = (session.permissions ?? []).filter((p: string) => !['readiness.request_update', 'readiness.review', 'readiness.setup'].includes(p))
       await route.fulfill({ response, json: session })
     })
-    await page.goto('/organizer/venues')
+    await page.goto('/organizer/venues?new=readiness')
     await expect(rows(page).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Set Up Readiness' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Set Up Readiness' })).toHaveCount(0)
     await rows(page).first().getByRole('button', { name: /^Actions for / }).click()
     await expect(page.getByRole('menuitem', { name: 'View readiness' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Request an update' })).toHaveCount(0)

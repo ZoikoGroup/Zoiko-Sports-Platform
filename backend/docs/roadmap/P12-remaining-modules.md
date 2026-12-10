@@ -38,9 +38,9 @@ Content & Resources, Sponsorships & Partners, Documents and Help. They wait for 
 | P12.8 | Evidence files: upload, storage and malware scanning | ⬜ Pending | A | P12.1, GI3 | |
 | P12.9 | Readiness queue hygiene: finished events leave the queue; rate limit on update requests | ⬜ Pending | A | P12.1; past-event window decision | |
 | P12.10 | Organizer reviews readiness checks (accept / request changes) from the page | 👀 In review | A | P12.1 | branch `vivekkumar` (pull request to open) |
-| P12.11 | Venue access to its own readiness and to the organizer's update requests | ⬜ Pending | A | P12.1 | |
-| P12.12 | Readiness checklist set-up for an event's venue | ⬜ Pending | A | P12.1, P5.4; checklist template decision | |
-| P12.13 | Readiness detail endpoint and a capped queue (scale) | ⬜ Pending | A | P12.1 | |
+| P12.11 | Venue access to its own readiness and to the organizer's update requests | 👀 In review | A | P12.1; C06 (built ahead on D-050) | branch `vivekkumar` |
+| P12.12 | Readiness checklist set-up for an event's venue | 👀 In review | A | P12.1, P5.6; C06 (built ahead on D-049) | branch `vivekkumar` |
+| P12.13 | Readiness detail endpoint and a capped queue (scale) | 👀 In review | A | P12.1 | branch `vivekkumar` (`e34a924`) |
 | P12.14 | Overdue readiness checks publish an event (Action Centre, notifications) | ⬜ Pending | A | P12.1, P8.1 | |
 | P12.15 | Readiness model aligned with Doc 03: check states and results, not-applicable, request lifecycle, checklist versions | ⬜ Pending | A | P12.10, P12.11; C06 | |
 
@@ -54,9 +54,9 @@ How Doc 03 (Venues & Readiness) maps to these work packages:
 |---|---|---|
 | Organizer queue, summary, filters, details, request update (WF-03A, 03B, 03D) | P12.1 | ✅ (queue default and paging: P12.13) |
 | Organizer review: accept or request correction with a reason (WF-03C) | P12.10 | 👀 |
-| Venue check queue, detail, submit; respond to requests (WF-03E–G) | P12.11, P12.5 | ⬜ |
+| Venue check queue, detail, submit; respond to requests (WF-03E–G) | P12.11, P12.5 | 👀 queue, detail, submit and read requests (D-050); responding to requests waits for C06 |
 | Check states and results, not-applicable, request lifecycle, aggregation (§05) | P12.15 | ⬜ (4 states today, D-047) |
-| Checklist templates and versions (§05, D03-2) | P12.12 | ⬜ |
+| Checklist templates and versions (§05, D03-2) | P12.12 | 👀 set-up from a suggested list (D-049); templates and versions wait for C06 |
 | Evidence files (§04, §07) | P12.8 | ⬜ |
 | Overdue escalation (§07) | P12.14 | ⬜ |
 | Tests R01–R10 | R01 ✅, R10 partly ✅; R02–R05 with P12.10/P12.11/P12.15; R06 with P12.15 and P6; R07 with P12.11/P12.8 | 🟡 |
@@ -201,16 +201,18 @@ review, 1 needing attention).
   `readiness/models.py`), so the policy engine shows a venue nothing of its own readiness.
   `UpdateRequest` is written by `request_update()` and **read nowhere**: the venue's feed says a
   request arrived, but the venue cannot read what was asked.
-- **Code to add:** a narrow visibility rule ("readiness where `venue` is my organization") in
-  `readiness/selectors.py`, or the P5.5 participation gate with profile `venue` once it exists;
-  `GET /api/v1/venue-readiness/` (the venue's list) and
-  `GET /api/v1/venue-readiness/{id}/update-requests/`; permission `readiness.venue_view` for
-  `venue_manager` and `venue_staff` (data migration).
+- **Code (built 2026-12-10, D-050):** the visibility rule "readiness whose `venue` is my
+  organization" (`own_readiness` in `readiness/selectors.py`); `GET /api/v1/venue/readiness/`
+  (the venue's events and latest requests) and `GET /api/v1/venue/readiness/{id}/` (every check
+  and every request) in `workspaces/venue/readiness.py`; `POST /api/v1/readiness-checks/{id}/evidence/`;
+  permissions `readiness.venue_view` and `readiness.submit` for `venue_manager` and `venue_staff`
+  (migration 0005); the Venue Workspace's Venue Readiness page (`frontend/src/features/venue/`).
 - **Accepted when:**
-  - [ ] A venue sees all of its own checks (shared and private) and the update requests about
+  - [x] A venue sees all of its own checks (shared and private) and the update requests about
         them, message included; nothing of other venues (404).
-  - [ ] The organizer still sees only shared checks (existing tests stay green).
-  - [ ] Club C and other venues get 404 on every path (golden-event rule).
+  - [x] The organizer still sees only shared checks (existing tests stay green).
+  - [x] Club C and other venues get 404 on every path (golden-event rule): organizers and clubs
+        get 403 (no venue permission), other venues 404.
 - **Feeds:** P12.5 (the venue workspace builds on these endpoints, then exposes `submit_evidence`).
 
 ### P12.12 Readiness checklist set-up
@@ -225,11 +227,13 @@ review, 1 needing attention).
   safety checklist.
 - **Depends on:** real events: P5.4 and P5.6 (create competitions and events through the API).
 - **Accepted when:**
-  - [ ] An authorised user sets up an event venue's checklist from a template through the API; a
+  - [x] An authorised user sets up an event venue's checklist from a template through the API; a
         second set-up for the same event and venue returns the existing one (as
-        `open_readiness()` does).
+        `open_readiness()` does). Done 2026-12-10: `GET /api/v1/venue-readiness/setup-options/`,
+        `POST /api/v1/venue-readiness/`, permission `readiness.setup`; the Set Up Readiness dialog.
   - [ ] Template items, sharing and critical flags follow the decision; audited; publishes
-        `readiness.opened`.
+        `readiness.opened`. Audited and published now; items, sharing and critical flags follow
+        the provisional D-049 until C06.
 
 ### P12.13 Readiness detail endpoint and a capped queue
 - **Why:** the screen response carries every venue's full checklist: measured at about 1.9 KB per

@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { ApiError } from '../../../api/client'
 import { describeError, useResource } from '../../../api/resource'
 import { organizerApi } from './organizerApi'
 import type { VenueReadiness, VenuesFilters } from './types'
@@ -43,12 +44,15 @@ export function useReadinessDetail(readinessId: string | null) {
   const fallback = "We couldn't load this venue's checks. Please try again."
   const load = useCallback(
     async (signal: AbortSignal): Promise<DetailRead> => {
-      if (!readinessId) return { id: null, record: null, error: null }
+      if (!readinessId) return { id: null, record: null, error: null, notFound: false }
+      // An ID that is not a UUID (an old or mistyped link) cannot exist: nothing to ask for.
+      if (!READINESS_ID.test(readinessId)) return { id: readinessId, record: null, error: null, notFound: true }
       try {
-        return { id: readinessId, record: await organizerApi.readinessDetail(readinessId, signal), error: null }
+        return { id: readinessId, record: await organizerApi.readinessDetail(readinessId, signal), error: null, notFound: false }
       } catch (failure) {
         if (signal.aborted) throw failure
-        return { id: readinessId, record: null, error: describeError(failure, fallback) }
+        const notFound = failure instanceof ApiError && failure.status === 404
+        return { id: readinessId, record: null, error: notFound ? null : describeError(failure, fallback), notFound }
       }
     },
     [readinessId],
@@ -59,6 +63,8 @@ export function useReadinessDetail(readinessId: string | null) {
     record: current?.record ?? null,
     error: current?.error ?? null,
     loading: readinessId !== null && current === null,
+    /** The record does not exist or is not this organizer's (404): the details stay closed. */
+    notFound: current?.notFound ?? false,
     refresh: resource.refresh,
   }
 }
@@ -67,7 +73,10 @@ interface DetailRead {
   id: string | null
   record: VenueReadiness | null
   error: string | null
+  notFound: boolean
 }
+
+const READINESS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Event-day coordination data (backend P12.2: not connected yet). */
 export const useEventDay = () =>

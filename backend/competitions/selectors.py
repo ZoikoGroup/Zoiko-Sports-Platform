@@ -3,7 +3,8 @@
 Competitions are listed through GET /api/v1/competitions/ (P5.6, P5.8) and the
 organizer's events by local date through GET /api/v1/events/ (P5.8). Venue readiness
 reaches events through its own foreign key and scopes them with
-access.selectors.scope_to_context.
+access.selectors.scope_to_context; its checklist set-up (P12.12) lists upcoming_events and
+checks one with visible_event.
 """
 
 from datetime import UTC, date, datetime, time, timedelta
@@ -88,6 +89,24 @@ def organizer_events(
     if status:
         events = events.filter(status=status)
     return events
+
+
+def upcoming_events(context: WorkspaceContext | None, *, now: datetime) -> QuerySet[Event]:
+    """The organization's scheduled events that have not started yet, soonest first, with venues."""
+    events = scope_to_context(
+        Event.objects.select_related("competition", "venue"), context, owner_field="competition__organization_id"
+    )
+    return events.filter(status=Event.Status.SCHEDULED, starts_at__gt=now).order_by("starts_at", "pk")
+
+
+def visible_event(context: WorkspaceContext | None, public_id: UUID) -> Event | None:
+    """One of the organization's events (any status), or None (unknown and not visible look the same: 404)."""
+    events = scope_to_context(
+        Event.objects.select_related("competition__organization", "venue"),
+        context,
+        owner_field="competition__organization_id",
+    )
+    return events.filter(public_id=public_id).first()
 
 
 def event_names(public_ids: list[str]) -> dict[str, str]:

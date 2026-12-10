@@ -4,7 +4,15 @@
  * Readiness view model (types.ts). The API uses the backend's snake_case names
  * and codes; the page keeps its own.
  */
-import type { ReadinessStatus, RegionId, VenueActivityItem, VenueReadiness, VenuesData, VenuesFilters } from './types'
+import type {
+  ReadinessSetupOptions,
+  ReadinessStatus,
+  RegionId,
+  VenueActivityItem,
+  VenueReadiness,
+  VenuesData,
+  VenuesFilters,
+} from './types'
 
 type ApiRegion = 'north_america' | 'south_america' | 'europe' | 'africa' | 'asia' | 'oceania'
 type ApiStatus = 'ready' | 'pending_review' | 'needs_attention'
@@ -78,10 +86,13 @@ const API_STATUSES = Object.fromEntries(Object.entries(STATUSES).map(([api, page
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** "?competition=…&region=europe&status=pending_review&limit=50", or "" when nothing narrows the read. */
+const NO_COMPETITION = '00000000-0000-0000-0000-000000000000'
+
 export function venuesQuery({ competition, region, status, limit }: VenuesFilters): string {
   const query = new URLSearchParams()
-  // A competition ID typed into the address bar that is not an ID would answer 400: leave it out.
-  if (competition && UUID.test(competition)) query.set('competition', competition)
+  // A competition ID typed into the address bar that is not an ID would answer 400; it matches no
+  // competition, so ask for one that cannot exist (the nil UUID) and the page shows none.
+  if (competition) query.set('competition', UUID.test(competition) ? competition : NO_COMPETITION)
   if (region && region !== 'all') query.set('region', API_REGIONS[region])
   if (status) query.set('status', API_STATUSES[status])
   if (limit !== undefined) query.set('limit', String(limit))
@@ -113,6 +124,41 @@ function toVenue(v: ApiVenue): VenueReadiness {
 export const toReadinessDetail = (response: ReadinessDetailResponse): VenueReadiness => ({
   ...toVenue(response),
   checkList: response.check_list,
+})
+
+/** GET /api/v1/venue-readiness/setup-options/ (backend P12.12). */
+export interface ReadinessSetupOptionsResponse {
+  events: {
+    id: string
+    name: string
+    competition_id: string
+    competition: string
+    venue_id: string
+    venue: string
+    city: string
+    region: ApiRegion
+    time_zone: string
+    starts_at: string
+  }[]
+  events_total: number
+  suggested_checks: { title: string; critical: boolean }[]
+}
+
+export const toReadinessSetupOptions = (response: ReadinessSetupOptionsResponse): ReadinessSetupOptions => ({
+  events: response.events.map((e) => ({
+    id: e.id,
+    name: e.name,
+    competitionId: e.competition_id,
+    competition: e.competition,
+    venueId: e.venue_id,
+    venue: e.venue,
+    city: e.city,
+    region: REGIONS[e.region],
+    timeZone: e.time_zone,
+    startsAt: e.starts_at,
+  })),
+  eventsTotal: response.events_total,
+  suggestedChecks: response.suggested_checks,
 })
 
 export function toVenuesData(response: VenuesResponse): VenuesData {

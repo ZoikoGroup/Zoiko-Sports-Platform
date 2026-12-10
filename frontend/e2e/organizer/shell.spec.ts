@@ -5,28 +5,34 @@ import { expect, test } from '@playwright/test'
 import { NOT_CONNECTED, signIn, signInAsOrganizer, openNavigation } from './helpers'
 
 test.describe('role-based route protection', () => {
-  for (const { email, radio } of [
-    { email: 'venue@zoikosports.test', radio: 'Venue (Stadium / Arena)' },
-    { email: 'club@zoikosports.test', radio: 'Team / Club (Sports Team)' },
-    { email: 'individual@zoikosports.test', radio: 'Individual (Participant / Staff)' },
+  for (const { email, radio, home } of [
+    { email: 'venue@zoikosports.test', radio: 'Venue (Stadium / Arena)', home: /\/venue\/readiness$/ },
+    { email: 'club@zoikosports.test', radio: 'Team / Club (Sports Team)', home: /\/workspace$/ },
+    { email: 'individual@zoikosports.test', radio: 'Individual (Participant / Staff)', home: /\/workspace$/ },
   ]) {
     test(`${radio} cannot open the Organizer workspace`, async ({ page }) => {
       await page.goto('/login')
       await signIn(page, email, radio)
-      await expect(page).toHaveURL(/\/workspace$/)
+      await expect(page).toHaveURL(home)
       await page.goto('/organizer/overview')
-      await expect(page).toHaveURL(/\/workspace$/)
+      await expect(page).toHaveURL(home)
       await page.goto('/organizer/fixtures')
-      await expect(page).toHaveURL(/\/workspace$/)
+      await expect(page).toHaveURL(home)
     })
   }
+
+  test('an organizer cannot open the Venue workspace', async ({ page }) => {
+    await signInAsOrganizer(page)
+    await page.goto('/venue/readiness')
+    await expect(page).toHaveURL(/\/organizer\/overview$/)
+  })
 
   test('a multi-role account signed in to another workspace is kept out', async ({ page }) => {
     await page.goto('/login')
     await signIn(page, 'demo@zoikosports.test', 'Venue (Stadium / Arena)')
-    await expect(page).toHaveURL(/\/workspace$/)
+    await expect(page).toHaveURL(/\/venue\/readiness$/)
     await page.goto('/organizer/overview')
-    await expect(page).toHaveURL(/\/workspace$/)
+    await expect(page).toHaveURL(/\/venue\/readiness$/)
   })
 })
 
@@ -125,11 +131,11 @@ test.describe('dashboard navigation and controls', () => {
     await page.getByRole('menuitemradio', { name: /Venue · Northfield Arena/ }).click()
 
     // Still signed in: straight to the Venue workspace, never the sign-in page.
-    await expect(page).toHaveURL(/\/workspace$/)
-    await expect(page.getByTestId('workspace-organization')).toHaveText('Northfield Arena')
+    await expect(page).toHaveURL(/\/venue\/readiness$/)
+    await expect(page.getByTestId('venue-identity')).toContainText('Northfield Arena')
     // The organizer pages are closed to this workspace now.
     await page.goto('/organizer/overview')
-    await expect(page).toHaveURL(/\/workspace$/)
+    await expect(page).toHaveURL(/\/venue\/readiness$/)
 
     await page.getByRole('button', { name: 'Switch workspace' }).click()
     await page.getByRole('button', { name: /Organizer · Riverside Invitational/ }).click()

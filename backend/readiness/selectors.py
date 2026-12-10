@@ -15,22 +15,25 @@ Severity of an attention item: high for a critical check, else medium.
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol
+from typing import Protocol, cast
 from uuid import UUID
 
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Exists, OuterRef, QuerySet
 from django.utils import timezone
 
 from access.selectors import scope_to_context
+from competitions.selectors import upcoming_events, visible_event
 from platform_core.timeutils import to_local
 from platform_core.workspace import WorkspaceContext
 
-from .models import CheckState, ReadinessCheck, VenueReadiness
+from .models import CheckState, ReadinessCheck, UpdateRequest, VenueReadiness
 
 READY = "ready"
 PENDING_REVIEW = "pending_review"
 NEEDS_ATTENTION = "needs_attention"
 STATUSES = (READY, PENDING_REVIEW, NEEDS_ATTENTION)
+# A check as the pages show it: accepted; open or submitted; changes requested or overdue.
+CHECK_VIEW_STATES = ("complete", "pending", "attention")
 ACTIVITY_LIMIT = 8
 # What the page reads of a check and of a record: loading less keeps 500 venues fast (P12.13).
 CHECK_FIELDS = (
@@ -174,6 +177,18 @@ def shared_check(context: WorkspaceContext | None, public_id: UUID) -> Readiness
     )
 
 
+def setup_candidates(context: WorkspaceContext | None, *, now: datetime | None = None) -> QuerySet:
+    """The context's upcoming events whose venue has no checklist yet (P12.12), soonest first."""
+    events = upcoming_events(context, now=now or timezone.now())
+    has_checklist = VenueReadiness.objects.filter(event=OuterRef("pk"), venue=OuterRef("venue"))
+    return events.exclude(Exists(has_checklist))
+
+
+def setup_event(context: WorkspaceContext | None, public_id: UUID):
+    """One of the context's events to set a checklist up for, or None (404)."""
+    return visible_event(context, public_id)
+
+
 def check_titles(public_ids: list[str]) -> dict[str, str]:
     """Check titles by public UUID (as strings); unknown IDs are left out (consumers' lookups)."""
     valid = []
@@ -241,22 +256,26 @@ def _activity(record: VenueReadiness, check: SharedCheck, now: datetime) -> list
     return items
 
 
-def _shared_checks(records: list[VenueReadiness]) -> dict[int, list[SharedCheck]]:
+def _shared_checks(records: list[VenueReadiness], *, private_too: bool = False) -> dict[int, list[SharedCheck]]:
     """The shared checks of these records, in checklist order, with their evidence counted (one query).
 
     Read as plain rows of only the fields the page uses: at 500 venues that is 7,000 checks (P12.13).
+    `private_too` is for the venue's own reads only (P12.11): every check, with its `shared` flag.
     """
     checks_by_record: dict[int, list[SharedCheck]] = defaultdict(list)
     if not records:
         return checks_by_record
-    shared = (
-        ReadinessCheck.objects.filter(readiness__in=records, shared=True)
-        .annotate(evidence_count=Count("evidence"))
+    checks = ReadinessCheck.objects.filter(readiness__in=records)
+    if not private_too:
+        checks = checks.filter(shared=True)
+    fields = (*CHECK_FIELDS, "shared") if private_too else CHECK_FIELDS
+    rows = (
+        checks.annotate(evidence_count=Count("evidence"))
         .order_by("readiness_id", "position")
-        .values_list(*CHECK_FIELDS, "evidence_count", named=True)
+        .values_list(*fields, "evidence_count", named=True)
     )
-    for shared_check in shared:
-        checks_by_record[shared_check.readiness_id].append(shared_check)
+    for row in rows:
+        checks_by_record[row.readiness_id].append(row)
     return checks_by_record
 
 
@@ -339,3 +358,124 @@ def board(
         for region, (ready, total) in sorted(regions.items(), key=lambda item: (-item[1][1], item[0]))
     ]
     return result
+
+
+# --- The venue's own readiness (P12.11, D-050) -----------------------------------
+#
+# A venue reads its own records: every check, shared or private (the organizer reads
+# shared ones only, above), and the update requests organizers sent, message included.
+
+VENUE_EVENTS_LIMIT = 200
+VENUE_REQUESTS_LIMIT = 10
+
+
+class VenueCheckRow(SharedCheck, Protocol):
+    shared: bool
+
+
+@dataclass(frozen=True)
+class VenueCheck:
+    view: CheckView
+    shared: bool
+    note: str
+    due_at: datetime | None
+    submitted_at: datetime | None
+
+
+@dataclass(frozen=True)
+class VenueRequest:
+    id: UUID
+    readiness_id: UUID
+    event: str
+    organizer: str
+    message: str
+    created_at: datetime
+
+
+@dataclass
+class VenueBoard:
+    """The venue's Readiness page: one row per event it hosts, and the latest update requests."""
+
+    generated_at: datetime
+    rows: list[ReadinessRow] = field(default_factory=list)
+    requests: list[VenueRequest] = field(default_factory=list)
+
+    def count(self, status: str) -> int:
+        return sum(1 for row in self.rows if row.status == status)
+
+
+@dataclass(frozen=True)
+class VenueDetail:
+    row: ReadinessRow
+    checks: list[VenueCheck]
+    requests: list[VenueRequest]
+
+
+def own_readiness(context: WorkspaceContext | None) -> QuerySet[VenueReadiness]:
+    """The readiness of events the context's venue hosts (not cancelled), soonest event first."""
+    queryset = (
+        VenueReadiness.objects.select_related("event__competition__organization", "venue")
+        .exclude(event__status="cancelled")
+        .order_by("event__starts_at", "pk")
+    )
+    return scope_to_context(queryset, context, owner_field="venue_id")
+
+
+def own_check(context: WorkspaceContext | None, public_id: UUID) -> ReadinessCheck | None:
+    """One of the venue's own checks (shared or private), or None (404)."""
+    return (
+        ReadinessCheck.objects.select_related("readiness__event__competition__organization", "readiness__venue")
+        .filter(public_id=public_id, readiness__in=own_readiness(context))
+        .first()
+    )
+
+
+def _requests(records: list[VenueReadiness], limit: int | None = None) -> list[VenueRequest]:
+    requests = (
+        UpdateRequest.objects.filter(readiness__in=records)
+        .select_related("readiness__event", "requested_by_organization")
+        .order_by("-created_at", "-pk")
+    )
+    if limit is not None:
+        requests = requests[:limit]
+    return [
+        VenueRequest(
+            r.public_id,
+            r.readiness.public_id,
+            r.readiness.event.name,
+            r.requested_by_organization.name,
+            r.message,
+            r.created_at,
+        )
+        for r in requests
+    ]
+
+
+def venue_board(context: WorkspaceContext | None, *, now: datetime | None = None) -> VenueBoard:
+    """Everything the venue's Readiness page shows: three queries whatever the number of events."""
+    now = now or timezone.now()
+    result = VenueBoard(generated_at=now)
+    records = list(own_readiness(context).select_related(None).select_related("event__competition", "venue"))
+    if not records:
+        return result
+    checks = _shared_checks(records, private_too=True)
+    result.rows = [_row(record, checks[record.pk], now) for record in records]
+    result.requests = _requests(records, VENUE_REQUESTS_LIMIT)
+    return result
+
+
+def venue_detail(
+    context: WorkspaceContext | None, public_id: UUID, *, now: datetime | None = None
+) -> VenueDetail | None:
+    """One of the venue's records with every check and every update request, or None (404)."""
+    record = own_readiness(context).filter(public_id=public_id).first()
+    if record is None:
+        return None
+    now = now or timezone.now()
+    rows = cast(list[VenueCheckRow], _shared_checks([record], private_too=True)[record.pk])
+    row = _row(record, list(rows), now)
+    checks = [
+        VenueCheck(view, check.shared, check.note, check.due_at, check.submitted_at)
+        for view, check in zip(row.checks, rows, strict=True)
+    ]
+    return VenueDetail(row, checks, _requests([record]))

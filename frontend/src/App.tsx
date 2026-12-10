@@ -2,7 +2,7 @@ import { LoaderCircle } from 'lucide-react'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthContext'
-import { CHOOSE_WORKSPACE, homePathFor, isOrganizer, ORGANIZER_HOME } from './auth/roles'
+import { CHOOSE_WORKSPACE, homePathFor, isOrganizer, isVenue, ORGANIZER_HOME, VENUE_HOME } from './auth/roles'
 import { AuthLayout } from './components/AuthLayout'
 import { ChooseWorkspacePage } from './pages/ChooseWorkspacePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
@@ -23,6 +23,9 @@ const FixturesPage = lazy(() => import('./features/organizer').then((m) => ({ de
 const VenuesPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.VenuesPage })))
 const EventDayPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.EventDayPage })))
 const ParticipantsPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.ParticipantsPage })))
+// The Venue Workspace is its own chunk too.
+const VenueLayout = lazy(() => import('./features/venue').then((m) => ({ default: m.VenueLayout })))
+const VenueReadinessPage = lazy(() => import('./features/venue').then((m) => ({ default: m.VenueReadinessPage })))
 
 function Splash() {
   return (
@@ -40,8 +43,8 @@ function Splash() {
  * redirect only if the check finds an existing session.
  * Member routes also need an active workspace context (resolved by the server);
  * without one the person is sent to choose one, except on the chooser itself
- * (`anyContext`). `role="organizer"` additionally limits a member route to
- * organizer contexts; anyone else is sent to their own home.
+ * (`anyContext`). `role="organizer"` (or `"venue"`) additionally limits a member
+ * route to organizer (or venue) contexts; anyone else is sent to their own home.
  */
 function Gate({
   require,
@@ -50,7 +53,7 @@ function Gate({
   children,
 }: {
   require: 'guest' | 'member'
-  role?: 'organizer'
+  role?: 'organizer' | 'venue'
   anyContext?: boolean
   children: ReactNode
 }) {
@@ -72,13 +75,17 @@ function Gate({
   if (role === 'organizer' && session.authenticated && !isOrganizer(session)) {
     return <Navigate to={homePathFor(session)} replace />
   }
+  if (role === 'venue' && session.authenticated && !isVenue(session)) {
+    return <Navigate to={homePathFor(session)} replace />
+  }
   return children
 }
 
-/** /workspace: organizers have a dashboard; every other workspace keeps the summary page. */
+/** /workspace: organizers and venues have dashboards; every other workspace keeps the summary page. */
 function MemberHome() {
   const { session } = useAuth()
   if (session?.authenticated && isOrganizer(session)) return <Navigate to={ORGANIZER_HOME} replace />
+  if (session?.authenticated && isVenue(session)) return <Navigate to={VENUE_HOME} replace />
   return <WorkspacePage />
 }
 
@@ -124,6 +131,20 @@ export default function App() {
             <Route path="event-day" element={<EventDayPage />} />
             <Route path="participants" element={<ParticipantsPage />} />
             <Route path=":module" element={<ModulePage />} />
+          </Route>
+          <Route
+            path="/venue"
+            element={
+              <Gate require="member" role="venue">
+                <Suspense fallback={<Splash />}>
+                  <VenueLayout />
+                </Suspense>
+              </Gate>
+            }
+          >
+            <Route index element={<Navigate to={VENUE_HOME} replace />} />
+            <Route path="readiness" element={<VenueReadinessPage />} />
+            <Route path="*" element={<Navigate to={VENUE_HOME} replace />} />
           </Route>
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>

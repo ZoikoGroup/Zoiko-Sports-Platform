@@ -1,7 +1,15 @@
 import { newIdempotencyKey } from '../../../api/client'
 import { call, type OperationFor } from '../../../api/resource'
 import { ORGANIZER_ENDPOINTS as API } from './endpoints'
-import { toReadinessDetail, toVenuesData, venuesQuery, type ReadinessDetailResponse, type VenuesResponse } from './venuesMapping'
+import {
+  toReadinessDetail,
+  toReadinessSetupOptions,
+  toVenuesData,
+  venuesQuery,
+  type ReadinessDetailResponse,
+  type ReadinessSetupOptionsResponse,
+  type VenuesResponse,
+} from './venuesMapping'
 import type {
   ActionCenterData,
   CompetitionOption,
@@ -12,11 +20,13 @@ import type {
   NewCompetition,
   NewCompetitionEvent,
   NewFixture,
+  NewReadinessSetup,
   NewParticipantOrganization,
   OrganizerOverview,
   ParticipantInvite,
   ParticipantsData,
   PublishInput,
+  ReadinessSetupOptions,
   VenueOption,
   VenueReadiness,
   VenuesData,
@@ -113,6 +123,23 @@ export const organizerApi = {
   /** Accepts a venue's submitted check, or sends it back with a reason (the venue's feed shows it). One key per submission. */
   reviewReadinessCheck: (checkId: string, review: { accepted: boolean; note?: string }) =>
     call<unknown>(at(API.reviewReadinessCheck, checkId), { accepted: review.accepted, note: review.note ?? '' }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** The events a venue checklist can be set up for, and the suggested checks (backend P12.12). */
+  readinessSetupOptions: (signal?: AbortSignal): Promise<ReadinessSetupOptions> =>
+    call<ReadinessSetupOptionsResponse>(API.readinessSetupOptions, undefined, { signal }).then(toReadinessSetupOptions),
+  /**
+   * Gives an upcoming event's venue its checklist (backend P12.12); resolves with the readiness,
+   * or the existing one if the venue already had a checklist for that event. One key per submission.
+   */
+  setUpReadiness: (input: NewReadinessSetup): Promise<VenueReadiness> =>
+    call<ReadinessDetailResponse>(
+      API.setUpReadiness,
+      {
+        event_id: input.eventId,
+        checks: input.checks.map(({ title, critical }) => ({ title: title.trim(), critical })),
+        due_at: input.dueAt,
+      },
+      { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ).then(toReadinessDetail),
 
   /** Adds an organization reference to the organizer's directory. One key per submission. */
   addParticipantOrganization: (input: NewParticipantOrganization) =>

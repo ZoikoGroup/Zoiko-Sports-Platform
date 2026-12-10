@@ -48,7 +48,7 @@ work done.
 | Events between modules | Outbox, worker, retries, dead letters, event catalogue, activity feed | — | Notifications, work items, counters as consumers (P7–P9) |
 | Competitions | `Competition`, `Event`; list, filter, details and create both over HTTP; events by local date; venue choices; both create forms connected | P5.2, P5.4 (🔄), P5.6, P5.8 (👀) | Reference data (P5.1), lifecycle (P5.3), participation (P5.5), screen endpoint (P5.7), edits and cancellation |
 | Fixtures | — | — | All of P6 |
-| Readiness | Organizer view, update requests (P12.1); organizer review: accept or send back (P12.10, 👀) | — | Venue side (P12.11), set-up (P12.12), scale (P12.13), overdue events (P12.14), Doc 03 model (P12.15), files (P12.8) |
+| Readiness | Organizer view, update requests (P12.1); organizer review: accept or send back (P12.10, 👀) | — | Venue side (P12.11, 👀 on D-050), set-up (P12.12, 👀 on D-049), scale (P12.13, 👀), overdue events (P12.14), Doc 03 model (P12.15), files (P12.8) |
 | Other modules | — | — | Event day (P12.2), reports (P12.4), venue and club workspaces (P12.5), staff console (P12.6), settings (P12.7) |
 
 ## What the built frontend needs from the backend
@@ -107,7 +107,7 @@ decision named. "→ page" marks where a built page becomes fully live.
 **Stage 1: no company decision**
 - [x] 3. **P5.8** venue choices → `GET competitions/{id}/` → events by local date range → server filters; "Create Event" connected. Done 2026-12-08 (👀). Follow-up: connect the Event-Day page to `GET /api/v1/events/`.
 - [x] 4. **P12.10** organizer review (Venues drawer, Event-Day "Needs Your Decision"). Done 2026-12-09 (👀): `POST /api/v1/readiness-checks/{id}/review/`, permission `readiness.review`; Accept / Request changes in the details panel; Event-Day's "Review" opens that check.
-- [ ] 5. **P12.13** detail endpoint, paged queue, filter-aware totals.
+- [x] 5. **P12.13** detail endpoint, paged queue, filter-aware totals. Done 2026-12-10 (👀): `GET /api/v1/venue-readiness/{id}/`; the queue is capped (50, at most 200) with server filters and totals.
 - [ ] 6. **P12.9** readiness queue hygiene (needs the finished-event window, proposed 24 h).
 - [ ] 7. **P7.1** notice tables, **P8.1** work-item store (D-035).
 - [ ] 8. **P12.14** overdue readiness event.
@@ -125,13 +125,13 @@ After step 12 nothing can be built without C01, C02 or C06.
 - [ ] 16. **P5.4** edit (ETag) and cancel, participation invite / accept / revoke, add reference organization (Participants "Add Organization").
 - [ ] 17. **P5.5** participation as the second gate.
 - [ ] 18. **P5.7** screen endpoint with per-competition history → **Competitions & Events**.
-- [ ] 19. **P12.12** checklist set-up (also C06).
+- [ ] 19. **P12.12** checklist set-up (also C06). Built ahead 2026-12-10 on D-049 (👀): Set Up Readiness on the Venues page; templates wait for C06.
 
 **Stage 3: after C06**
 - [ ] 20. **P6.1–P6.5** fixtures, revisions, approvals, allowed actions, screen endpoint → **Fixtures & Schedule**.
 - [ ] 21. **P6.6** venue confirmation and club consultation.
 - [ ] 22. **P12.15** readiness aligned with Doc 03.
-- [ ] 23. **P12.11** venue access, with **P12.5** Venue and Club workspaces.
+- [ ] 23. **P12.11** venue access, with **P12.5** Venue and Club workspaces. P12.11 built ahead 2026-12-10 on D-050 (👀): Venue Readiness page, evidence submission; the rest of P12.5 waits.
 
 **Stage 4: after C03, C07, C08**
 - [ ] 24. **P7.2, P7.5** sending, email (C07, S9), reminders and escalation.

@@ -4,9 +4,9 @@ from typing import Any
 
 from rest_framework import serializers
 
-from ..models import CheckState, ReadinessCheck, UpdateRequest
-from ..selectors import STATUSES, ReadinessRow
-from ..services import MESSAGE_LIMIT, NOTE_LIMIT
+from ..models import CheckState, ReadinessCheck, ReadinessEvidence, UpdateRequest
+from ..selectors import CHECK_VIEW_STATES, STATUSES, ReadinessRow
+from ..services import MAX_CHECKS, MESSAGE_LIMIT, NOTE_LIMIT
 
 
 class ReadinessCheckCountSerializer(serializers.Serializer):
@@ -17,7 +17,7 @@ class ReadinessCheckCountSerializer(serializers.Serializer):
 class ReadinessCheckItemSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     title = serializers.CharField()
-    state = serializers.ChoiceField(choices=["complete", "pending", "attention"])
+    state = serializers.ChoiceField(choices=list(CHECK_VIEW_STATES))
     # A field named "label" shadows Field.label for the type checker only; DRF treats it as a field.
     label = serializers.CharField(help_text="Accepted, Submitted, Open, Changes requested or Overdue.")  # type: ignore[assignment]
 
@@ -65,6 +65,81 @@ def detail(row: ReadinessRow) -> dict[str, Any]:
         "issue": row.issue,
         "check_list": [{"id": c.id, "title": c.title, "state": c.state, "label": c.label} for c in row.checks],
     }
+
+
+class SetupEventSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    competition_id = serializers.UUIDField()
+    competition = serializers.CharField()
+    venue_id = serializers.UUIDField()
+    venue = serializers.CharField()
+    city = serializers.CharField()
+    region = serializers.CharField()
+    time_zone = serializers.CharField(help_text="The event's IANA time zone.")
+    starts_at = serializers.DateTimeField()
+
+
+class SuggestedCheckSerializer(serializers.Serializer):
+    title = serializers.CharField()
+    critical = serializers.BooleanField()
+
+
+class ReadinessSetupOptionsSerializer(serializers.Serializer):
+    events = SetupEventSerializer(
+        many=True, help_text="Upcoming events whose venue has no checklist yet, soonest first (at most 200)."
+    )
+    events_total = serializers.IntegerField(help_text="All such events, including any beyond the first 200.")
+    suggested_checks = SuggestedCheckSerializer(many=True, help_text="The suggested checklist (D-049).")
+
+
+def setup_event(event: Any) -> dict[str, Any]:
+    return {
+        "id": event.public_id,
+        "name": event.name,
+        "competition_id": event.competition.public_id,
+        "competition": event.competition.name,
+        "venue_id": event.venue.public_id,
+        "venue": event.venue.name,
+        "city": event.city,
+        "region": event.region,
+        "time_zone": event.time_zone,
+        "starts_at": event.starts_at,
+    }
+
+
+class SetupCheckInputSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=200, trim_whitespace=True)
+    critical = serializers.BooleanField(required=False, default=False)
+
+
+class ReadinessSetupInputSerializer(serializers.Serializer):
+    event_id = serializers.UUIDField()
+    checks = serializers.ListField(child=SetupCheckInputSerializer(), min_length=1, max_length=MAX_CHECKS)
+    due_at = serializers.DateTimeField(
+        required=False, allow_null=True, default=None, help_text="When every check is due (optional)."
+    )
+
+
+class EvidenceInputSerializer(serializers.Serializer):
+    title = serializers.CharField(
+        max_length=200,
+        trim_whitespace=True,
+        help_text="What the venue provides, e.g. 'Fire NOC 2026, valid to 31 March 2027'.",
+    )
+
+
+class EvidenceSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id", read_only=True)
+    check_id = serializers.UUIDField(source="check_item.public_id", read_only=True)
+    check_state = serializers.ChoiceField(
+        source="check_item.state", choices=[CheckState.SUBMITTED], read_only=True, help_text="Always submitted."
+    )
+
+    class Meta:
+        model = ReadinessEvidence
+        fields = ["id", "check_id", "title", "check_state", "created_at"]
+        read_only_fields = fields
 
 
 class CheckReviewInputSerializer(serializers.Serializer):

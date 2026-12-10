@@ -174,7 +174,7 @@ test.describe('participating organizations', () => {
   test('a failed load shows the error state, and Try again recovers', async ({ page }) => {
     await signInAsOrganizer(page)
     let fail = true
-    await page.route('**/api/v1/organizer/venues/', async (route) => {
+    await page.route(/\/api\/v1\/organizer\/venues\/(\?.*)?$/, async (route) => {
       if (fail) {
         await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'server_error', message: 'Something went wrong on our side. Please try again.' } }) })
       } else {

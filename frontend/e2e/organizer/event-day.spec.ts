@@ -222,7 +222,8 @@ test.describe('event-day coordination (demo organizer: no events today)', () => 
   test('a failed load shows the error state, and Try again recovers', async ({ page }) => {
     await signInAsOrganizer(page)
     let fail = true
-    await page.route('**/api/v1/organizer/venues/', async (route) => {
+    // The page asks for the venues with a query (?limit=…, backend P12.13).
+    await page.route(/\/api\/v1\/organizer\/venues\/(\?.*)?$/, async (route) => {
       if (fail) {
         await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'server_error', message: 'Something went wrong on our side. Please try again.' } }) })
       } else {

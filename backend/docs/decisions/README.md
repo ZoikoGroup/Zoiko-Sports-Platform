@@ -57,3 +57,5 @@ Status: ✅ Confirmed · 🟡 Assumed · 📝 Proposed · ♻ Superseded
 | D-046 | [The database enforces data integrity, not only the application](D-046-database-integrity-rules.md) | ✅ Confirmed | P2–P4 (schema corrections) | 2026-11-26 |
 | D-047 | [Venue readiness built ahead of P5 on provisional defaults](D-047-venue-readiness-defaults.md) | 🟡 Assumed | P12 (P12.1), P5 (P5.2 subset) | 2026-11-27 |
 | D-048 | [The 16 close-out documents are the Phase 1 specification baseline](D-048-close-out-documents-baseline.md) | 🟡 Assumed | P5–P12 | 2026-12-04 |
+| D-049 | [Readiness checklist set-up on a suggested list, before templates are decided](D-049-checklist-setup-defaults.md) | 🟡 Assumed | P12 (P12.12) | 2026-12-10 |
+| D-050 | [The venue reads its own readiness and submits evidence, before C06](D-050-venue-readiness-workspace.md) | 🟡 Assumed | P12 (P12.11, P12.5 readiness part) | 2026-12-10 |

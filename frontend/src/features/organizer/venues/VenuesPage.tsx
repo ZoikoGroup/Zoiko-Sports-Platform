@@ -4,6 +4,7 @@ import {
   ChevronRight,
   CircleCheck,
   ClipboardCheck,
+  ClipboardPlus,
   Clock,
   Ellipsis,
   FileSearch,
@@ -43,6 +44,7 @@ import {
   regionGroupTotals,
   venueTone,
 } from './readiness'
+import { SetUpReadinessDialog, type ReadinessSetupSubmission } from './SetUpReadinessDialog'
 import { useAutoRefresh, type RefreshState } from './useAutoRefresh'
 import { VenueDrawer } from './VenueDrawer'
 
@@ -134,6 +136,8 @@ interface QueueProps {
   onOpen: (venue: VenueReadiness, request?: boolean) => void
   /** The active role may ask venues for an update (session permissions, D-045). */
   canRequest: boolean
+  /** Opens Set Up Readiness, when the active role may set checklists up (backend P12.12). */
+  onSetUp: (() => void) | null
   headingRef: RefObject<HTMLHeadingElement | null>
 }
 
@@ -226,7 +230,15 @@ function ReadinessQueue(props: QueueProps) {
       </div>
 
       {props.competitions.length === 0 ? (
-        <EmptyMessage>No venues share readiness with your events yet.</EmptyMessage>
+        <div className="org-empty" data-testid="vr-queue-empty">
+          <p>No venues share readiness with your events yet.</p>
+          {props.onSetUp && (
+            <button type="button" className="org-btn org-btn--secondary" onClick={props.onSetUp}>
+              <ClipboardPlus size={20} aria-hidden="true" />
+              Set Up Readiness
+            </button>
+          )}
+        </div>
       ) : visible.length === 0 ? (
         <div className="org-empty">
           <p>No venues match these filters.</p>
@@ -574,6 +586,7 @@ function VenuesView({ data, refresh, status, competition }: VenuesViewProps) {
   const { session } = useAuth()
   const canRequest = hasPermission(session, 'readiness.request_update')
   const canReview = hasPermission(session, 'readiness.review')
+  const canSetUp = hasPermission(session, 'readiness.setup')
   const { state: refreshState, refreshNow } = useAutoRefresh(refresh, live)
 
   // The server applies the filters (backend P12.13): Competition and Region scope the cards, tab
@@ -602,6 +615,14 @@ function VenuesView({ data, refresh, status, competition }: VenuesViewProps) {
       { replace: !push },
     )
 
+  // Set Up Readiness (?new=readiness): once the server has the checklist, its details open.
+  async function setUp({ input, event }: ReadinessSetupSubmission) {
+    const readiness = await organizerApi.setUpReadiness(input)
+    update({ new: null, venue: readiness.id, status: null, competition: null }, true)
+    setAnnouncement(`Checklist set up for ${event.venue}: ${event.name}, ${input.checks.length} checks.`)
+    await refreshNow()
+  }
+
   const showQueue = (changes: Record<string, string | null>) => {
     update(changes)
     document.getElementById('vr-queue')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -620,6 +641,12 @@ function VenuesView({ data, refresh, status, competition }: VenuesViewProps) {
           <ClipboardCheck size={22} aria-hidden="true" />
           Review Readiness
         </button>
+        {canSetUp && (
+          <button type="button" className="org-btn org-btn--ghost" onClick={() => update({ new: 'readiness' }, true)}>
+            <ClipboardPlus size={22} aria-hidden="true" />
+            Set Up Readiness
+          </button>
+        )}
         <Link className="org-btn org-btn--ghost" to={organizerPath('fixtures')}>
           <CalendarDays size={22} aria-hidden="true" />
           Venue Calendar
@@ -663,6 +690,7 @@ function VenuesView({ data, refresh, status, competition }: VenuesViewProps) {
             onViewAll={() => update({ status: null, competition: null })}
             onOpen={(v, request) => update({ venue: v.id, request: request ? '1' : null }, true)}
             canRequest={canRequest}
+            onSetUp={canSetUp ? () => update({ new: 'readiness' }, true) : null}
             headingRef={queueHeading}
           />
           <RegionalSnapshot groups={groups} />
@@ -680,7 +708,7 @@ function VenuesView({ data, refresh, status, competition }: VenuesViewProps) {
       </div>
 
       <VenueDrawer
-        open={openId !== null}
+        open={openId !== null && !detail.notFound}
         venue={open}
         checks={detail.loading ? 'loading' : detail.error ? { error: detail.error } : 'ready'}
         onRetryChecks={() => void detail.refresh()}
@@ -700,6 +728,7 @@ function VenuesView({ data, refresh, status, competition }: VenuesViewProps) {
           await Promise.all([refreshNow(), detail.refresh({ quiet: true })])
         }}
       />
+      <SetUpReadinessDialog open={canSetUp && params.get('new') === 'readiness'} onClose={() => update({ new: null })} onSetUp={setUp} />
     </div>
   )
 }

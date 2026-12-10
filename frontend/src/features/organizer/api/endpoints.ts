@@ -13,6 +13,7 @@
  * reads its choices from `competitionOptions` and `venueOptions` (P5.8). The Competitions
  * page's list waits for its screen endpoint (P5.7). `eventsByDate` (P5.8) lists the
  * organizer's events by local date; the Event-Day page connects to it next.
+ * `readinessSetupOptions` and `setUpReadiness` give an upcoming event's venue its checklist (P12.12).
  *
  * To connect a screen: set its entry, and if the agreed response differs from
  * the view model in types.ts, map it in organizerApi.ts.
@@ -50,6 +51,9 @@ interface OrganizerEndpoints {
   requestReadinessUpdate: OperationFor<[readinessId: string]> | null
   // The organizer accepts a submitted check or sends it back (backend P12.10).
   reviewReadinessCheck: OperationFor<[checkId: string]> | null
+  // The organizer sets up an upcoming event venue's checklist, and the choices its form offers (backend P12.12).
+  readinessSetupOptions: Operation | null
+  setUpReadiness: Operation | null
   // Participating Organizations actions (backend P5.4 and P12.3, not built yet).
   addParticipantOrganization: Operation | null
   inviteParticipant: Operation | null
@@ -92,6 +96,8 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
     method: 'POST',
     path: `/api/v1/readiness-checks/${encodeURIComponent(checkId)}/review/`,
   }),
+  readinessSetupOptions: { method: 'GET', path: '/api/v1/venue-readiness/setup-options/' },
+  setUpReadiness: { method: 'POST', path: '/api/v1/venue-readiness/' },
   addParticipantOrganization: null,
   inviteParticipant: null,
 }
