@@ -18,7 +18,10 @@ The seed catalogue (migration `0002_seed_catalogue`) is an assumption until the 
 the role catalogue (GP1, D-039). Later phases add their permissions in their own data migrations:
 `readiness.view` and `readiness.request_update` (competition director, organizer coordinator) come
 from `readiness/migrations/0002_permissions.py` (P12.1, D-047); `readiness.review` from
-`readiness/migrations/0003_review_permission.py` (P12.10).
+`readiness/migrations/0003_review_permission.py` (P12.10); `readiness.setup` (competition director,
+organizer coordinator) from `readiness/migrations/0004_setup_permission.py` (P12.12, D-049);
+`readiness.venue_view` and `readiness.submit` (venue manager, venue staff) from
+`readiness/migrations/0005_venue_permissions.py` (P12.11, D-050).
 
 ## Public interface (other modules may use)
 

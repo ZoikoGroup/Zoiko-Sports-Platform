@@ -25,6 +25,7 @@ CHECK constraints guard status, region, country and sport values (D-046). Both m
 | `selectors.visible_competitions(context, q=, sport=, status=, region=)` | read | The acting organization's own competitions (`scope_to_context`), filtered, each with `event_count`, `first_event_at`, `last_event_at` |
 | `selectors.visible_competition(context, id)` / `selectors.competition_events(competition)` | read | One of them (else None, so 404) / its events, soonest first |
 | `selectors.organizer_events(context, date_from=, date_to=, competition_id=, region=, status=)` | read | The organization's events whose start, in the event's own time zone, falls in the date range |
+| `selectors.upcoming_events(context, now=)` / `selectors.visible_event(context, id)` | read | The organization's scheduled events not started yet, soonest first, with venues / one of its events (else None, so 404); used by readiness set-up (P12.12) |
 
 ## Endpoints
 
