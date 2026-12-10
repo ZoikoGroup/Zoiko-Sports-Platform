@@ -2,13 +2,13 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P12 | 🔄 In progress | A + B | P11 (or earlier on staging) | One per module | Remaining sidebar pages and workspaces |
+| P12 | 🔄 In progress | A + B | Per module (D-051) | One per module | Remaining sidebar pages and workspaces |
 
 **Objective:** the rest of Phase 1. Each module plugs into the existing engines (permissions, events, work items, notifications) without restructuring them.
 
 **Layer:** L6. **One module per pull-request series**: each needs its own decisions.
 
-**Entry criteria:** P11 done, or earlier on staging, plus the module's own decision. D-035 proposes P12.1 and P12.2 right after P8, because the pilot's golden event depends on them.
+**Entry criteria:** each module's step in the D-051 order ([STATUS.md](../STATUS.md)), plus its own decision or a recorded default: P12.3 step 3, P12.14 step 6, P12.4 and P12.7 step 9, P12.2, P12.5 and P12.6 step 10, P12.8, P12.9 and P12.15 step 12.
 
 **Specified by:**
 - Doc 03: venue readiness (P12.1, P12.8–P12.15).

@@ -1,7 +1,7 @@
 # Status
 
 Updated 2026-12-10:
-- `main` = `a209a2b` (PR #9: P12.1 refinements, P5.6, P5.8, security fixes S1, S7, S9). Stage 0 is complete.
+- `main` = `a209a2b` (PR #9: P12.1 refinements, P5.6, P5.8, security fixes S1, S7, S9). The tracker set-up (Stage 0) is complete.
 - Branch `vivekkumar` (pushed, pull request to open): P12.10 organizer review, P12.13 readiness
   scale, P12.12 checklist set-up and P12.11 Venue workspace.
 - Evidence: see "Latest evidence" at the end of this page.
@@ -17,8 +17,10 @@ and the Organizer frontend has grown to 7 designed pages. Two pages run fully on
 Venues & Readiness (Organizer) and Venue Readiness (the new Venue workspace); Competitions (both create forms), Event-Day and Participating Organizations are partly
 live; Overview, Action Center and Fixtures show "not available".
 Every remaining Phase 1 feature is specified by the 16 close-out documents (D-048), but **none of
-the company decisions C01–C13 is closed**, so most domain work after P5's first slice waits on
-them. The code keeps its documented defaults until each decision closes.
+the company decisions C01–C13 is closed**. The work now goes module by module from the page
+designs (D-051): each module uses the documented defaults where a decision is open and changes
+when the decision closes. Backend development is paused; each module starts on the project
+lead's go-ahead.
 
 ## Completion, with the evidence
 
@@ -86,80 +88,64 @@ found in the code". **Fixed 2026-12-08:** S1 (a forged `X-Forwarded-For` could b
 sign-in and invitation rate limits), S7 (production start without hosts and origins) and S9
 (mail timeout and port 465). Open: S2–S6 and S8, each with its work package.
 
-## Implementation order (validated against the built pages, 2026-12-08)
+## Implementation order (module by module, D-051, 2026-12-10)
 
-The order was checked against every built page up to Participating Organizations. Changes from
-the previous order:
-- **Added:** P12.14 (overdue readiness feeds the Action Centre); events by date range (Event-Day);
-  per-competition history; team and reference organizations in P5.2; a shell counts endpoint in
-  P8.4; the screen-filter rule ([conventions.md](conventions.md)).
-- **Moved:** P12.11 to Stage 3 (no built page reads it yet); Participating Organizations split
-  ("Add Organization" in Stage 2, "Send Invite" in Stage 4).
+Agreed with the project lead on 2026-12-10. It replaces the order of 2026-12-08, which grouped
+the work by company decision (D-035 is superseded). **Backend development is paused:** each step
+starts only on the project lead's explicit go-ahead ("Implement …").
 
-**One developer (2026-12-08):** a single backend developer builds everything, so the two
-tracks of D-034 run as one sequence. When the next domain step waits on a company decision,
-take the next platform step that needs none. Each step needs only the steps above it and the
-decision named. "→ page" marks where a built page becomes fully live.
+**How every module is built** (one pull request series per module):
+1. Contract: the design's fields and actions, each marked as existing data, missing data or
+   waiting on a company decision ([architecture.md](architecture.md), "What the built pages
+   need from the backend").
+2. Frontend page from the design; sample data only in browser-test mocks.
+3. Backend: tables, services, permissions (and the permission matrix), a screen endpoint shaped
+   like the page, write endpoints. An open company decision uses the documented default,
+   recorded as a 🟡 decision ([handover.md](handover.md) §2).
+4. Connect the page to the API; browser tests on 3 viewports.
+5. Docs and tracker in the same pull request; CI green; merge.
 
-**Stage 0: now**
-- [x] 1. **S1** rate-limit bypass, with a test; then S7, S9. Done 2026-12-08.
-- [x] 2. **Merge `vivekkumar` → `main`.** Done 2026-12-09 (PR #9, `a209a2b`).
+Modules that create data (invitations, notices, fixture approvals) come before the pages that
+collect it (Action Center, Overview). "→ page" marks where a page becomes fully live.
 
-**Stage 1: no company decision**
-- [x] 3. **P5.8** venue choices → `GET competitions/{id}/` → events by local date range → server filters; "Create Event" connected. Done 2026-12-08 (👀). Follow-up: connect the Event-Day page to `GET /api/v1/events/`.
-- [x] 4. **P12.10** organizer review (Venues drawer, Event-Day "Needs Your Decision"). Done 2026-12-09 (👀): `POST /api/v1/readiness-checks/{id}/review/`, permission `readiness.review`; Accept / Request changes in the details panel; Event-Day's "Review" opens that check.
-- [x] 5. **P12.13** detail endpoint, paged queue, filter-aware totals. Done 2026-12-10 (👀): `GET /api/v1/venue-readiness/{id}/`; the queue is capped (50, at most 200) with server filters and totals.
-- [ ] 6. **P12.9** readiness queue hygiene (needs the finished-event window, proposed 24 h).
-- [ ] 7. **P7.1** notice tables, **P8.1** work-item store (D-035).
-- [ ] 8. **P12.14** overdue readiness event.
-- [ ] 9. **P7.3** read versus acknowledged, **P7.4** unread counts (no email needed).
-- [ ] 10. **P8.3** Action Centre totals equal its lists.
-- [ ] 11. **P11.7** contract freeze gates A and C.
-- [ ] 12. Preparation for **P11.4** monitoring and **P11.2** load tests.
+**Done before this order**
+- [x] **S1** rate-limit bypass, then S7, S9. Done 2026-12-08.
+- [x] **Merge `vivekkumar` → `main`.** Done 2026-12-09 (PR #9, `a209a2b`).
+- [x] **P5.8** venue choices, competition details, events by local date, server filters; "Create Event" connected. Done 2026-12-08 (👀). Follow-up: step 2.
+- [x] **P12.10** organizer review (Venues drawer, Event-Day "Needs Your Decision"). Done 2026-12-09 (👀): `POST /api/v1/readiness-checks/{id}/review/`, permission `readiness.review`.
+- [x] **P12.13** detail endpoint, capped queue, filter-aware totals. Done 2026-12-10 (👀): `GET /api/v1/venue-readiness/{id}/`; the queue is capped (50, at most 200).
+- [x] **P12.12** checklist set-up, built ahead on D-049 (👀): Set Up Readiness on the Venues page; templates wait for C06.
+- [x] **P12.11** venue access, built ahead on D-050 (👀): Venue Readiness page and evidence; the rest of the Venue workspace is step 10.
 
-After step 12 nothing can be built without C01, C02 or C06.
+**Steps**
+- [ ] 0. **Push and merge `vivekkumar`** (P12.10–P12.13). Pushed 2026-12-10; next: pull request, rows ✅ with its number, CI green, merge.
+- [ ] 1. **Contract pass** (docs only): the project lead shares every remaining page design; each page's fields and actions go into [architecture.md](architecture.md) as exists / missing / needs a company decision.
+- [ ] 2. **Event-Day event list** on `GET /api/v1/events/` (frontend only; P5.8 follow-up).
+- [ ] 3. **P12.3** Team & Access and self-service invitations (P2.7; fixes S8) → **Team & Access**. Defaults until C03: 7 seed roles (D-039), 7-day invitations (D-026).
+- [ ] 4. **P7.1–P7.5** notices, email, read versus acknowledged, unread counts, reminders → notification **bell**; invitation emails for step 3. Default until C07: the existing SMTP settings (S9).
+- [ ] 5. **P6.1–P6.5** fixtures, revisions, approvals, allowed actions, screen endpoint → **Fixtures & Schedule**. Defaults until C01, C06: Doc 02's proposed lifecycle on the existing `Event` (D-047). Risk: C01 may change the fixture model.
+- [ ] 6. **P8.1–P8.5** work items, sources (approvals, invitations, acknowledgments), totals, screen endpoint, shell counts, escalation; **P12.14** overdue readiness → **Action Center**, sidebar badge. Default until C08: Doc 05's priority rules.
+- [ ] 7. **P9.1–P9.3** counters, Overview screen endpoint, global search → **Overview**, top-bar search. Default until C08: Doc 06's KPI formulas; monthly trends and end times wait for C02.
+- [ ] 8. **P5.2** participation and reference organizations, **P5.4** invite / accept / revoke, **P5.5** participation as the second gate → **Participating Organizations** ("Send Invite" from steps 3–4). Default until C01: D-047.
+- [ ] 9. **P12.4** reports and exports, **P12.7** settings → **Reports & Analytics**, **Settings**. Export retention waits for C11.
+- [ ] 10. **P12.2** event-day sessions, run of show, exceptions → **Event-Day Coordination** (C08); **P12.5** with **P6.6** → rest of the Venue workspace, **Club workspace**; **P12.6** staff console with MFA (fixes S4; C12).
+- [ ] 11. **Competitions finish** (needs C01, C02): **P5.1** reference data, **P5.2** dates, country and event end, **P5.3** lifecycle as data (conflict 19), **P5.4** edit and cancel, **P5.7** screen endpoint with history → **Competitions & Events**.
+- [ ] 12. **Readiness follow-ups:** **P12.9** queue hygiene (finished-event window, proposed 24 h), **P12.15** Doc 03 model (C06), **P12.8** evidence files (C12).
+- [ ] 13. **P10** shared cache, conditional requests, server push, performance pass (fixes S2).
+- [ ] 14. **P11** production readiness: P11.7 contract freeze (C04), P11.1 security review, P11.3, P11.5, P11.6 database, environments and roles (S3, S5, S6; C10, C11), P11.4 monitoring, P11.2 load tests, P11.8 pilot rehearsal and GO / NO-GO (C09).
 
-**Stage 2: after C01, C02**
-- [ ] 13. **P5.1** reference data.
-- [ ] 14. **P5.2** competition dates and country, event end, edition (if C01 keeps it), participation, venue and team reference records.
-- [ ] 15. **P5.3** lifecycle as data (resolves conflict 19).
-- [ ] 16. **P5.4** edit (ETag) and cancel, participation invite / accept / revoke, add reference organization (Participants "Add Organization").
-- [ ] 17. **P5.5** participation as the second gate.
-- [ ] 18. **P5.7** screen endpoint with per-competition history → **Competitions & Events**.
-- [ ] 19. **P12.12** checklist set-up (also C06). Built ahead 2026-12-10 on D-049 (👀): Set Up Readiness on the Venues page; templates wait for C06.
-
-**Stage 3: after C06**
-- [ ] 20. **P6.1–P6.5** fixtures, revisions, approvals, allowed actions, screen endpoint → **Fixtures & Schedule**.
-- [ ] 21. **P6.6** venue confirmation and club consultation.
-- [ ] 22. **P12.15** readiness aligned with Doc 03.
-- [ ] 23. **P12.11** venue access, with **P12.5** Venue and Club workspaces. P12.11 built ahead 2026-12-10 on D-050 (👀): Venue Readiness page, evidence submission; the rest of P12.5 waits.
-
-**Stage 4: after C03, C07, C08**
-- [ ] 24. **P7.2, P7.5** sending, email (C07, S9), reminders and escalation.
-- [ ] 25. **P8.2, P8.4, P8.5** Action Centre sources (approvals, invitations, acknowledgments, overdue readiness), screen endpoint, shell counts endpoint, priority rules → **Action Center**, sidebar badge, bell.
-- [ ] 26. **P9.1–P9.2** counters and Overview → **Overview**.
-- [ ] 27. **P9.3** server search (top bar).
-- [ ] 28. **P12.3** Team & Access, self-service invitations, "Send Invite" (fixes S8) → **Participating Organizations**.
-- [ ] 29. **P12.2** event-day sessions, run of show, exceptions → **Event-Day Coordination**.
-- [ ] 30. **P12.4** reports and exports; **P12.7** settings.
-
-**Stage 5: after C09–C12**
-- [ ] 31. **P10** shared cache, conditional requests, server push (fixes S2).
-- [ ] 32. **P12.8** evidence files; **P12.6** staff console with MFA (S4).
-- [ ] 33. **P11.1, P11.3, P11.5, P11.6** security review, database and backups, environments, database roles (S3, S5, S6).
-- [ ] 34. **P11.8** pilot rehearsal and GO / NO-GO (C09).
-
-**Blocked on a specification (C13), not on code:** Fixtures "Import Schedule" and "Sync
-Calendar" (P13.1), Event-Day "Team Chat", Participants "Export Directory", contacts and reviews,
-"Upload Documents", "Send Communication", and the placeholder pages Content, Communications,
-Sponsorships, Documents, Help.
+**No specification (C13): frontend only.** Content & Resources, Communications, Sponsorships &
+Partners, Documents and Help, plus Fixtures "Import Schedule" and "Sync Calendar" (P13.1),
+Event-Day "Team Chat", Participants "Export Directory", contacts and reviews, "Upload Documents" and "Send
+Communication": the pages may be
+built from the designs and show "not available"; no backend until the company specifies them.
 
 ## Who is doing what
 
 One backend developer owns both tracks of D-034 (domain A and platform B) and follows the
 single sequence above. Add a line here if a second developer joins.
 
-- **Backend developer (A + B):** Now: pull request for `vivekkumar` (P12.10–P12.13), then the contract pass over the remaining page designs · Next: Event-Day on `GET /api/v1/events/`, then module by module (P12.3, P7, P6, P8, P9) · Backend work starts per module on an explicit go-ahead (paused 2026-12-10) · Blocked: C01, C02 (Stage 2); C06 (Stage 3); C03, C07, C08 (Stage 4); C09–C12 (Stage 5)
+- **Backend developer (A + B):** Now: step 0, pull request for `vivekkumar` (P12.10–P12.13) · Next: step 1, the contract pass once the designs are shared; then step 2 (Event-Day event list) and step 3 (P12.3) · Backend paused 2026-12-10: each step starts on the project lead's go-ahead · Blocked: C01, C02 (Stage 2); C06 (Stage 3); C03, C07, C08 (Stage 4); C09–C12 (Stage 5)
 
 ## Waiting on people outside the code
 
@@ -182,7 +168,9 @@ people. Details and defaults: [specifications.md](specifications.md).
 | C12 SSO, file storage and malware scanning, staff MFA | IT + Security | P12.6, P12.8 |
 | C13 Reconcile the 21 Organizer routes with the approved pages | Product + Design | P12.7; pages with no specification; Import Schedule and Sync Calendar on Fixtures |
 | How long a finished event stays in the readiness queue (proposal: 24 hours after start) | Product | P12.9 |
-| Confirm D-033 (workflow), D-034 (two tracks), D-035 (order changes), D-048 (document baseline) | Project lead | Planning |
+| Share every remaining page design (step 1 of the order) | Project lead | Steps 1–14 |
+| Go-ahead for each step (backend paused 2026-12-10) | Project lead | Each step |
+| Confirm D-033 (workflow), D-034 (two tracks), D-048 (document baseline) | Project lead | Planning |
 | Archive the stale remote branch `feature/admin-dashboard` (Nov 3 prototype, unrelated, never merge) | Its owner | — |
 
 ## Latest evidence

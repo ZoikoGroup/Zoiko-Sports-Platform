@@ -8,7 +8,7 @@
 
 **Layer:** L5. **Track:** platform (B).
 
-**Entry criteria:** P8 merged. D-035 proposes doing P12.1 and P12.2 before P9 (they feed the Overview's alerts).
+**Entry criteria:** P8 merged. Under D-051 P9 is step 7; sections whose source is not built yet (event day, P12.2) show "not available".
 
 **Specified by:**
 - Doc 06, Overview & KPI Definitions:

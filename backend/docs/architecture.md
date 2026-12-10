@@ -212,8 +212,10 @@ Nothing is procured until C10 closes. P11 carries the work.
 - The React app talks only to `/api/v1/…`.
 - Each Organizer page reads one **screen endpoint** (`/api/v1/organizer/<page>/`) and performs
   actions through **resource endpoints** (`/api/v1/competitions/…`).
-- A page goes live only when its phase is accepted. Its entries in
-  `frontend/src/features/organizer/api/endpoints.ts` are filled in then, and not before.
+- Pages are built module by module (D-051): design → page → backend → connected, in one pull
+  request series. Sample data exists only in browser-test mocks; a merged page shows live data
+  or "not available". Its entries in `frontend/src/features/organizer/api/endpoints.ts` are
+  filled in when its backend is merged, and not before.
   Today 11 of the 24 entries are connected: `venues`, `requestReadinessUpdate` (P12.1),
   `reviewReadinessCheck` (P12.10), `readinessDetail` (P12.13), `readinessSetupOptions`,
   `setUpReadiness` (P12.12), `createCompetition`, `createEvent` (P5.6), `competitionOptions`,
@@ -226,7 +228,9 @@ Nothing is procured until C10 closes. P11 carries the work.
 
 ### What the built pages need from the backend (2026-12-08 audit)
 
-Each row compares a built page with the API today. The frontend view-model shapes are in
+Each row compares a built page with the API today. Step 1 of the D-051 order (the contract pass)
+adds a row for every remaining page design: each field and action marked as existing data,
+missing data, or waiting on a company decision. The frontend view-model shapes are in
 `frontend/src/features/organizer/api/types.ts`; the mapping is in `organizerApi.ts`. A ✅ means
 nothing is missing for what the page shows today.
 
