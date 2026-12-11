@@ -13,7 +13,8 @@ class LoginSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
         help_text=(
-            "Preferred workspace (the sign-in tile). A preference only: it selects among the contexts the "
+            "The sign-in tile. Required to match: the account must hold a workspace of this type, otherwise "
+            "the sign-in fails exactly like a wrong password (D-052). It selects among the contexts the "
             "account's memberships grant and never grants one."
         ),
     )
@@ -116,12 +117,6 @@ class SessionSerializer(serializers.Serializer):
         child=serializers.CharField(),
         required=False,
         help_text="Permission codes the active context's role grants (empty without an organization context).",
-    )
-
-
-class LoginResponseSerializer(SessionSerializer):
-    preference_matched = serializers.BooleanField(
-        allow_null=True, help_text="Whether the preferred workspace matched a context; null without a preference."
     )
 
 

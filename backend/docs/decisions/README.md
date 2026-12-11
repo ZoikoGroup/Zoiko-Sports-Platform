@@ -38,7 +38,7 @@ Status: ✅ Confirmed · 🟡 Assumed · 📝 Proposed · ♻ Superseded
 | D-027 | [An invitation can be accepted only by the invited email address](D-027-invitation-email-must-match.md) | 🟡 Assumed | P2 | 2026-11-25 |
 | D-028 | [Re-inviting a removed member restores them with the new role](D-028-reinvite-restores-member.md) | 🟡 Assumed | P2 | 2026-11-25 |
 | D-029 | [Passwords hashed with Argon2id at OWASP cost](D-029-argon2id-owasp-cost.md) | ✅ Confirmed | P2 | 2026-11-25 |
-| D-030 | [The sign-in tile is a preference, never a grant](D-030-tile-is-preference.md) | ✅ Confirmed | P2 | 2026-11-25 |
+| D-030 | [The sign-in tile is a preference, never a grant](D-030-tile-is-preference.md) | ♻ Superseded by D-052 | P2 | 2026-11-25 |
 | D-031 | [Remembered sessions last 14 days](D-031-session-length.md) | 🟡 Assumed | P2 | 2026-11-25 |
 | D-032 | [Self-service invitations wait for the permission engine](D-032-self-service-invites-later.md) | 🟡 Assumed | P2 | 2026-11-25 |
 | D-033 | [One short branch and one pull request per work package; squash merges](D-033-branch-and-merge-workflow.md) | 📝 Proposed | Stage 0 | 2026-11-26 |
@@ -60,3 +60,4 @@ Status: ✅ Confirmed · 🟡 Assumed · 📝 Proposed · ♻ Superseded
 | D-049 | [Readiness checklist set-up on a suggested list, before templates are decided](D-049-checklist-setup-defaults.md) | 🟡 Assumed | P12 (P12.12) | 2026-12-10 |
 | D-050 | [The venue reads its own readiness and submits evidence, before C06](D-050-venue-readiness-workspace.md) | 🟡 Assumed | P12 (P12.11, P12.5 readiness part) | 2026-12-10 |
 | D-051 | [Build module by module from the page designs; backend starts per module on a go-ahead](D-051-module-by-module-order.md) | ✅ Confirmed | P5–P12 (order of work) | 2026-12-10 |
+| D-052 | [The sign-in tile must match; a wrong tile fails like a wrong password](D-052-tile-must-match.md) | ✅ Confirmed | P2 (sign-in) | 2026-12-11 |

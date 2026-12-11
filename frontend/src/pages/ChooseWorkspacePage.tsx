@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { SignedInSession } from '../api/auth'
 import { ApiError } from '../api/client'
-import { accountTypeLabel } from '../auth/accountTypes'
 import { useAuth } from '../auth/AuthContext'
 import { contextLabel, homePathFor, roleLabel } from '../auth/roles'
 import { useSwitchWorkspace } from '../auth/useSwitchWorkspace'
@@ -18,7 +17,7 @@ import './pages.css'
  * memberships, so nothing here can grant access.
  */
 export function ChooseWorkspacePage() {
-  const { session, logout, unmatchedTile } = useAuth()
+  const { session, logout } = useAuth()
   const navigate = useNavigate()
   const switchWorkspace = useSwitchWorkspace()
   const [pending, setPending] = useState<string | null>(null)
@@ -59,11 +58,6 @@ export function ChooseWorkspacePage() {
       )}
       {current.context_ended && (
         <Alert tone="info">Your access to the previous workspace has ended. Choose another workspace to continue.</Alert>
-      )}
-      {unmatchedTile && !noAccess && (
-        <Alert tone="info">
-          This account doesn't have a {accountTypeLabel(unmatchedTile)} workspace. Choose one of your workspaces.
-        </Alert>
       )}
       {error && <Alert tone="error">{error}</Alert>}
 

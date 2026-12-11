@@ -28,7 +28,8 @@
 ### P2.2 Context resolver at sign-in
 - **Code:** `backend/organizations/selectors.py`, `backend/accounts/views.py`, `backend/accounts/selectors.py`
 - **Tests:** `backend/organizations/tests/test_contexts.py`, `backend/organizations/tests/test_identity_api.py`
-- The sign-in tile is a preference only (D-030); the Individual workspace is kept (D-024).
+- The sign-in tile must match a workspace the account holds, else the sign-in fails like a wrong
+  password (D-052, superseding D-030's preference rule); the Individual workspace is kept (D-024).
 
 ### P2.3 Context endpoints and switching
 - **Code:** `backend/accounts/views.py`, `backend/accounts/me_urls.py`, `backend/accounts/services.py`, `frontend/src/pages/ChooseWorkspacePage.tsx`, `frontend/src/auth/useSwitchWorkspace.ts`

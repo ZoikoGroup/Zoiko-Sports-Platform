@@ -47,8 +47,9 @@ export function LoginPage() {
 
     setSubmitting(true)
     try {
-      // The tile is a preference: the server enters the matching workspace, or
-      // offers the account's workspaces to choose from. It never grants one.
+      // The tile must match (D-052): the server enters that type's workspace, or
+      // offers that type's workspaces to choose from. A tile the account doesn't
+      // hold fails like a wrong password, shown here on the login page.
       const session = await login({ email: email.trim(), password, account_type: accountType, remember })
       // A deep link wins; route guards send it on if this workspace can't open it.
       const from = (location.state as { from?: string } | null)?.from

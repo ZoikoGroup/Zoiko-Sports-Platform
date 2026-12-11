@@ -96,16 +96,19 @@ class SecureLoginTests(GoldenEventTestCase):
 
 
 class ContextResolutionAtSignInTests(GoldenEventTestCase):
-    """T02: one context -> enter it; several -> choose; none -> no access. The tile only narrows."""
+    """T02: one context -> enter it; several -> choose; none -> no access.
+
+    The tile must match (D-052): it narrows to its type, and a type the account
+    doesn't hold is refused like a wrong password. It never grants a workspace.
+    """
 
     def test_a_single_context_is_entered_without_a_tile(self):
         make_user("solo@example.com", self.venue, has_individual_profile=False)
         data = self.login("solo@example.com").data
         self.assertEqual(data["context_status"], "active")
         self.assertEqual(data["context"]["id"], str(self.venue.public_id))
-        self.assertIsNone(data["preference_matched"])
 
-    def test_several_contexts_without_a_matching_tile_ask_the_user_to_choose(self):
+    def test_several_contexts_without_a_tile_ask_the_user_to_choose(self):
         make_user("multi@example.com", self.organizer, self.club)
         data = self.login("multi@example.com").data
         self.assertEqual(data["context_status"], "selection_required")
@@ -117,38 +120,48 @@ class ContextResolutionAtSignInTests(GoldenEventTestCase):
         make_user("multi@example.com", self.organizer, self.club)
         data = self.login("multi@example.com", "club").data
         self.assertEqual(data["context"]["organization"]["name"], "Club A")
-        self.assertTrue(data["preference_matched"])
 
-    def test_a_tile_matching_several_contexts_asks_to_choose(self):
+    def test_a_tile_matching_several_contexts_offers_only_that_type(self):
         second = Organization.objects.create(
             name="Bayfront Cup", kind="organizer", status="active", verified_at=timezone.now()
         )
-        make_user("two@example.com", self.organizer, second)
+        make_user("two@example.com", self.organizer, second, self.venue)
         data = self.login("two@example.com", "organization").data
         self.assertEqual(data["context_status"], "selection_required")
-        self.assertTrue(data["preference_matched"])
+        self.assertEqual({c["account_type"] for c in data["contexts"]}, {"organization"})
+        # The same list on reload and from the context list; another type can't be entered meanwhile.
+        self.assertEqual(len(self.client.get(f"{AUTH}/session/").data["contexts"]), 2)
+        self.assertEqual(len(self.client.get(f"{ME}/contexts/").data["contexts"]), 2)
+        self.assertEqual(self.switch(str(self.venue.public_id)).status_code, 404)
+        self.assertEqual(self.switch("individual").status_code, 404)
+        # Once a workspace is entered, the switcher offers every workspace again.
+        entered = self.switch(str(second.public_id)).data
+        self.assertEqual(entered["context"]["organization"]["name"], "Bayfront Cup")
+        self.assertEqual(len(entered["contexts"]), 4)
 
-    def test_the_tile_never_grants_a_workspace(self):
+    def test_a_tile_the_account_does_not_hold_is_refused_like_a_wrong_password(self):
         make_user("club@example.com", self.club)
+        wrong_password = self.login("club@example.com", "club", password="Wrong-Pass-123").data["error"]
         for tile in ("organization", "venue"):
             with self.subTest(tile=tile):
-                data = self.login("club@example.com", tile).data
-                self.assertIsNone(data["context"])
-                self.assertFalse(data["preference_matched"])
-                self.assertEqual({c["account_type"] for c in data["contexts"]}, {"club", "individual"})
-                self.post(f"{AUTH}/logout/", {})
+                response = self.login("club@example.com", tile)
+                self.assertEqual(response.status_code, 400)
+                error = response.data["error"]
+                self.assertEqual((error["code"], error["message"]), (wrong_password["code"], wrong_password["message"]))
+                self.assertNotIn("contexts", response.data)
+                self.assertFalse(self.client.get(f"{AUTH}/session/").data["authenticated"])
         self.assertEqual(Membership.objects.filter(user__email="club@example.com").count(), 1)
 
     def test_a_pending_organization_grants_nothing_even_with_its_tile(self):
         pending = Organization.objects.create(name="New League", kind="organizer")  # pending by default
         make_user("new@example.com", pending)
-        data = self.login("new@example.com", "organization").data
-        self.assertEqual(data["context"]["account_type"], "individual")  # the only real context
-        self.assertFalse(data["preference_matched"])
+        self.assertEqual(self.login("new@example.com", "organization").data["error"]["code"], "invalid_credentials")
+        self.assertEqual(self.login("new@example.com", "individual").data["context"]["account_type"], "individual")
 
-    def test_no_context_at_all_is_a_signed_in_no_access_state(self):
+    def test_no_context_at_all_is_a_signed_in_no_access_state_without_a_tile(self):
         make_user("nobody@example.com", has_individual_profile=False)
-        data = self.login("nobody@example.com", "organization").data
+        self.assertEqual(self.login("nobody@example.com", "organization").data["error"]["code"], "invalid_credentials")
+        data = self.login("nobody@example.com").data
         self.assertTrue(data["authenticated"])
         self.assertEqual((data["context_status"], data["contexts"]), ("no_access", []))
         self.assertEqual(self.client.get(f"{ME}/context/").data["error"]["code"], "context_required")

@@ -3,8 +3,10 @@
 Sign-in authenticates the person; it does not choose what they may act for.
 The server resolves the account's workspace contexts from verified memberships
 (organizations.selectors): one context is entered straight away, several are
-offered for choosing, none leads to a no-access state. The sign-in tile is a
-preference among those contexts and never a grant.
+offered for choosing, none leads to a no-access state. The sign-in tile must
+match one of those contexts' types (D-052): a tile the account doesn't hold is
+refused like a wrong password, so other workspaces are never revealed. It
+never grants a context.
 
 Every response that could reveal whether an email address is registered is
 identical for known and unknown addresses (registration, password reset and
@@ -35,13 +37,12 @@ from platform_core.workspace import HasWorkspaceContext, require_workspace_conte
 
 from . import emails
 from .models import AccountType, User
-from .selectors import context_data, session_payload
+from .selectors import context_data, offered_contexts, session_payload
 from .serializers import (
     AuthConfigSerializer,
     ContextListSerializer,
     ContextSwitchSerializer,
     EmailSerializer,
-    LoginResponseSerializer,
     LoginSerializer,
     PasswordResetConfirmSerializer,
     RegisterSerializer,
@@ -50,7 +51,7 @@ from .serializers import (
     TokenSerializer,
     WorkspaceContextSerializer,
 )
-from .services import activate_context
+from .services import SIGN_IN_TILE_SESSION_KEY, activate_context
 from .tokens import email_verification_token, password_reset_token, user_from_uid
 
 logger = logging.getLogger(__name__)
@@ -118,17 +119,28 @@ class LoginView(ThrottledPublicView):
         description=(
             "Authenticates, then resolves the account's workspace contexts: exactly one candidate is entered; "
             "several leave `context` null with `context_status` selection_required (choose one with "
-            "PUT /me/context/); none gives no_access. `account_type` narrows the candidates when it matches "
-            "and never grants access."
+            "PUT /me/context/); none gives no_access. With `account_type` (the sign-in tile) the candidates "
+            "are that type's only: if the account holds none, the sign-in fails with invalid_credentials, "
+            "the same answer as a wrong password, and no session is created (D-052). The tile never grants access."
         ),
         request=LoginSerializer,
-        responses={200: LoginResponseSerializer, **PUBLIC_WRITE_ERRORS},
+        responses={200: SessionSerializer, **PUBLIC_WRITE_ERRORS},
     )
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         email = data["email"].strip().lower()
+
+        tile = data.get("account_type")
+        # With a tile, a wrong password and a tile the account doesn't hold get the
+        # same answer, so a failed attempt reveals neither which part was wrong nor
+        # which workspaces the account has.
+        failed = ApiError(
+            "invalid_credentials",
+            "Incorrect email, password or account type." if tile else "Incorrect email or password.",
+            status.HTTP_400_BAD_REQUEST,
+        )
 
         user = authenticate(request, email=email, password=data["password"])
         if user is None:
@@ -140,20 +152,26 @@ class LoginView(ThrottledPublicView):
                     status.HTTP_403_FORBIDDEN,
                 )
             logger.info("Sign-in failed (invalid credentials)")
-            raise ApiError("invalid_credentials", "Incorrect email or password.", status.HTTP_400_BAD_REQUEST)
+            raise failed
+
+        contexts = eligible_contexts(user)
+        candidates = [c for c in contexts if c.account_type == tile] if tile else contexts
+        if tile and not candidates:
+            # Checked before login(): no session is created.
+            logger.info("Sign-in refused (account type not held) user=%s", user.public_id)
+            raise failed
 
         login(request, user)
         # "Keep me signed in" keeps the session for SESSION_COOKIE_AGE; otherwise
         # it ends when the browser closes.
         request.session.set_expiry(settings.SESSION_COOKIE_AGE if data["remember"] else 0)
 
-        contexts = eligible_contexts(user)
-        preference = data.get("account_type")
-        preferred = [c for c in contexts if c.account_type == preference] if preference else []
-        candidates = preferred or contexts
         if len(candidates) == 1:
             # login() has just rotated the session ID.
             activate_context(request, candidates[0], rotate_session=False)
+        elif tile:
+            # Several workspaces of the chosen type: offer only those until one is entered.
+            request.session[SIGN_IN_TILE_SESSION_KEY] = tile
         active = request.workspace_context
         logger.info(
             "Sign-in succeeded user=%s workspace=%s contexts=%d",
@@ -161,9 +179,7 @@ class LoginView(ThrottledPublicView):
             active.account_type if active else "none",
             len(contexts),
         )
-        payload = session_payload(request)
-        payload["preference_matched"] = bool(preferred) if preference else None
-        return Response(payload)
+        return Response(session_payload(request))
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -330,7 +346,7 @@ class ContextListView(APIView):
     )
     def get(self, request):
         active = request.workspace_context
-        contexts = [context_data(c) for c in eligible_contexts(request.user)]
+        contexts = [context_data(c) for c in offered_contexts(request)]
         return Response({"active": active.id if active else None, "contexts": contexts})
 
 
@@ -363,7 +379,10 @@ class ContextView(APIView):
     def put(self, request):
         serializer = ContextSwitchSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        context = find_context(request.user, serializer.validated_data["context"])
+        wanted = serializer.validated_data["context"]
+        context = find_context(request.user, wanted)
+        if context is not None and context.id not in {c.id for c in offered_contexts(request)}:
+            context = None  # another type's workspace while choosing after a tile sign-in (D-052)
         if context is None:
             raise ApiError(
                 "context_not_found",

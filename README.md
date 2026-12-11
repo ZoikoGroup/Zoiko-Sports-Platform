@@ -614,7 +614,7 @@ Base path: `/api/v1/auth/`.
 | GET | `csrf/` | Sets the CSRF cookie |
 | GET | `config/` | Account types, configured federated providers, passkey availability, `session_remember_days` |
 | GET | `session/` | `{"authenticated": false}` or the session (below) |
-| POST | `login/` | `{email, password, account_type?, remember}` returns the session plus `preference_matched` |
+| POST | `login/` | `{email, password, account_type?, remember}` returns the session; a tile the account lacks fails as `invalid_credentials` (D-052) |
 | POST | `logout/` | Ends the session |
 | POST | `register/` | `{full_name, email, password}`, always `202` |
 | POST | `verify-email/` | `{uid, token}`: activates the account (single use) |
@@ -731,9 +731,11 @@ context, plus the Individual workspace. Then:
 - **none**: `no_access`, and the app says the account has no workspace yet.
 
 The tile picked on the sign-in page (Organization, Venue, Team / Club,
-Individual) is only a **preference**: it narrows the candidates when it matches
-one of the account's contexts and never grants one. Picking a tile the account
-lacks leads to the chooser with "This account doesn't have a ... workspace".
+Individual) **must match** (D-052): the candidates are that type's contexts only,
+and the tile never grants one. Picking a tile the account lacks fails on the
+login page exactly like a wrong password ("Incorrect email, password or account
+type."), so nothing reveals which part was wrong or which other workspaces the
+account has. Once inside, *Switch workspace* lists all of them.
 The last tile is remembered on the device.
 
 **Switching workspace** (the sidebar menu in the Organizer workspace, *Switch

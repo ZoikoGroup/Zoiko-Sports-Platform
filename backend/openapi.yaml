@@ -99,7 +99,10 @@ paths:
       description: 'Authenticates, then resolves the account''s workspace contexts:
         exactly one candidate is entered; several leave `context` null with `context_status`
         selection_required (choose one with PUT /me/context/); none gives no_access.
-        `account_type` narrows the candidates when it matches and never grants access.'
+        With `account_type` (the sign-in tile) the candidates are that type''s only:
+        if the account holds none, the sign-in fails with invalid_credentials, the
+        same answer as a wrong password, and no session is created (D-052). The tile
+        never grants access.'
       summary: Sign in
       tags:
       - auth
@@ -123,7 +126,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginResponse'
+                $ref: '#/components/schemas/Session'
           description: ''
         '400':
           content:
@@ -2465,7 +2468,7 @@ components:
         account_type:
           nullable: true
           description: |-
-            Preferred workspace (the sign-in tile). A preference only: it selects among the contexts the account's memberships grant and never grants one.
+            The sign-in tile. Required to match: the account must hold a workspace of this type, otherwise the sign-in fails exactly like a wrong password (D-052). It selects among the contexts the account's memberships grant and never grants one.
 
             * `organization` - Organization
             * `venue` - Venue
@@ -2480,43 +2483,6 @@ components:
       required:
       - email
       - password
-    LoginResponse:
-      type: object
-      description: '`authenticated` is always present; the other fields only when
-        it is true.'
-      properties:
-        authenticated:
-          type: boolean
-        user:
-          $ref: '#/components/schemas/SessionUser'
-        context:
-          allOf:
-          - $ref: '#/components/schemas/WorkspaceContext'
-          nullable: true
-        contexts:
-          type: array
-          items:
-            $ref: '#/components/schemas/WorkspaceContext'
-        context_status:
-          $ref: '#/components/schemas/ContextStatusEnum'
-        context_ended:
-          type: boolean
-          description: The previous context stopped being valid (membership or organization
-            ended).
-        permissions:
-          type: array
-          items:
-            type: string
-          description: Permission codes the active context's role grants (empty without
-            an organization context).
-        preference_matched:
-          type: boolean
-          nullable: true
-          description: Whether the preferred workspace matched a context; null without
-            a preference.
-      required:
-      - authenticated
-      - preference_matched
     NullEnum:
       enum:
       - null

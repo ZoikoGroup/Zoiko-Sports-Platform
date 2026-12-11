@@ -67,29 +67,32 @@ class LoginWorkspaceTests(AuthTestCase):
                 self.assertEqual(response.status_code, 200, response.data)
                 self.assertEqual(response.data["context"]["account_type"], account_type)
                 self.assertEqual(response.data["context"]["id"], context_id)
-                self.assertTrue(response.data["preference_matched"])
                 session = self.client.get(f"{API}/session/").data
                 self.assertTrue(session["authenticated"])
                 self.assertEqual(session["context"]["id"], context_id)
                 self.assertEqual(session["context_status"], "active")
                 self.post("logout", {})
 
-    def test_tile_without_membership_grants_nothing(self):
+    def test_tile_without_membership_is_refused_like_a_wrong_password(self):
         self.make_user("club@example.com", self.club)
-        response = self.login("club@example.com", "venue")
-        # Signed in, but the tile neither grants Venue nor picks a context on its own.
-        self.assertEqual(response.status_code, 200)
-        self.assertIsNone(response.data["context"])
-        self.assertFalse(response.data["preference_matched"])
-        self.assertEqual(response.data["context_status"], "selection_required")
-        self.assertEqual([c["account_type"] for c in response.data["contexts"]], ["club", "individual"])
-        self.assertEqual(self.client.get("/api/v1/me/context/").data["error"]["code"], "context_required")
+        wrong_tile = self.login("club@example.com", "venue")
+        wrong_password = self.login("club@example.com", "club", password="nope-nope-nope")
+        # D-052: not signed in, and nothing tells the caller which part was wrong
+        # or which workspaces the account has.
+        self.assertEqual(wrong_tile.status_code, 400)
+        tile_error, password_error = dict(wrong_tile.data["error"]), dict(wrong_password.data["error"])
+        tile_error.pop("request_id"), password_error.pop("request_id")
+        self.assertEqual(tile_error, password_error)
+        self.assertEqual(tile_error["code"], "invalid_credentials")
+        self.assertNotIn("club", str(wrong_tile.data).lower())
+        self.assertFalse(self.client.get(f"{API}/session/").data["authenticated"])
 
     def test_revoked_membership_does_not_grant_workspace(self):
         user = self.make_user("old@example.com", self.venue)
         Membership.objects.filter(user=user).update(status=Membership.Status.REVOKED)
-        response = self.login("old@example.com", "venue")
-        # The only context left (Individual) is entered; Venue is not offered.
+        self.assertEqual(self.login("old@example.com", "venue").data["error"]["code"], "invalid_credentials")
+        # The only context left is Individual; Venue is not offered.
+        response = self.login("old@example.com", "individual")
         self.assertEqual(response.data["context"]["account_type"], "individual")
         self.assertEqual([c["account_type"] for c in response.data["contexts"]], ["individual"])
 
