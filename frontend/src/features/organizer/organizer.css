@@ -4497,6 +4497,123 @@
   padding: 0 18px 10px;
 }
 
+/* The server capped the queue (P12.13): how many rows are shown, and how to narrow it. */
+.org-vr-queue__more {
+  margin: 0;
+  padding: 4px 18px 16px;
+  color: var(--org-ink-3);
+  font-size: 13.5px;
+}
+
+/* Set Up Readiness (P12.12): the checklist to keep, mark critical or add to. */
+.org-vr-setup__checks {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.org-vr-setup__checks legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.org-vr-setup__count {
+  color: var(--org-ink-3);
+  font-weight: 500;
+}
+
+.org-vr-setup__list {
+  display: grid;
+  max-height: 280px;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--org-border);
+  border-radius: 8px;
+  list-style: none;
+}
+
+.org-vr-setup__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 2px 10px 2px 12px;
+}
+
+.org-vr-setup__item + .org-vr-setup__item {
+  border-top: 1px solid var(--org-border);
+}
+
+.org-vr-setup__include {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.org-vr-setup__include span {
+  overflow-wrap: anywhere;
+}
+
+.org-vr-setup__critical {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--org-ink-3);
+  font-size: 13px;
+}
+
+.org-vr-setup__checks input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--org-link);
+}
+
+.org-vr-setup__add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.org-vr-setup__add input:not([type='checkbox']) {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--org-border-strong);
+  border-radius: 8px;
+  background: var(--org-surface);
+  color: var(--org-ink);
+  font-size: 15px;
+}
+
+.org-vr-setup__add input[aria-invalid='true'] {
+  border-color: var(--critical);
+}
+
+.org-vr-setup__none {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.org-vr-setup__none p {
+  margin: 0;
+}
+
 /* Fits its card: venue, event and place wrap; time, status and evidence stay on one line.
    Narrower than that, the card scrolls sideways (tablet); phones get cards (below). */
 .org-vr-table {
@@ -4864,6 +4981,21 @@ button.org-vr-attention__row:hover {
 
 .org-vr-checks li {
   align-items: center;
+  flex-wrap: wrap;
+}
+
+/* The organizer's review of a submitted check (accept, or send back with a reason). */
+.org-vr-review {
+  flex-basis: 100%;
+  display: grid;
+  gap: 8px;
+  padding-left: 32px;
+}
+
+.org-vr-review__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .org-vr-checks__icon {

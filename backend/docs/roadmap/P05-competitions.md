@@ -93,7 +93,7 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 - The rest of the original "read endpoints" scope moved on 2026-12-08: details, filters, events by date and venue choices to **P5.8**; participation endpoints to P5.4/P5.5; reference lists to P5.1; edition filters to P5.2 (if C01 keeps editions).
 
 ### P5.8 Details, filters, events by date, venue choices
-- **Built (2026-12-08), Stage 1 step 3:**
+- **Built (2026-12-08), step 3 of the 2026-12-08 order:**
   - `GET /api/v1/competitions/` gains filters `q` (name contains), `sport`, `status`, `region` (has an event there), and each competition now carries `event_count`, `first_event_at`, `last_event_at` (computed from its events: the page's dates until C02 adds the competition's own). The create response has the same shape.
   - `GET /api/v1/competitions/{id}/` (`competition.view`): one competition; another organization's is 404.
   - `GET /api/v1/events/?from=YYYY-MM-DD&to=YYYY-MM-DD` (`competition.view`): the organization's events across its competitions whose start, **in the event's own time zone**, falls in the range (both ends included, at most 92 days); optional `competition`, `region`, `status`; soonest first, cursor pages. A coarse UTC window keeps the `(competition, starts_at)` index useful before the exact local-date test (PostgreSQL `timezone()`).

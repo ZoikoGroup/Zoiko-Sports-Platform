@@ -1,6 +1,7 @@
 """Write operations of the readiness module (the public write interface).
 
 - open_readiness: the venue's checklist for an event (one per event and venue).
+- set_up_readiness: the organizer sets that checklist up for an upcoming event (P12.12, D-049).
 - submit_evidence / review_check: a check moves open → submitted → accepted, or
   back to the venue with changes requested (K5 default, D-047).
 - request_update: the event's organizer asks the venue to update its readiness.
@@ -42,6 +43,24 @@ class CheckSpec:
     shared: bool = True
     critical: bool = False
     due_at: datetime | None = None
+
+
+# The suggested checklist the organizer starts from (D-049, until C06 decides templates):
+# venue-safety items common to stadium events; the first three are safety-critical.
+SUGGESTED_CHECKS: tuple[CheckSpec, ...] = (
+    CheckSpec("Stadium safety certificate", critical=True),
+    CheckSpec("Fire safety inspection", critical=True),
+    CheckSpec("Emergency evacuation plan", critical=True),
+    CheckSpec("Medical and first-aid cover"),
+    CheckSpec("Stewarding plan"),
+    CheckSpec("Crowd management plan"),
+    CheckSpec("CCTV coverage review"),
+    CheckSpec("Floodlight test"),
+    CheckSpec("Pitch condition report"),
+    CheckSpec("Public address system test"),
+    CheckSpec("Accessibility provisions"),
+    CheckSpec("Spectator signage"),
+)
 
 
 def _invalid(field: str, message: str) -> ApiError:
@@ -118,6 +137,34 @@ def open_readiness(*, event: Any, checks: Sequence[CheckSpec], actor: Any = None
             organization_id=event.competition.organization.public_id,
         )
     return readiness, True
+
+
+def set_up_readiness(
+    *, event: Any, checks: Sequence[CheckSpec], actor: Any = None, now: datetime | None = None
+) -> tuple[VenueReadiness, bool]:
+    """The organizer sets up the venue's checklist for an upcoming event (P12.12, D-049).
+
+    Every check is shared with the organizer (the venue adds private ones itself, P12.5). The
+    event must be scheduled and not started (409 event_not_upcoming); due times must fall before
+    it starts. A second set-up returns the existing checklist unchanged, (existing, False).
+    """
+    now = _when(now)
+    if event.status != "scheduled" or event.starts_at <= now:
+        raise _conflict(
+            "event_not_upcoming", "Checklists can be set up only for scheduled events that have not started."
+        )
+    titles: set[str] = set()
+    specs = []
+    for spec in checks:
+        title = _title(spec.title, "checks")
+        if title.casefold() in titles:
+            raise _invalid("checks", f"“{title}” is listed twice.")
+        titles.add(title.casefold())
+        due_at = None if spec.due_at is None else to_utc(spec.due_at)
+        if due_at is not None and not now < due_at <= event.starts_at:
+            raise _invalid("due_at", "Choose a due time between now and the start of the event.")
+        specs.append(CheckSpec(title, shared=True, critical=spec.critical, due_at=due_at))
+    return open_readiness(event=event, checks=specs, actor=actor)
 
 
 def _locked(check: ReadinessCheck) -> ReadinessCheck:

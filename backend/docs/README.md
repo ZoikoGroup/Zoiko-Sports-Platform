@@ -27,13 +27,15 @@ Each fact has exactly one home; everything else links to it.
 | Fact | Its single home |
 |---|---|
 | Status of a work package (pending, in progress, done…) | Its phase file in [roadmap/](roadmap) |
-| Requirements, dependencies, order, acceptance criteria | The phase file |
+| Requirements, dependencies, acceptance criteria | The phase file |
+| Order of work (module by module, D-051) | [STATUS.md](STATUS.md), "Implementation order" |
 | Which project document specifies what; company decisions C01–C13; conflicts between documents and code | [specifications.md](specifications.md) |
 | Modules, API catalogue, database tables, security, integrations | [architecture.md](architecture.md) |
 | How a finished module works and where its code is | `backend/<module>/README.md` |
 | Exact API request and response shapes | [`backend/openapi.yaml`](../openapi.yaml) (generated; CI enforces it) |
 | Event contracts between modules | [contracts/events.md](contracts/events.md) (generated; CI enforces it) |
-| Which Organizer pages show live data | `frontend/src/features/organizer/api/endpoints.ts` (the on/off switch) |
+| Which Organizer pages show live data | `frontend/src/features/organizer/api/endpoints.ts` (the on/off switch); the Venue workspace uses `frontend/src/features/venue/api.ts` |
+| What each page design needs from the backend | [architecture.md](architecture.md), "What the built pages need from the backend" |
 | Decisions and assumptions | [decisions/](decisions) |
 | The shared test scenario | [golden-event.md](golden-event.md) |
 | Setup and how to run | The repository [README](../../README.md) |

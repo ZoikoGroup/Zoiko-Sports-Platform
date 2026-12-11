@@ -2,13 +2,13 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P8 | ⬜ Pending | B | P5, P6, P7 | C08 (was GB4) | Action Centre page, sidebar badge |
+| P8 | ⬜ Pending | B | P6, P7 | C08 (was GB4) | Action Centre page, sidebar badge |
 
 **Objective:** one definition of "what needs my attention", shared by every page.
 
 **Layer:** L5. **Track:** platform (B). The engine (P8.1, P8.3) is generic and can start while P6/P7 finish; each source plugs in as it lands.
 
-**Entry criteria:** P5, P6 and P7 merged (for the approval and acknowledgment sources).
+**Entry criteria:** P6 and P7 merged (for the approval and acknowledgment sources). Under D-051 P8 is step 6, with P12.14 (overdue readiness); P5 participation sources plug in at step 8.
 
 **Specified by:**
 - Doc 05, Action Center & Priority Rules:

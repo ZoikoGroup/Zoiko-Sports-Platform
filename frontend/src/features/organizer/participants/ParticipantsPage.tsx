@@ -5,7 +5,7 @@ import { StadiumIcon } from '../../../components/icons'
 import { emptyVenues } from '../api/empty'
 import { organizerApi } from '../api/organizerApi'
 import type { OrganizationType, ParticipantsData, ParticipationStatus, RegionId, VenuesData } from '../api/types'
-import { useParticipants, useVenues } from '../api/useOrganizerOverview'
+import { MAX_VENUES, useParticipants, useVenues } from '../api/useOrganizerOverview'
 import { AvailabilityContext, useAvailability } from '../components/availability'
 import { EmptyMessage, Metric, NotConnectedNotice, ResourceView } from '../components/DataState'
 import { FieldSelect } from '../components/FieldSelect'
@@ -641,7 +641,7 @@ function ParticipantsSkeleton() {
  * participation status, contacts and reviews arrive with participation (backend P5, P12.3).
  */
 export function ParticipantsPage() {
-  const venues = useVenues()
+  const venues = useVenues({ limit: MAX_VENUES })
   const participants = useParticipants()
   useDocumentTitle('Participating Organizations')
   const participation = participants.status === 'ready' ? participants.data : null

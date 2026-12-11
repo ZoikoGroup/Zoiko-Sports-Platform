@@ -43,7 +43,7 @@ Status: ✅ Confirmed · 🟡 Assumed · 📝 Proposed · ♻ Superseded
 | D-032 | [Self-service invitations wait for the permission engine](D-032-self-service-invites-later.md) | 🟡 Assumed | P2 | 2026-11-25 |
 | D-033 | [One short branch and one pull request per work package; squash merges](D-033-branch-and-merge-workflow.md) | 📝 Proposed | Stage 0 | 2026-11-26 |
 | D-034 | [Two development tracks: domain (A) and platform (B)](D-034-two-tracks.md) | 📝 Proposed | Stage 0 | 2026-11-26 |
-| D-035 | [Build P7's core during P6; move P12.1 and P12.2 before P9](D-035-parallel-p7-and-reorder-p12.md) | 📝 Proposed | Stage 0 | 2026-11-26 |
+| D-035 | [Build P7's core during P6; move P12.1 and P12.2 before P9](D-035-parallel-p7-and-reorder-p12.md) | ♻ Superseded by D-051 | Stage 0 | 2026-11-26 |
 | D-036 | [The demo seed stays one command for now](D-036-single-demo-seed.md) | 🟡 Assumed | Stage 0 | 2026-11-26 |
 | D-037 | [Browser tests run in GitHub CI](D-037-browser-tests-in-ci.md) | ✅ Confirmed | Stage 0 | 2026-11-26 |
 | D-038 | [The tracker is enforced on every pull request](D-038-tracker-enforced-on-pull-requests.md) | ✅ Confirmed | Stage 0 | 2026-11-26 |
@@ -57,3 +57,6 @@ Status: ✅ Confirmed · 🟡 Assumed · 📝 Proposed · ♻ Superseded
 | D-046 | [The database enforces data integrity, not only the application](D-046-database-integrity-rules.md) | ✅ Confirmed | P2–P4 (schema corrections) | 2026-11-26 |
 | D-047 | [Venue readiness built ahead of P5 on provisional defaults](D-047-venue-readiness-defaults.md) | 🟡 Assumed | P12 (P12.1), P5 (P5.2 subset) | 2026-11-27 |
 | D-048 | [The 16 close-out documents are the Phase 1 specification baseline](D-048-close-out-documents-baseline.md) | 🟡 Assumed | P5–P12 | 2026-12-04 |
+| D-049 | [Readiness checklist set-up on a suggested list, before templates are decided](D-049-checklist-setup-defaults.md) | 🟡 Assumed | P12 (P12.12) | 2026-12-10 |
+| D-050 | [The venue reads its own readiness and submits evidence, before C06](D-050-venue-readiness-workspace.md) | 🟡 Assumed | P12 (P12.11, P12.5 readiness part) | 2026-12-10 |
+| D-051 | [Build module by module from the page designs; backend starts per module on a go-ahead](D-051-module-by-module-order.md) | ✅ Confirmed | P5–P12 (order of work) | 2026-12-10 |

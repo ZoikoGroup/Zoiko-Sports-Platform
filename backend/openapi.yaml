@@ -1249,9 +1249,64 @@ paths:
       operationId: organizer_venues_retrieve
       description: 'Readiness of the venues hosting the acting organizer''s events:
         summary, queue, items needing attention, today''s activity and totals by region,
-        from one scoped read. Only checks the venue shared are included. Needs an
-        organization workspace whose role grants `readiness.view`.'
+        from one scoped read. Only checks the venue shared are included. `competition`
+        and `region` narrow the summary, queue, attention and activity alike (`regions`
+        follows `competition` only); `status` narrows the queue only; the queue holds
+        at most `limit` rows and `venues_total` counts every match. A queue row has
+        check counts; GET /api/v1/venue-readiness/{id}/ has the checks. Unknown parameters
+        answer 400. Needs an organization workspace whose role grants `readiness.view`.'
       summary: Venues & Readiness page
+      parameters:
+      - in: query
+        name: competition
+        schema:
+          type: string
+          format: uuid
+        description: One of the organizer's competitions.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+        description: The most queue rows to return (default 50, at most 200).
+      - in: query
+        name: region
+        schema:
+          enum:
+          - north_america
+          - south_america
+          - europe
+          - africa
+          - asia
+          - oceania
+          type: string
+          minLength: 1
+        description: |-
+          The event's region.
+
+          * `north_america` - North America
+          * `south_america` - South America
+          * `europe` - Europe
+          * `africa` - Africa
+          * `asia` - Asia
+          * `oceania` - Oceania
+      - in: query
+        name: status
+        schema:
+          enum:
+          - ready
+          - pending_review
+          - needs_attention
+          type: string
+          minLength: 1
+        description: |-
+          Queue rows with this status (the tab).
+
+          * `ready` - ready
+          * `pending_review` - pending_review
+          * `needs_attention` - needs_attention
       tags:
       - organizer
       security:
@@ -1262,6 +1317,315 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VenuesScreen'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/readiness-checks/{check_id}/evidence/:
+    post:
+      operationId: readiness_checks_evidence_create
+      description: 'The venue submits evidence for one of its own checks, shared or
+        private (P12.11): a title of 1 to 200 characters (file upload comes with P12.8).
+        The check goes to submitted, also after changes were requested; an accepted
+        check answers 409 `check_already_accepted`. Another venue''s check, or a cancelled
+        event''s, answers 404. Needs a venue workspace whose role grants `readiness.submit`.
+        Audited; the organizer sees a shared check as submitted on its Venues & Readiness
+        page.'
+      summary: Submit evidence for one of your venue's checks
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: check_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - readiness
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvidenceInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EvidenceInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EvidenceInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Evidence'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/readiness-checks/{check_id}/review/:
+    post:
+      operationId: readiness_checks_review_create
+      description: 'The event''s organizer reviews evidence the venue submitted for
+        a shared check: `{"accepted": true}` accepts it; `{"accepted": false, "note":
+        "…"}` sends it back with a reason (1 to 300 characters). Only a submitted
+        check can be reviewed (409 `check_not_submitted`). A private check or another
+        organizer''s check answers 404. Needs `readiness.review`. The venue sees the
+        outcome in its activity feed.'
+      summary: Accept a venue's readiness check, or send it back
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: check_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - readiness
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckReviewInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CheckReviewInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CheckReviewInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckReview'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/venue-readiness/:
+    post:
+      operationId: venue_readiness_create
+      description: 'Gives an upcoming event''s venue its checklist (P12.12): 1 to
+        100 checks with unique titles, each shared with the organizer and optionally
+        safety-critical, and an optional due time before the event starts. Answers
+        201 with the readiness; if the venue already has a checklist for the event,
+        200 with that one, unchanged. Another organizer''s event answers 404; a cancelled,
+        completed or started event 409 `event_not_upcoming`. Needs `readiness.setup`.
+        Audited; publishes `readiness.opened`.'
+      summary: Set up an event venue's readiness checklist
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      tags:
+      - readiness
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadinessSetupInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReadinessSetupInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReadinessSetupInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessDetail'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/venue-readiness/{readiness_id}/:
+    get:
+      operationId: venue_readiness_retrieve
+      description: 'The details panel of the Venues & Readiness page: the queue row''s
+        fields plus every check the venue shared, in checklist order (the queue itself
+        carries only counts). Needs an organization workspace whose role grants `readiness.view`;
+        another organizer''s readiness, or a cancelled event''s, answers 404.'
+      summary: One venue's readiness for one event, with its checks
+      parameters:
+      - in: path
+        name: readiness_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - readiness
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessDetail'
           description: ''
         '401':
           content:
@@ -1276,6 +1640,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Not allowed (permission_denied, csrf_failed, or a module-specific
             code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
   /api/v1/venue-readiness/{readiness_id}/update-requests/:
     post:
       operationId: venue_readiness_update_requests_create
@@ -1361,6 +1731,115 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: The Idempotency-Key was already used for a different request
             (idempotency_key_reused).
+  /api/v1/venue-readiness/setup-options/:
+    get:
+      operationId: venue_readiness_setup_options_retrieve
+      description: 'The Set Up Readiness dialog''s choices: the organization''s scheduled
+        events that have not started and whose venue has no checklist yet (soonest
+        first, at most 200), and the suggested checklist (D-049). Needs an organization
+        workspace whose role grants `readiness.setup`.'
+      summary: What a venue checklist can be set up for
+      tags:
+      - readiness
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessSetupOptions'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/venue/readiness/:
+    get:
+      operationId: venue_readiness_screen
+      description: The events the acting venue hosts (not cancelled), each with its
+        readiness status and check counts over every check, shared and private, plus
+        the latest update requests from organizers, message included. Needs a venue
+        workspace whose role grants `readiness.venue_view`.
+      summary: 'Venue: Readiness page'
+      tags:
+      - venue
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueReadinessScreen'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/venue/readiness/{readiness_id}/:
+    get:
+      operationId: venue_readiness_checklist
+      description: Every check of one event the acting venue hosts (shared and private),
+        with due times, the organizer's reasons and evidence counts, and every update
+        request about it. Another venue's readiness, or a cancelled event's, answers
+        404. Needs `readiness.venue_view`.
+      summary: 'Venue: one event''s checklist'
+      parameters:
+      - in: path
+        name: readiness_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - venue
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueReadinessDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
 components:
   schemas:
     AccountTypeEnum:
@@ -1487,24 +1966,6 @@ components:
       - passkeys_enabled
       - providers
       - session_remember_days
-    Check:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        title:
-          type: string
-        state:
-          $ref: '#/components/schemas/CheckStateEnum'
-        label:
-          type: string
-          description: Accepted, Submitted, Open, Changes requested or Overdue.
-      required:
-      - id
-      - label
-      - state
-      - title
     CheckCount:
       type: object
       properties:
@@ -1515,7 +1976,67 @@ components:
       required:
       - complete
       - total
+    CheckReview:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        readiness_id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/CheckReviewStateEnum'
+          readOnly: true
+        note:
+          type: string
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - id
+      - note
+      - readiness_id
+      - reviewed_at
+      - state
+      - title
+    CheckReviewInputRequest:
+      type: object
+      properties:
+        accepted:
+          type: boolean
+          description: True accepts the evidence; false sends the check back.
+        note:
+          type: string
+          default: ''
+          description: Why the venue must change it (required when not accepted; ignored
+            when accepted).
+          maxLength: 300
+      required:
+      - accepted
+    CheckReviewStateEnum:
+      enum:
+      - accepted
+      - changes_requested
+      type: string
+      description: |-
+        * `accepted` - accepted
+        * `changes_requested` - changes_requested
     CheckStateEnum:
+      enum:
+      - submitted
+      type: string
+      description: '* `submitted` - submitted'
+    CheckViewStateEnum:
       enum:
       - complete
       - pending
@@ -1593,6 +2114,17 @@ components:
       required:
       - name
       - sport
+    CompetitionOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - id
+      - name
     CompetitionStatusEnum:
       enum:
       - planned
@@ -1817,6 +2349,49 @@ components:
         * `scheduled` - Scheduled
         * `completed` - Completed
         * `cancelled` - Cancelled
+    Evidence:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        check_id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        check_state:
+          allOf:
+          - $ref: '#/components/schemas/CheckStateEnum'
+          readOnly: true
+          description: |-
+            Always submitted.
+
+            * `submitted` - submitted
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - check_id
+      - check_state
+      - created_at
+      - id
+      - title
+    EvidenceInputRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: What the venue provides, e.g. 'Fire NOC 2026, valid to 31 March
+            2027'.
+          maxLength: 200
+      required:
+      - title
     InvitationOrganization:
       type: object
       properties:
@@ -2087,6 +2662,147 @@ components:
       - message
       - request_id
       - retry_after
+    ReadinessCheckCount:
+      type: object
+      properties:
+        complete:
+          type: integer
+        total:
+          type: integer
+      required:
+      - complete
+      - total
+    ReadinessCheckItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        state:
+          $ref: '#/components/schemas/CheckViewStateEnum'
+        label:
+          type: string
+          description: Accepted, Submitted, Open, Changes requested or Overdue.
+      required:
+      - id
+      - label
+      - state
+      - title
+    ReadinessDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The readiness record (one venue for one event).
+        venue_id:
+          type: string
+          format: uuid
+        venue:
+          type: string
+        event_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        competition_id:
+          type: string
+          format: uuid
+        competition:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2.
+        region:
+          type: string
+        time_zone:
+          type: string
+          description: The event's IANA time zone.
+        starts_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        evidence_items:
+          type: integer
+          description: Evidence the venue submitted for its shared checks.
+        checks:
+          allOf:
+          - $ref: '#/components/schemas/ReadinessCheckCount'
+          nullable: true
+          description: Null when the venue shares no checks.
+        issue:
+          type: string
+          nullable: true
+          description: Why it needs attention.
+        check_list:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReadinessCheckItem'
+          description: Shared checks only, in checklist order.
+      required:
+      - check_list
+      - checks
+      - city
+      - competition
+      - competition_id
+      - country
+      - event
+      - event_id
+      - evidence_items
+      - id
+      - issue
+      - region
+      - starts_at
+      - status
+      - time_zone
+      - venue
+      - venue_id
+    ReadinessSetupInputRequest:
+      type: object
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SetupCheckInputRequest'
+          maxItems: 100
+          minItems: 1
+        due_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When every check is due (optional).
+      required:
+      - checks
+      - event_id
+    ReadinessSetupOptions:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/SetupEvent'
+          description: Upcoming events whose venue has no checklist yet, soonest first
+            (at most 200).
+        events_total:
+          type: integer
+          description: All such events, including any beyond the first 200.
+        suggested_checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SuggestedCheck'
+          description: The suggested checklist (D-049).
+      required:
+      - events
+      - events_total
+      - suggested_checks
     Region:
       type: object
       properties:
@@ -2134,6 +2850,31 @@ components:
       - email
       - full_name
       - password
+    Request:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        readiness_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        organizer:
+          type: string
+        message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - event
+      - id
+      - message
+      - organizer
+      - readiness_id
     Session:
       type: object
       description: '`authenticated` is always present; the other fields only when
@@ -2180,6 +2921,57 @@ components:
       - email
       - full_name
       - id
+    SetupCheckInputRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        critical:
+          type: boolean
+          default: false
+      required:
+      - title
+    SetupEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        competition_id:
+          type: string
+          format: uuid
+        competition:
+          type: string
+        venue_id:
+          type: string
+          format: uuid
+        venue:
+          type: string
+        city:
+          type: string
+        region:
+          type: string
+        time_zone:
+          type: string
+          description: The event's IANA time zone.
+        starts_at:
+          type: string
+          format: date-time
+      required:
+      - city
+      - competition
+      - competition_id
+      - id
+      - name
+      - region
+      - starts_at
+      - time_zone
+      - venue
+      - venue_id
     SeverityEnum:
       enum:
       - high
@@ -2206,6 +2998,16 @@ components:
         * `ready` - ready
         * `pending_review` - pending_review
         * `needs_attention` - needs_attention
+    SuggestedCheck:
+      type: object
+      properties:
+        title:
+          type: string
+        critical:
+          type: boolean
+      required:
+      - critical
+      - title
     Summary:
       type: object
       properties:
@@ -2317,13 +3119,7 @@ components:
           type: string
           nullable: true
           description: Why it needs attention.
-        check_list:
-          type: array
-          items:
-            $ref: '#/components/schemas/Check'
-          description: Shared checks only, in checklist order.
       required:
-      - check_list
       - checks
       - city
       - competition
@@ -2340,6 +3136,114 @@ components:
       - time_zone
       - venue
       - venue_id
+    VenueCheck:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        state:
+          $ref: '#/components/schemas/CheckViewStateEnum'
+        label:
+          type: string
+          description: Accepted, Submitted, Open, Changes requested or Overdue.
+        critical:
+          type: boolean
+        shared:
+          type: boolean
+          description: 'False: private to the venue; the organizer never sees it.'
+        note:
+          type: string
+          description: The organizer's reason when changes were requested, else empty.
+        due_at:
+          type: string
+          format: date-time
+          nullable: true
+        submitted_at:
+          type: string
+          format: date-time
+          nullable: true
+        evidence_items:
+          type: integer
+        can_submit:
+          type: boolean
+          description: False once the organizer accepted it.
+      required:
+      - can_submit
+      - critical
+      - due_at
+      - evidence_items
+      - id
+      - label
+      - note
+      - shared
+      - state
+      - submitted_at
+      - title
+    VenueCheckCount:
+      type: object
+      properties:
+        complete:
+          type: integer
+        total:
+          type: integer
+      required:
+      - complete
+      - total
+    VenueEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The readiness record (this venue for one event).
+        event_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        competition:
+          type: string
+        organizer:
+          type: string
+          description: The organization running the event.
+        city:
+          type: string
+        time_zone:
+          type: string
+          description: The event's IANA time zone.
+        starts_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        checks:
+          allOf:
+          - $ref: '#/components/schemas/VenueCheckCount'
+          nullable: true
+          description: Every check, shared and private; null without checks.
+        to_do:
+          type: integer
+          description: 'Checks waiting for the venue: open or changes requested.'
+        issue:
+          type: string
+          nullable: true
+          description: Why it needs attention.
+      required:
+      - checks
+      - city
+      - competition
+      - event
+      - event_id
+      - id
+      - issue
+      - organizer
+      - starts_at
+      - status
+      - time_zone
+      - to_do
     VenueOption:
       type: object
       properties:
@@ -2359,6 +3263,117 @@ components:
       - country
       - id
       - name
+    VenueReadinessDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The readiness record (this venue for one event).
+        event_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        competition:
+          type: string
+        organizer:
+          type: string
+          description: The organization running the event.
+        city:
+          type: string
+        time_zone:
+          type: string
+          description: The event's IANA time zone.
+        starts_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        checks:
+          allOf:
+          - $ref: '#/components/schemas/VenueCheckCount'
+          nullable: true
+          description: Every check, shared and private; null without checks.
+        to_do:
+          type: integer
+          description: 'Checks waiting for the venue: open or changes requested.'
+        issue:
+          type: string
+          nullable: true
+          description: Why it needs attention.
+        check_list:
+          type: array
+          items:
+            $ref: '#/components/schemas/VenueCheck'
+          description: Every check, in checklist order.
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
+          description: Every update request about this event, newest first.
+      required:
+      - check_list
+      - checks
+      - city
+      - competition
+      - event
+      - event_id
+      - id
+      - issue
+      - organizer
+      - requests
+      - starts_at
+      - status
+      - time_zone
+      - to_do
+    VenueReadinessScreen:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        venue:
+          type: string
+          description: The acting venue's name.
+        summary:
+          $ref: '#/components/schemas/VenueSummary'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/VenueEvent'
+          description: Soonest first; at most 200.
+        events_total:
+          type: integer
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
+          description: Newest first; at most 10.
+      required:
+      - events
+      - events_total
+      - generated_at
+      - requests
+      - summary
+      - venue
+    VenueSummary:
+      type: object
+      properties:
+        total:
+          type: integer
+          description: Events the venue hosts that have a checklist.
+        ready:
+          type: integer
+        pending_review:
+          type: integer
+        needs_attention:
+          type: integer
+      required:
+      - needs_attention
+      - pending_review
+      - ready
+      - total
     VenuesScreen:
       type: object
       properties:
@@ -2366,11 +3381,17 @@ components:
           type: string
           format: date-time
         summary:
-          $ref: '#/components/schemas/Summary'
+          allOf:
+          - $ref: '#/components/schemas/Summary'
+          description: Follows `competition` and `region`, not `status`.
         venues:
           type: array
           items:
             $ref: '#/components/schemas/Venue'
+          description: Soonest event first; at most `limit` rows.
+        venues_total:
+          type: integer
+          description: Queue rows matching the filters, before `limit`.
         attention:
           type: array
           items:
@@ -2384,13 +3405,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Region'
+          description: Follows `competition` only, so regions can be compared.
+        competitions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompetitionOption'
+          description: 'Every competition in the queue, by name: the Competition filter''s
+            options.'
       required:
       - activity
       - attention
+      - competitions
       - generated_at
       - regions
       - summary
       - venues
+      - venues_total
     VersionConflict:
       type: object
       properties:

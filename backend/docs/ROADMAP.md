@@ -22,13 +22,13 @@ Status: ⬜ Pending · 🔄 In progress · 👀 In review · ✅ Done · ⛔ Blo
 | P3 | [Permissions and audit trail](roadmap/P03-permissions-audit.md) | ✅ Done | 9 / 9 | A | P2 | D-039, D-042, D-043, D-045 (GP1 assumed) | Secures every later endpoint |
 | P4 | [Event backbone](roadmap/P04-event-backbone.md) | ✅ Done | 5 / 5 | B | P1 | D-040, D-041, D-044 | Recent Updates; reliable side effects for P5–P12 |
 | P5 | [Competitions and event participation](roadmap/P05-competitions.md) | 🔄 In progress | 0 / 8 | A | P3, P4 | C01, C02 (was GD3, K3) | Competitions & Events page |
-| P6 | [Fixtures, schedule revisions and approvals](roadmap/P06-fixtures-approvals.md) | ⬜ Pending | 0 / 6 | A | P5 | C01, C06 (was K4, D08) | Fixtures & Schedule page; venue and club responses |
-| P7 | [Notifications and acknowledgments](roadmap/P07-notifications.md) | ⬜ Pending | 0 / 5 | B | P6 (core: P4 + P6 event formats, see D-035) | C07 (was GI2, GB3, GB6) | Notifications bell |
-| P8 | [Work items: the Action Centre engine](roadmap/P08-action-centre.md) | ⬜ Pending | 0 / 5 | B | P5, P6, P7 | C08 (was GB4) | Action Centre page, sidebar badge |
+| P6 | [Fixtures, schedule revisions and approvals](roadmap/P06-fixtures-approvals.md) | ⬜ Pending | 0 / 6 | A | P5 (`Competition`, `Event`: built) | C01, C06 (was K4, D08) | Fixtures & Schedule page; venue and club responses |
+| P7 | [Notifications and acknowledgments](roadmap/P07-notifications.md) | ⬜ Pending | 0 / 5 | B | P4 (before P6 under D-051) | C07 (was GI2, GB3, GB6) | Notifications bell |
+| P8 | [Work items: the Action Centre engine](roadmap/P08-action-centre.md) | ⬜ Pending | 0 / 5 | B | P6, P7 | C08 (was GB4) | Action Centre page, sidebar badge |
 | P9 | [Overview analytics and search](roadmap/P09-overview-search.md) | ⬜ Pending | 0 / 3 | B | P8 | C08 (KPI definitions, Doc 06) | Overview page, top-bar search |
 | P10 | [Live updates and performance](roadmap/P10-realtime-performance.md) | ⬜ Pending | 0 / 4 | B | P9 | Which events update live | Live page updates |
 | P11 | [Production hardening and release](roadmap/P11-production-readiness.md) | ⬜ Pending | 0 / 8 | A + B | P1–P10 | C04, C09, C10, C11, C12 (was GI5, SLOs, D09) | Controlled live pilot (gates G3/G4) |
-| P12 | [Remaining Phase 1 modules](roadmap/P12-remaining-modules.md) | 🔄 In progress | 1 / 15 | A + B | P11 (or earlier on staging) | One per module | Remaining sidebar pages and workspaces |
+| P12 | [Remaining Phase 1 modules](roadmap/P12-remaining-modules.md) | 🔄 In progress | 1 / 15 | A + B | Per module (D-051) | One per module | Remaining sidebar pages and workspaces |
 | P13 | [Later-phase platform](roadmap/P13-later-platform.md) | ⬜ Pending | 0 / 5 | — | Each module's master specification | Per module | Platform beyond Phase 1 |
 
 ## Recently completed

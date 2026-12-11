@@ -294,6 +294,7 @@ SPECTACULAR_SETTINGS = {
         "InvitationStateEnum": "organizations.api.serializers.INVITATION_STATES",
         # Two "status" choice sets: keep the venue readiness name stable, name the competition's.
         "StatusEnum": "readiness.selectors.STATUSES",
+        "CheckViewStateEnum": "readiness.selectors.CHECK_VIEW_STATES",
         "CompetitionStatusEnum": "competitions.models.CompetitionStatus",
     },
 }

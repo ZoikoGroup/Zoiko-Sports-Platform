@@ -2,13 +2,13 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P6 | ⬜ Pending | A | P5 | C01, C06 (was K4, D08) | Fixtures & Schedule page; venue and club responses |
+| P6 | ⬜ Pending | A | P5 (`Competition`, `Event`: built) | C01, C06 (was K4, D08) | Fixtures & Schedule page; venue and club responses |
 
 **Objective:** the core promise: who proposed a change, who approved it, and which version is current.
 
 **Layer:** L4. **Track:** domain (A). Fixtures belong to events (P5 tables), so P5 and P6 stay in order with the same owner.
 
-**Entry criteria:** P5 merged.
+**Entry criteria:** P5's `Competition` and `Event` tables (merged). Under D-051 P6 is step 5, before the rest of P5 (step 11): fixtures attach to the existing `Event`; P6.6 (venue and club responses) is built with the workspaces in step 10.
 
 **Specified by:**
 - Doc 02, Fixtures & Schedule:

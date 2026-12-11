@@ -1,12 +1,12 @@
 import { ArrowRight, CalendarDays, ChartColumn, CircleCheck, ClipboardCheck, Clock, Ellipsis, Plus, Radio, RefreshCw, TriangleAlert, UsersRound, type LucideIcon } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../auth/AuthContext'
 import { hasPermission } from '../../../auth/roles'
 import { StadiumIcon } from '../../../components/icons'
 import { emptyVenues } from '../api/empty'
 import type { EventDayData, ReadinessStatus, VenueReadiness, VenuesData } from '../api/types'
-import { useEventDay, useVenues } from '../api/useOrganizerOverview'
+import { MAX_VENUES, useEventDay, useReadinessDetail, useVenues } from '../api/useOrganizerOverview'
 import { useAvailability } from '../components/availability'
 import { EmptyMessage, NotConnectedNotice, ResourceView } from '../components/DataState'
 import { FieldSelect } from '../components/FieldSelect'
@@ -397,7 +397,6 @@ function EventDayView({ data, refresh, coordination }: ViewProps) {
   const live = useAvailability() === 'live'
   const { session } = useAuth()
   const canRequest = hasPermission(session, 'readiness.request_update')
-  const { state: refreshState, refreshNow } = useAutoRefresh(refresh, live)
   const eventsHeading = useRef<HTMLHeadingElement>(null)
   const hubHeading = useRef<HTMLHeadingElement>(null)
 
@@ -418,6 +417,15 @@ function EventDayView({ data, refresh, coordination }: ViewProps) {
   const rows = useMemo(() => data.venues.filter((v) => region === 'all' || v.region === region), [data.venues, region])
   const today = eventsToday(rows, now)
   const selected = pickEvent(rows, params.get('event'), now)
+  // The selected event's checks (submitted ones become review decisions) come from its details read.
+  const detail = useReadinessDetail(selected?.id ?? null)
+  const selectedWithChecks = detail.record ?? selected
+  const refreshDetail = detail.refresh
+  const refreshAll = useCallback(
+    async (options?: { quiet?: boolean }) => (await Promise.all([refresh(options), refreshDetail({ quiet: true })]))[0],
+    [refresh, refreshDetail],
+  )
+  const { state: refreshState, refreshNow } = useAutoRefresh(refreshAll, live)
   const next = nextEventAfterToday(rows, now)
   const tabParam = params.get('tab')
   const tab: EventTab = isEventTab(tabParam) ? tabParam : 'today'
@@ -509,8 +517,14 @@ function EventDayView({ data, refresh, coordination }: ViewProps) {
           <RunOfShow event={selected} milestones={milestones} onViewTimeline={() => showEvents({ tab: 'timeline' })} />
         </div>
         <div className="org-ed__side">
-          <Decisions event={selected} items={decisionsFor(selected, data.attention)} canRequest={canRequest} coordinationLive={coordination !== null} />
-          <Checklist event={selected} venue={venueChecks(selected)} />
+          <Decisions
+            event={selected}
+            items={decisionsFor(selectedWithChecks, data.attention)}
+            canRequest={canRequest}
+            canReview={hasPermission(session, 'readiness.review')}
+            coordinationLive={coordination !== null}
+          />
+          <Checklist event={selected} venue={venueChecks(selectedWithChecks)} />
         </div>
         <div className="org-ed__hub">
           <CoordinationHub onIncidents={() => showEvents({ tab: 'incidents' })} headingRef={hubHeading} />
@@ -551,7 +565,9 @@ function EventDaySkeleton() {
  * sessions, milestones and exceptions arrive with backend P12.2.
  */
 export function EventDayPage() {
-  const venues = useVenues()
+  const { region } = useOrganizerShell()
+  // Every event of the workspace's region (up to the server's largest queue), soonest first.
+  const venues = useVenues({ region, limit: MAX_VENUES })
   const eventDay = useEventDay()
   useDocumentTitle('Event-Day Coordination')
   const coordination = eventDay.status === 'ready' ? eventDay.data : null

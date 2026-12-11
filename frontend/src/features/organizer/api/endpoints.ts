@@ -5,13 +5,15 @@
  * Until then it is `null`: the matching screen shows its "not connected" state and
  * the action reports that it is not available; nothing is simulated in the browser.
  *
- * Connected: Venues & Readiness (backend P12.1, decision D-047). The Event-Day page also
+ * Connected: Venues & Readiness (backend P12.1, decision D-047; filters, totals and the details
+ * read per readiness record from P12.13). The Event-Day page also
  * reads `venues` (events, start times, readiness) until `eventDay` exists (backend P12.2), and
  * Participating Organizations lists the venues from `venues` until `participants` exists.
  * `createCompetition` and `createEvent` are connected (backend P5.6), and the Create Event form
  * reads its choices from `competitionOptions` and `venueOptions` (P5.8). The Competitions
  * page's list waits for its screen endpoint (P5.7). `eventsByDate` (P5.8) lists the
  * organizer's events by local date; the Event-Day page connects to it next.
+ * `readinessSetupOptions` and `setUpReadiness` give an upcoming event's venue its checklist (P12.12).
  *
  * To connect a screen: set its entry, and if the agreed response differs from
  * the view model in types.ts, map it in organizerApi.ts.
@@ -24,7 +26,10 @@ interface OrganizerEndpoints {
   actionCenter: Operation | null
   competitions: Operation | null
   fixtures: Operation | null
-  venues: Operation | null
+  /** The Venues & Readiness screen for a query string ("" or "?region=europe&…"). */
+  venues: OperationFor<[query: string]> | null
+  /** One venue's readiness for one event, with its shared checks (the details panel). */
+  readinessDetail: OperationFor<[readinessId: string]> | null
   /** Event-day coordination: sessions, run of show, exceptions (backend P12.2, not built yet). */
   eventDay: Operation | null
   /** Participating organizations, reviews and their activity (backend P5 participation, P12.3; not built yet). */
@@ -44,6 +49,11 @@ interface OrganizerEndpoints {
   discardFixtureChange: OperationFor<[fixtureId: string]> | null
   // Venues & Readiness actions (venue readiness module, backend P12.1).
   requestReadinessUpdate: OperationFor<[readinessId: string]> | null
+  // The organizer accepts a submitted check or sends it back (backend P12.10).
+  reviewReadinessCheck: OperationFor<[checkId: string]> | null
+  // The organizer sets up an upcoming event venue's checklist, and the choices its form offers (backend P12.12).
+  readinessSetupOptions: Operation | null
+  setUpReadiness: Operation | null
   // Participating Organizations actions (backend P5.4 and P12.3, not built yet).
   addParticipantOrganization: Operation | null
   inviteParticipant: Operation | null
@@ -54,7 +64,11 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
   actionCenter: null,
   competitions: null,
   fixtures: null,
-  venues: { method: 'GET', path: '/api/v1/organizer/venues/' },
+  venues: (query) => ({ method: 'GET', path: `/api/v1/organizer/venues/${query}` }),
+  readinessDetail: (readinessId) => ({
+    method: 'GET',
+    path: `/api/v1/venue-readiness/${encodeURIComponent(readinessId)}/`,
+  }),
   eventDay: null,
   participants: null,
   createCompetition: { method: 'POST', path: '/api/v1/competitions/' },
@@ -78,6 +92,12 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
     method: 'POST',
     path: `/api/v1/venue-readiness/${encodeURIComponent(readinessId)}/update-requests/`,
   }),
+  reviewReadinessCheck: (checkId) => ({
+    method: 'POST',
+    path: `/api/v1/readiness-checks/${encodeURIComponent(checkId)}/review/`,
+  }),
+  readinessSetupOptions: { method: 'GET', path: '/api/v1/venue-readiness/setup-options/' },
+  setUpReadiness: { method: 'POST', path: '/api/v1/venue-readiness/' },
   addParticipantOrganization: null,
   inviteParticipant: null,
 }

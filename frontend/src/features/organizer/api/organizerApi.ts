@@ -1,7 +1,15 @@
 import { newIdempotencyKey } from '../../../api/client'
 import { call, type OperationFor } from '../../../api/resource'
 import { ORGANIZER_ENDPOINTS as API } from './endpoints'
-import { toVenuesData, type VenuesResponse } from './venuesMapping'
+import {
+  toReadinessDetail,
+  toReadinessSetupOptions,
+  toVenuesData,
+  venuesQuery,
+  type ReadinessDetailResponse,
+  type ReadinessSetupOptionsResponse,
+  type VenuesResponse,
+} from './venuesMapping'
 import type {
   ActionCenterData,
   CompetitionOption,
@@ -12,13 +20,17 @@ import type {
   NewCompetition,
   NewCompetitionEvent,
   NewFixture,
+  NewReadinessSetup,
   NewParticipantOrganization,
   OrganizerOverview,
   ParticipantInvite,
   ParticipantsData,
   PublishInput,
+  ReadinessSetupOptions,
   VenueOption,
+  VenueReadiness,
   VenuesData,
+  VenuesFilters,
 } from './types'
 
 /** A cursor page of the API (platform convention: backend/platform_core/pagination.py). */
@@ -47,8 +59,12 @@ export const organizerApi = {
   actionCenter: (signal?: AbortSignal) => call<ActionCenterData>(API.actionCenter, undefined, { signal }),
   competitions: (signal?: AbortSignal) => call<CompetitionsData>(API.competitions, undefined, { signal }),
   fixtures: (signal?: AbortSignal) => call<FixturesData>(API.fixtures, undefined, { signal }),
-  venues: (signal?: AbortSignal): Promise<VenuesData> =>
-    call<VenuesResponse>(API.venues, undefined, { signal }).then(toVenuesData),
+  /** Venues & Readiness for one choice of filters (totals follow them, backend P12.13). */
+  venues: (filters: VenuesFilters = {}, signal?: AbortSignal): Promise<VenuesData> =>
+    call<VenuesResponse>(at(API.venues, venuesQuery(filters)), undefined, { signal }).then(toVenuesData),
+  /** One venue's readiness for one event with its checks: the details panel (backend P12.13). */
+  readinessDetail: (readinessId: string, signal?: AbortSignal): Promise<VenueReadiness> =>
+    call<ReadinessDetailResponse>(at(API.readinessDetail, readinessId), undefined, { signal }).then(toReadinessDetail),
   eventDay: (signal?: AbortSignal) => call<EventDayData>(API.eventDay, undefined, { signal }),
   participants: (signal?: AbortSignal) => call<ParticipantsData>(API.participants, undefined, { signal }),
 
@@ -104,6 +120,26 @@ export const organizerApi = {
   /** Asks the venue to update its readiness (it appears in the venue's activity feed). One key per submission. */
   requestReadinessUpdate: (readinessId: string, message: string) =>
     call<unknown>(at(API.requestReadinessUpdate, readinessId), { message }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** Accepts a venue's submitted check, or sends it back with a reason (the venue's feed shows it). One key per submission. */
+  reviewReadinessCheck: (checkId: string, review: { accepted: boolean; note?: string }) =>
+    call<unknown>(at(API.reviewReadinessCheck, checkId), { accepted: review.accepted, note: review.note ?? '' }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** The events a venue checklist can be set up for, and the suggested checks (backend P12.12). */
+  readinessSetupOptions: (signal?: AbortSignal): Promise<ReadinessSetupOptions> =>
+    call<ReadinessSetupOptionsResponse>(API.readinessSetupOptions, undefined, { signal }).then(toReadinessSetupOptions),
+  /**
+   * Gives an upcoming event's venue its checklist (backend P12.12); resolves with the readiness,
+   * or the existing one if the venue already had a checklist for that event. One key per submission.
+   */
+  setUpReadiness: (input: NewReadinessSetup): Promise<VenueReadiness> =>
+    call<ReadinessDetailResponse>(
+      API.setUpReadiness,
+      {
+        event_id: input.eventId,
+        checks: input.checks.map(({ title, critical }) => ({ title: title.trim(), critical })),
+        due_at: input.dueAt,
+      },
+      { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ).then(toReadinessDetail),
 
   /** Adds an organization reference to the organizer's directory. One key per submission. */
   addParticipantOrganization: (input: NewParticipantOrganization) =>

@@ -2,13 +2,13 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P7 | ⬜ Pending | B | P6 (core: P4 + P6 event formats, see D-035) | C07 (was GI2, GB3, GB6) | Notifications bell |
+| P7 | ⬜ Pending | B | P4 (before P6 under D-051) | C07 (was GI2, GB3, GB6) | Notifications bell |
 
 **Objective:** a delivered message is never treated as a confirmed one.
 
 **Layer:** L4. **Track:** platform (B).
 
-**Entry criteria:** P6 merged (approved roadmap). D-035 proposes building P7.1–P7.4 during P6, against the event formats P6 publishes first, and connecting them when P6 merges. Until D-035 is confirmed, wait for P6.
+**Entry criteria:** P4 merged. Under D-051 P7 is step 4, after Team & Access (P12.3, step 3) and before P6 (step 5): invitation notices come first; fixture and Action Center events plug in as those modules land.
 
 **Specified by:**
 - Doc 04, Notifications & Acknowledgments:

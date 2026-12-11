@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | 📝 Proposed |
+| Status | ♻ Superseded by D-051 |
 | Date | 2026-11-26 |
 | Decided by | Engineering |
 | Phase | Stage 0 |
@@ -19,3 +19,6 @@ P7.1–P7.4 are built against the event formats P6 publishes first and connected
 ## Consequences
 
 Changes two entry criteria of the approved roadmap; needs the project lead's approval.
+
+Replaced by D-051 on 2026-12-10: the order is now module by module (P7 before P6; P12.2 with
+the workspaces, after P9).

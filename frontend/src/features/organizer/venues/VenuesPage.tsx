@@ -4,6 +4,7 @@ import {
   ChevronRight,
   CircleCheck,
   ClipboardCheck,
+  ClipboardPlus,
   Clock,
   Ellipsis,
   FileSearch,
@@ -24,7 +25,7 @@ import { StadiumIcon } from '../../../components/icons'
 import { emptyVenues } from '../api/empty'
 import { organizerApi } from '../api/organizerApi'
 import type { ReadinessStatus, RegionId, VenueActivityItem, VenueAttentionItem, VenueReadiness, VenueSummary, VenuesData } from '../api/types'
-import { useVenues } from '../api/useOrganizerOverview'
+import { useReadinessDetail, useVenues } from '../api/useOrganizerOverview'
 import { useAvailability } from '../components/availability'
 import { EmptyMessage, Metric, NotConnectedNotice, ResourceView } from '../components/DataState'
 import { FieldSelect } from '../components/FieldSelect'
@@ -41,9 +42,9 @@ import {
   READINESS_LABELS,
   READINESS_STATUSES,
   regionGroupTotals,
-  summarize,
   venueTone,
 } from './readiness'
+import { SetUpReadinessDialog, type ReadinessSetupSubmission } from './SetUpReadinessDialog'
 import { useAutoRefresh, type RefreshState } from './useAutoRefresh'
 import { VenueDrawer } from './VenueDrawer'
 
@@ -116,10 +117,12 @@ function SummaryCards({ summary }: { summary: VenueSummary | null }) {
 }
 
 interface QueueProps {
-  /** The rows the Competition and Region filters select (the status tab narrows them further). */
+  /** The rows all three filters select, soonest first, as many as the server returns. */
   venues: VenueReadiness[]
-  /** Every row, for the Competition filter's options. */
-  allVenues: VenueReadiness[]
+  /** How many rows match the filters (more than `venues` when the server capped the queue). */
+  venuesTotal: number
+  /** The Competition filter's options: every competition in the queue. */
+  competitions: { id: string; name: string }[]
   summary: VenueSummary | null
   status: ReadinessStatus | null
   competition: string | null
@@ -133,29 +136,27 @@ interface QueueProps {
   onOpen: (venue: VenueReadiness, request?: boolean) => void
   /** The active role may ask venues for an update (session permissions, D-045). */
   canRequest: boolean
+  /** Opens Set Up Readiness, when the active role may set checklists up (backend P12.12). */
+  onSetUp: (() => void) | null
   headingRef: RefObject<HTMLHeadingElement | null>
 }
 
 function ReadinessQueue(props: QueueProps) {
-  const { venues, allVenues, summary, status, competition, region, onStatus, onCompetition, onRegion, onViewAll, onOpen, canRequest, headingRef } = props
+  const { venues: rows, venuesTotal, summary, status, competition, region, onStatus, onCompetition, onRegion, onViewAll, onOpen, canRequest, headingRef } = props
   const [expanded, setExpanded] = useState(false)
   const live = useAvailability() === 'live'
 
   const competitions = useMemo(() => {
-    const byId = new Map<string, string>()
-    for (const v of allVenues) byId.set(v.competitionId, v.competition)
-    if (competition && !byId.has(competition)) byId.set(competition, 'Selected competition')
-    return [...byId].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))
-  }, [allVenues, competition])
+    const options = props.competitions.map(({ id, name }) => ({ value: id, label: name }))
+    if (competition && !options.some((o) => o.value === competition)) options.push({ value: competition, label: 'Selected competition' })
+    return options
+  }, [props.competitions, competition])
 
-  const rows = useMemo(
-    () => venues.filter((v) => !status || v.status === status).sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
-    [venues, status],
-  )
   const canExpand = rows.length > PREVIEW_ROWS
   const visible = expanded ? rows : rows.slice(0, PREVIEW_ROWS)
+  const capped = venuesTotal > rows.length
   // Nothing left to reveal: no status or competition filter, and every row already on screen.
-  const showingAll = status === null && competition === null && (expanded || !canExpand)
+  const showingAll = status === null && competition === null && (expanded || !canExpand) && !capped
   const count = (key: keyof VenueSummary) => (live && summary ? summary[key] : null)
 
   const tabs: { value: ReadinessStatus | null; label: string; total: number | null }[] = [
@@ -228,8 +229,16 @@ function ReadinessQueue(props: QueueProps) {
         />
       </div>
 
-      {allVenues.length === 0 ? (
-        <EmptyMessage>No venues share readiness with your events yet.</EmptyMessage>
+      {props.competitions.length === 0 ? (
+        <div className="org-empty" data-testid="vr-queue-empty">
+          <p>No venues share readiness with your events yet.</p>
+          {props.onSetUp && (
+            <button type="button" className="org-btn org-btn--secondary" onClick={props.onSetUp}>
+              <ClipboardPlus size={20} aria-hidden="true" />
+              Set Up Readiness
+            </button>
+          )}
+        </div>
       ) : visible.length === 0 ? (
         <div className="org-empty">
           <p>No venues match these filters.</p>
@@ -334,6 +343,11 @@ function ReadinessQueue(props: QueueProps) {
             </tbody>
           </table>
         </div>
+      )}
+      {capped && (expanded || !canExpand) && (
+        <p className="org-vr-queue__more" data-testid="vr-queue-more">
+          Showing the first {formatCount(rows.length)} of {formatCount(venuesTotal)} venues, soonest event first. Choose a competition, region or status to narrow the list.
+        </p>
       )}
     </section>
   )
@@ -555,12 +569,15 @@ function ReadinessFramework() {
 }
 
 interface VenuesViewProps {
+  /** The page for the current filters: the server applied them, so it is shown as it comes. */
   data: VenuesData
   /** Fetches the page data again; `quiet` keeps the page on screen if it fails. */
   refresh: (options?: { quiet?: boolean }) => Promise<VenuesData | null>
+  status: ReadinessStatus | null
+  competition: string | null
 }
 
-function VenuesView({ data, refresh }: VenuesViewProps) {
+function VenuesView({ data, refresh, status, competition }: VenuesViewProps) {
   const { region, setRegion } = useOrganizerShell()
   const [params, setParams] = useSearchParams()
   const [announcement, setAnnouncement] = useState('')
@@ -568,34 +585,21 @@ function VenuesView({ data, refresh }: VenuesViewProps) {
   const live = useAvailability() === 'live'
   const { session } = useAuth()
   const canRequest = hasPermission(session, 'readiness.request_update')
+  const canReview = hasPermission(session, 'readiness.review')
+  const canSetUp = hasPermission(session, 'readiness.setup')
   const { state: refreshState, refreshNow } = useAutoRefresh(refresh, live)
 
-  // What is shown lives in the URL: ?status=…, ?competition=… (filters) and ?venue=… (details).
-  const statusParam = params.get('status')
-  const status = isReadinessStatus(statusParam) ? statusParam : null
-  const competition = params.get('competition')
-  const open = data.venues.find((v) => v.id === params.get('venue')) ?? null
-
-  // The Competition and Region filters scope the whole page: cards, tab counts, the queue,
-  // Needs Attention and today's activity. The regional snapshot follows the competition only,
-  // since comparing regions is its point. The status tab narrows the queue alone.
-  const byCompetition = useMemo(
-    () => data.venues.filter((v) => !competition || v.competitionId === competition),
-    [data.venues, competition],
-  )
-  const scoped = useMemo(() => byCompetition.filter((v) => region === 'all' || v.region === region), [byCompetition, region])
+  // The server applies the filters (backend P12.13): Competition and Region scope the cards, tab
+  // counts, queue, Needs Attention and today's activity; the regional snapshot follows the
+  // competition only, since comparing regions is its point; the status tab narrows the queue alone.
+  // ?venue=… opens the details panel, which reads that record's checks when it opens.
+  const openId = params.get('venue')
+  const detail = useReadinessDetail(openId)
+  const open = openId ? (detail.record ?? data.venues.find((v) => v.id === openId) ?? null) : null
   const narrowed = competition !== null || region !== 'all'
-  const inScope = useMemo(() => {
-    const ids = new Set(scoped.map((v) => v.id))
-    return (readinessId: string | null) => (readinessId ? ids.has(readinessId) : !narrowed)
-  }, [scoped, narrowed])
-  const summary = live ? summarize(scoped) : null
-  const attention = data.attention.filter((a) => inScope(a.readinessId))
-  const activity = data.activity.filter((a) => inScope(a.readinessId))
-  const groups = live ? regionGroupTotals(byCompetition) : []
-  const competitionName = competition
-    ? (data.venues.find((v) => v.competitionId === competition)?.competition ?? 'Selected competition')
-    : null
+  const summary = live ? data.summary : null
+  const groups = live ? regionGroupTotals(data.regions) : []
+  const competitionName = competition ? (data.competitions.find((c) => c.id === competition)?.name ?? 'Selected competition') : null
   const scope = narrowed ? [region !== 'all' ? REGION_LABELS[region] : null, competitionName].filter(Boolean).join(' · ') : null
 
   const update = (changes: Record<string, string | null>, push = false) =>
@@ -610,6 +614,14 @@ function VenuesView({ data, refresh }: VenuesViewProps) {
       },
       { replace: !push },
     )
+
+  // Set Up Readiness (?new=readiness): once the server has the checklist, its details open.
+  async function setUp({ input, event }: ReadinessSetupSubmission) {
+    const readiness = await organizerApi.setUpReadiness(input)
+    update({ new: null, venue: readiness.id, status: null, competition: null }, true)
+    setAnnouncement(`Checklist set up for ${event.venue}: ${event.name}, ${input.checks.length} checks.`)
+    await refreshNow()
+  }
 
   const showQueue = (changes: Record<string, string | null>) => {
     update(changes)
@@ -629,6 +641,12 @@ function VenuesView({ data, refresh }: VenuesViewProps) {
           <ClipboardCheck size={22} aria-hidden="true" />
           Review Readiness
         </button>
+        {canSetUp && (
+          <button type="button" className="org-btn org-btn--ghost" onClick={() => update({ new: 'readiness' }, true)}>
+            <ClipboardPlus size={22} aria-hidden="true" />
+            Set Up Readiness
+          </button>
+        )}
         <Link className="org-btn org-btn--ghost" to={organizerPath('fixtures')}>
           <CalendarDays size={22} aria-hidden="true" />
           Venue Calendar
@@ -659,8 +677,9 @@ function VenuesView({ data, refresh }: VenuesViewProps) {
       <div className="org-vr__layout">
         <div className="org-vr__main">
           <ReadinessQueue
-            venues={scoped}
-            allVenues={data.venues}
+            venues={data.venues}
+            venuesTotal={data.venuesTotal}
+            competitions={data.competitions}
             summary={summary}
             status={status}
             competition={competition}
@@ -671,33 +690,45 @@ function VenuesView({ data, refresh }: VenuesViewProps) {
             onViewAll={() => update({ status: null, competition: null })}
             onOpen={(v, request) => update({ venue: v.id, request: request ? '1' : null }, true)}
             canRequest={canRequest}
+            onSetUp={canSetUp ? () => update({ new: 'readiness' }, true) : null}
             headingRef={queueHeading}
           />
           <RegionalSnapshot groups={groups} />
         </div>
         <aside className="org-vr__side" aria-label="Attention, activity and framework">
           <AttentionCard
-            items={attention}
-            total={live ? attention.length : null}
+            items={data.attention}
+            total={live ? data.attention.length : null}
             onOpen={(id) => update({ venue: id }, true)}
             onViewAll={() => showQueue({ status: 'needs-attention' })}
           />
-          <ActivityCard items={activity} onOpen={(id) => update({ venue: id }, true)} />
+          <ActivityCard items={data.activity} onOpen={(id) => update({ venue: id }, true)} />
           <ReadinessFramework />
         </aside>
       </div>
 
       <VenueDrawer
+        open={openId !== null && !detail.notFound}
         venue={open}
+        checks={detail.loading ? 'loading' : detail.error ? { error: detail.error } : 'ready'}
+        onRetryChecks={() => void detail.refresh()}
         focusRequest={params.get('request') === '1'}
         canRequest={canRequest}
-        onClose={() => update({ venue: null, request: null })}
+        canReview={canReview}
+        focusReview={params.get('review')}
+        onClose={() => update({ venue: null, request: null, review: null })}
         onRequestUpdate={async (v, message) => {
           await organizerApi.requestReadinessUpdate(v.id, message)
           setAnnouncement(`Update requested from ${v.venue}.`)
-          await refreshNow()
+          await Promise.all([refreshNow(), detail.refresh({ quiet: true })])
+        }}
+        onReview={async (v, check, review) => {
+          await organizerApi.reviewReadinessCheck(check.id, review)
+          setAnnouncement(review.accepted ? `${check.title} accepted.` : `${check.title} sent back to ${v.venue}.`)
+          await Promise.all([refreshNow(), detail.refresh({ quiet: true })])
         }}
       />
+      <SetUpReadinessDialog open={canSetUp && params.get('new') === 'readiness'} onClose={() => update({ new: null })} onSetUp={setUp} />
     </div>
   )
 }
@@ -724,12 +755,19 @@ function VenuesSkeleton() {
 
 /** Venues & Readiness — each venue's readiness, evidence and checks across events and regions. */
 export function VenuesPage() {
-  const state = useVenues()
+  const { region } = useOrganizerShell()
+  const [params] = useSearchParams()
+  // What is shown lives in the URL (?status=…, ?competition=…) and the workspace's region; the
+  // server applies all three, so the totals always match the rows they describe.
+  const statusParam = params.get('status')
+  const status = isReadinessStatus(statusParam) ? statusParam : null
+  const competition = params.get('competition')
+  const state = useVenues({ competition, region, status })
   useDocumentTitle('Venues & Readiness')
 
   return (
     <ResourceView resource={state} skeleton={<VenuesSkeleton />} errorTitle="We couldn't load venue readiness" empty={emptyVenues}>
-      {(data) => <VenuesView data={data} refresh={state.refresh} />}
+      {(data) => <VenuesView data={data} refresh={state.refresh} status={status} competition={competition} />}
     </ResourceView>
   )
 }

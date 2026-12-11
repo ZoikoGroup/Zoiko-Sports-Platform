@@ -26,13 +26,13 @@ When sources disagree, the higher one wins (D-048):
 |---|---|---|---|---|
 | 01 | Competitions & Events (ZS-CO-WF-001) | Domain model, lifecycles, create competition and event, sport and geography catalogue; tests T01–T08 | P5.1–P5.7 | 🟡 `Competition` and `Event` subset (D-047); list, filter, details and create competitions and events over HTTP; events by local date; venue choices (P5.6, P5.8); no edits, transitions, participation or reference data |
 | 02 | Fixtures & Schedule (ZS-CO-WF-002) | Fixtures, immutable revisions, change requests, review, publication, conflicts, venue confirmation, club consultation | P6.1–P6.6 | ⬜ |
-| 03 | Venues & Readiness (ZS-CO-WF-003) | Organizer review, venue side, update-request lifecycle, check states, mandatory-only aggregation; tests R01–R10 | P12.1, P12.8–P12.15 | 🟡 Organizer view and update requests (P12.1) |
+| 03 | Venues & Readiness (ZS-CO-WF-003) | Organizer review, venue side, update-request lifecycle, check states, mandatory-only aggregation; tests R01–R10 | P12.1, P12.8–P12.15 | 🟡 Organizer view, update requests, review, set-up, server filters (P12.1, P12.10, P12.12, P12.13); venue side: own checklist and evidence (P12.11); no update-request lifecycle, check results or files |
 | 04 | Notifications & Acknowledgments (ZS-CO-WF-004) | Notices, delivery attempts, acknowledgment per revision, preferences, reminders and escalation; tests N01–N10 | P7.1–P7.5 | ⬜ (activity feed only) |
 | 05 | Action Center & Priority Rules (ZS-CO-WF-005) | Obligations from source events, priority Critical/High/Normal/Info, ordering, reassignment, escalation; tests A01–A08 | P8.1–P8.5 | ⬜ |
 | 06 | Overview & KPI Definitions (ZS-CO-WF-006) | KPIs K01–K05 with exact formulas, panels, search, freshness, performance targets; tests T01–T06 | P9.1–P9.3, P10 | ⬜ |
 | 07 | Event-Day Coordination (ZS-CO-WF-007) | Coordination session, run-of-show milestones, exceptions, decisions, close-out; tests ED-01–ED-08 | P12.2 | ⬜ |
 | 08 | Team & Access, Role Catalogue (ZS-CO-WF-008) | 11 customer roles, capability and delegation matrix, grant lifecycle, ownership transfer; tests A01–A08 | P12.3 (and the P3 role seed) | 🟡 Memberships, invitations, permission engine, 7 seed roles (P2, P3); no Team & Access API |
-| 09 | Venue Operator Workspace, Dashboard 14 (ZS-CO-WF-009) | Venue's assigned events, allocation responses (Confirmed / Conflict reported / Unable to verify); tests V09-01–V09-07 | P6.6, P12.5, P12.11 | ⬜ |
+| 09 | Venue Operator Workspace, Dashboard 14 (ZS-CO-WF-009) | Venue's assigned events, allocation responses (Confirmed / Conflict reported / Unable to verify); tests V09-01–V09-07 | P6.6, P12.5, P12.11 | 🟡 Venue Readiness screen: own events, checklists, update requests, evidence (P12.11); no allocation responses (P6.6) |
 | 10 | Team / Club Workspace, Dashboard 15 (ZS-CO-WF-010) | Club's fixtures, consultation responses (Available / Constraint reported / Unable to verify), club change requests; tests C10-01–C10-07 | P6.6, P12.5 | ⬜ |
 | 11 | Reports & Analytics, Dashboard 08 (ZS-CO-WF-011) | Three reports (R01 publication register, R02 obligations snapshot, R03 event close-out), saved filters, CSV export jobs; tests RP-01–RP-06 | P12.4 | ⬜ |
 | 12 | Internal Administration, Dashboard 16 (ZS-CO-WF-012) | Separate staff realm with MFA, 5 staff roles, time-limited approved access, support cases, incidents, staff audit; tests SA-01–SA-08 | P12.6 | ⬜ (operator commands only) |
@@ -62,7 +62,7 @@ reconciliation (PIL-01, C13) finds a specific unmet requirement.
 | Sponsorships & Partners | — | — | **No specification** (outside Phase 1 per FSD) |
 | Settings | 13 (organization settings only) | P12.7 | ⬜ |
 | Documents, Help | — | P12.7 | **No specification** |
-| Venue workspace (Dashboard 14) | 03, 09 | P12.5, P12.11 | ⬜ |
+| Venue workspace (Dashboard 14) | 03, 09 | P12.5, P12.11 | 🟡 Venue Readiness page live (P12.11) |
 | Club / Team workspace (Dashboard 15) | 10 | P12.5 | ⬜ |
 | Internal Administration (Dashboard 16) | 12 | P12.6 | ⬜ |
 | Notifications bell (shell) | 04 | P7 | ⬜ |

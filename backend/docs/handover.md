@@ -15,9 +15,10 @@ CI_SKIP_IMAGE=1 bash scripts/ci.sh     # lint, types, checks, tracker, migration
 
 ## 2. Find your task
 
-1. [STATUS.md](STATUS.md): which stage the project is in and what each developer is on.
-2. The phase file in [roadmap/](roadmap): pick the first ⬜ work package of your track whose
-   "Depends on" items are all ✅.
+1. [STATUS.md](STATUS.md), "Implementation order": take the first open step (D-051, module by
+   module). Backend work on a step starts only on the project lead's go-ahead.
+2. The phase file in [roadmap/](roadmap): the step's work packages, and the "Depends on" items,
+   which should all be ✅.
 3. Check nobody has it: no 🔄 in its row, and no open pull request with its ID in the title.
 4. Read its requirements, decisions and acceptance criteria, then the document sections the
    phase file cites (the "Specified by" line; the document list is in
@@ -25,6 +26,9 @@ CI_SKIP_IMAGE=1 bash scripts/ci.sh     # lint, types, checks, tracker, migration
    open, use the documented default and record it as a decision file (🟡 Assumed). If there is no
    safe default, mark the row ⛔ with the decision ID and take the next task. Never change built
    behaviour to follow an unapproved proposal (D-048).
+
+5. For a module with a page, follow the module loop in [STATUS.md](STATUS.md): contract from the
+   design, page, backend, connect, browser tests, docs. Sample data only in browser-test mocks.
 
 ## 3. Claim it
 

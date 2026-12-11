@@ -36,8 +36,26 @@ test.describe('sign in to each of the four workspaces', () => {
     await expect(page).toHaveURL(/\/organizer\/overview$/)
   })
 
+  test('Venue lands on the Venue Readiness page', async ({ page }) => {
+    await page.goto('/login')
+    await signIn(page, 'demo@zoikosports.test', DEMO_PASSWORD, WORKSPACES[1].radio)
+
+    await expect(page).toHaveURL(/\/venue\/readiness$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Venue Readiness' })).toBeVisible()
+    await expect(page.getByTestId('venue-identity')).toContainText('Northfield Arena')
+    // /workspace forwards venues to their page, and organizer pages send them home.
+    await page.goto('/workspace')
+    await expect(page).toHaveURL(/\/venue\/readiness$/)
+    await page.goto('/organizer/venues')
+    await expect(page).toHaveURL(/\/venue\/readiness$/)
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await expect(page).toHaveURL(/\/login$/)
+    await page.goto('/venue/readiness')
+    await expect(page).toHaveURL(/\/login$/)
+  })
+
   // The other workspaces keep the session summary page.
-  for (const workspace of WORKSPACES.slice(1)) {
+  for (const workspace of WORKSPACES.slice(2)) {
     test(workspace.label, async ({ page }) => {
       await page.goto('/login')
       await signIn(page, 'demo@zoikosports.test', DEMO_PASSWORD, workspace.radio)
@@ -156,9 +174,9 @@ test.describe('login page controls', () => {
     await page.goto('/workspace')
     await expect(page).toHaveURL(/\/login$/)
     await signIn(page, 'venue@zoikosports.test', DEMO_PASSWORD, 'Venue (Stadium / Arena)')
-    await expect(page).toHaveURL(/\/workspace$/)
+    await expect(page).toHaveURL(/\/venue\/readiness$/)
     await page.goto('/login')
-    await expect(page).toHaveURL(/\/workspace$/)
+    await expect(page).toHaveURL(/\/venue\/readiness$/)
   })
 })
 
