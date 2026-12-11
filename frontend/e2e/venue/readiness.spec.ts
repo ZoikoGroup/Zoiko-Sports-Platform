@@ -107,6 +107,8 @@ test.describe('venue readiness', () => {
 
     // The organizer sees both shared checks waiting for review, and never the private one.
     await page.getByRole('button', { name: 'Sign out' }).click()
+    // Wait for sign-out to finish: /login sends a still-signed-in person back to their workspace.
+    await expect(page).toHaveURL(/\/login$/)
     await signInAs(page, director)
     await expect(page).toHaveURL(/\/organizer\/overview$/)
     await page.goto('/organizer/venues')
