@@ -32,7 +32,7 @@ lead's go-ahead.
 | Domain features (P5, P6, P12) | 1 done + 8 started of 29 = **about 17%** | P05, P06, P12 phase files |
 | Platform services (P7 notifications, P8 Action Centre, P9 Overview and search, P10 live updates) | 0 of 17 = **0%** (activity feed only) | P07–P10 phase files |
 | Production readiness (P11) | 0 of 8 = **0%** (Docker stack is the interim staging, D-021) | [roadmap/P11-production-readiness.md](roadmap/P11-production-readiness.md) |
-| Frontend data connections | **11 of 24** Organizer `endpoints.ts` entries (46%); the Venue workspace's 3 calls all connected | `frontend/src/features/organizer/api/endpoints.ts`, `frontend/src/features/venue/api.ts` |
+| Frontend data connections | **12 of 33** Organizer `endpoints.ts` entries (36%); the Venue workspace's 3 calls all connected | `frontend/src/features/organizer/api/endpoints.ts`, `frontend/src/features/venue/api.ts` |
 | Close-out documents with any backend | 5 of 16 partly (01, 03, 08, 09, 14); none complete | [specifications.md](specifications.md) |
 
 The foundation is nearly finished, so the 42% overstates what a user can do: by visible

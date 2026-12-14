@@ -642,3 +642,166 @@ export interface ParticipantInvite {
   competitionId: string
   message: string | null
 }
+
+/* ---------------------------------------------------- Reports & Analytics */
+
+/** What a report covers: the filters of the Reports & Analytics page (dates are local YYYY-MM-DD). */
+export interface ReportsFilters {
+  competition: string | null
+  region: RegionId | 'all'
+  from: string
+  to: string
+}
+
+/**
+ * One headline figure for the chosen period. `change` compares it with the prior period of the
+ * same length: a percentage for counts, percentage points for rates. Either may be null.
+ */
+export interface ReportFigure {
+  value: number | null
+  change: number | null
+}
+
+export type ReportKind = 'competition' | 'participation' | 'readiness' | 'audit'
+
+export interface SavedReport {
+  id: string
+  name: string
+  kind: ReportKind
+  /** Where the report was saved, e.g. "Organizer workspace". */
+  scope: string
+  updatedAt: string
+}
+
+export interface ReportInsight {
+  id: string
+  kind: 'events' | 'on-time' | 'check-ins' | 'organizations'
+  title: string
+  detail: string
+}
+
+/** Reports & Analytics (backend P12.4 with the P9 counters; not built yet). */
+export interface ReportsData {
+  generatedAt: string
+  kpis: {
+    eventsDelivered: ReportFigure | null
+    checkIns: ReportFigure | null
+    /** Share of events that started on time, in percent. */
+    onTimeStarts: ReportFigure | null
+    organizations: ReportFigure | null
+  }
+  /** One point per month of the period ("2026-11"). */
+  trend: { month: string; events: number | null; checkIns: number | null }[]
+  /** Share of participation per region, in percent. */
+  regions: { region: RegionId; share: number }[]
+  insights: ReportInsight[]
+  savedReports: SavedReport[]
+}
+
+/** "Create Report": saves the current filters as a named report. */
+export interface NewReport {
+  name: string
+  kind: ReportKind
+  filters: ReportsFilters
+}
+
+/** "Export Report": the current view, or a saved report, as a file. */
+export interface ReportExport {
+  reportId: string | null
+  format: 'pdf' | 'csv'
+  filters: ReportsFilters
+}
+
+/* ------------------------------------------------------------------------
+ * Team & Access (Dashboard 09; backend P12.3, Doc 08). The organizer's members,
+ * their roles and permission groups, invitations and access reviews.
+ * ---------------------------------------------------------------------- */
+
+/** A member's access: active, invited (not accepted yet) or suspended. Removed members are not listed. */
+export type MemberStatus = 'active' | 'invited' | 'suspended'
+
+/** A role the organization can assign (the server's role catalogue). */
+export interface TeamRole {
+  code: string
+  name: string
+}
+
+export interface TeamMember {
+  id: string
+  name: string
+  email: string
+  /** What they do, in the organization's words ("Venue and logistics"); optional. */
+  title: string | null
+  role: TeamRole
+  /** The permission group the role belongs to; null when it has none. */
+  group: { id: string; name: string } | null
+  /** Regions their grants cover; empty means every region. */
+  regions: RegionId[]
+  /** Competitions their grants cover; empty means every competition of the organization. */
+  competitions: { id: string; name: string }[]
+  status: MemberStatus
+  /** Temporary access ends at this instant (event close + 7 days, proposed). */
+  expiresAt: string | null
+}
+
+export type AccessRequestKind = 'role-change' | 'expiring' | 'invitation'
+
+/** A decision waiting for an approver: a role change, access about to expire, or an invitation. */
+export interface AccessRequest {
+  id: string
+  kind: AccessRequestKind
+  /** The person concerned. */
+  person: string
+  /** What it covers ("Global Basketball Series"). */
+  scope: string
+  /** Decide by this instant. */
+  dueAt: string
+  /** The zone the due time is shown in (the scope's event zone, else the organization's). */
+  timeZone: string
+}
+
+export interface PermissionGroup {
+  id: string
+  name: string
+  description: string
+  members: number
+}
+
+export interface TeamAccessData {
+  generatedAt: string
+  summary: {
+    members: number | null
+    pendingInvitations: number | null
+    reviewsDue: number | null
+    groups: number | null
+  }
+  members: TeamMember[]
+  requests: AccessRequest[]
+  groups: PermissionGroup[]
+  /** Roles the signed-in member may assign (delegation rules: allowlisted, never their own). */
+  assignableRoles: TeamRole[]
+}
+
+/** "Invite Team Member": one person, one role, optionally limited to competitions. */
+export interface TeamInvite {
+  email: string
+  name: string | null
+  role: string
+  /** Empty: every competition of the organization. */
+  competitionIds: string[]
+  message: string | null
+}
+
+/** The approver's decision on an access request. */
+export interface AccessDecision {
+  approve: boolean
+  note: string | null
+}
+
+/** One entry of the organization's activity feed about invitations, membership or the organization itself. */
+export interface AccessActivityItem {
+  id: string
+  at: string
+  kind: string
+  summary: string
+}

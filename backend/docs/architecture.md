@@ -216,10 +216,11 @@ Nothing is procured until C10 closes. P11 carries the work.
   request series. Sample data exists only in browser-test mocks; a merged page shows live data
   or "not available". Its entries in `frontend/src/features/organizer/api/endpoints.ts` are
   filled in when its backend is merged, and not before.
-  Today 11 of the 24 entries are connected: `venues`, `requestReadinessUpdate` (P12.1),
+  Today 12 of the 33 entries are connected: `venues`, `requestReadinessUpdate` (P12.1),
   `reviewReadinessCheck` (P12.10), `readinessDetail` (P12.13), `readinessSetupOptions`,
   `setUpReadiness` (P12.12), `createCompetition`, `createEvent` (P5.6), `competitionOptions`,
-  `venueOptions` and `eventsByDate` (P5.8; Event-Day reads it next). The other 13 are `null`,
+  `venueOptions`, `eventsByDate` (P5.8; Event-Day reads it next) and `activityFeed` (P4.4;
+  Team & Access keeps its invitation and membership entries). The other 21 are `null`,
   and their pages show an empty or "not available" state, never sample data.
 - The Venue workspace (`/venue/readiness`, P12.11) has its own calls in
   `frontend/src/features/venue/api.ts`, all connected.
@@ -246,14 +247,16 @@ nothing is missing for what the page shows today.
 | Venue Readiness (Venue workspace) | ✅ `features/venue/api.ts`: readiness, checklist, evidence | Every field the page reads is returned (P12.11). Still open: evidence files (P12.8), allocation responses (P6.6), the rest of the Venue workspace (P12.5) | P12.5, P12.8 |
 | Event-Day Coordination | 🟡 via `venues` | Coordination sessions, run of show, exceptions and on-schedule status (`eventDay`, shape `EventDayData`); "Log exception" needs a write endpoint. The event list comes from readiness today, so events without readiness set-up are missing: the organizer's events by local date range now exist (`GET events/`, P5.8); connecting the page to them is the next step, before P12.2. "Team Chat" has no specification (C13) | P5.8 follow-up, P12.2 (C08) |
 | Participating Organizations | 🟡 via `venues` | Clubs, federations and partners with participation status, contacts, reviews and activity (`participants`); "Add Organization" (reference organizations, P5.2/P5.4) and "Send Invite" (P12.3 with email, P7.2); "Export Directory", contacts and reviews have no specification (C13). **Frontend follow-up when connected:** the page's refresh re-reads only the venues data (`ParticipantsPage.tsx`, `refresh={venues.refresh}`), so it must also refresh `participants` | P5.2 participation, P12.3 (C13) |
-| Reports, Team & Access, Settings and 11 other sidebar entries | Placeholder page (`ModulePage.tsx`) | Not built in the frontend yet; backend specified in P12.3, P12.4, P12.7; Content, Communications, Sponsorships, Documents, Help have no specification (C13) | P12 |
+| Reports & Analytics | 🟡 competition filter via `competitionOptions` | Built 2026-12-14 from Dashboard 08. One screen endpoint for competition, region and period (`reports`, shape `ReportsData`): four headline figures with change against the prior period of the same length (events delivered, participant check-ins, on-time starts, participating organizations), a monthly trend (events, check-ins), participation share by region, insights and saved reports; "Create Report" (`createReport`) and "Export Report" (`exportReport`, PDF or CSV). Check-ins and on-time starts need event-day data (P12.2), organizations need participation (P5.2), monthly figures need event end dates (C02); KPI definitions wait for C08, export retention for C11 | P12.4, P9.1 (C08, C11) |
+| Team & Access | 🟡 recent access activity via `activityFeed`; competition filter via `competitionOptions`; role and permissions from the session | Built 2026-12-14 from Dashboard 09. One screen endpoint (`teamAccess`, shape `TeamAccessData`): counts (members, pending invitations, access reviews due, permission groups), members with role, permission group, regions, competitions, status and expiry, access requests to decide, permission groups with member counts, and the roles the signed-in member may assign. Actions: `inviteTeamMember` (P2.7), `changeMemberRole`, `removeMember` (version column, D-046), `decideAccessRequest`. The page shows Invite, change role and remove only as the session's `invitation.manage` and `membership.manage` allow; no seeded organizer role has them yet. Doc 08 defines neither permission groups nor job titles (it scopes grants to an organization, competition, event, venue or team); role names wait for C03 | P12.3 (C03) |
+| Settings and 10 other sidebar entries | Placeholder page (`ModulePage.tsx`) | Not built in the frontend yet; backend specified in P12.7; Content, Communications, Sponsorships, Documents, Help have no specification (C13) | P12 |
 
 Cross-cutting needs the pages show:
 
 - **Live data:** pages poll every 60 seconds while visible (`frontend/src/features/organizer/venues/useAutoRefresh.ts`). That is the stand-in until server push (P10.2); the backend must keep screen endpoints cheap enough for that rate (P10.1, P12.13).
 - **Idempotency:** every create the frontend sends carries an `Idempotency-Key`. Two pending entries (`createFixture`, `createEvent`) must add one when connected.
 - **Permissions in the session:** buttons are hidden by the session's permission list (D-045), so every new write needs its permission code in that list and in the permission matrix test.
-- **Activity feed:** `GET activity/` exists but no page uses it yet. The Recent Updates panels should read it instead of waiting for each screen endpoint.
+- **Activity feed:** `GET activity/` is read by Team & Access (its invitation and membership entries). The other Recent Updates panels should read it too instead of waiting for each screen endpoint; a kind filter on the API would save the page filtering one page of 100 entries.
 - The Venue, Club/Team and Internal Administration workspaces (Docs 09, 10, 12) get their own
   screen endpoints under `/api/v1/venue/…`, `/api/v1/club/…` and a separate staff path (P12.5,
   P12.6). The first venue screen, `venue/readiness/`, exists (P12.11).

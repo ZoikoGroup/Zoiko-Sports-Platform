@@ -14,6 +14,10 @@
  * page's list waits for its screen endpoint (P5.7). `eventsByDate` (P5.8) lists the
  * organizer's events by local date; the Event-Day page connects to it next.
  * `readinessSetupOptions` and `setUpReadiness` give an upcoming event's venue its checklist (P12.12).
+ * Reports & Analytics reads its competition filter from `competitionOptions`; its figures, saved
+ * reports and exports wait for the reports module (P12.4) and the Overview counters (P9).
+ * Team & Access reads "Recent Access Activity" from `activityFeed` (P4.4) and its competition
+ * filter from `competitionOptions`; members, groups, invitations and reviews wait for P12.3.
  *
  * To connect a screen: set its entry, and if the agreed response differs from
  * the view model in types.ts, map it in organizerApi.ts.
@@ -57,6 +61,20 @@ interface OrganizerEndpoints {
   // Participating Organizations actions (backend P5.4 and P12.3, not built yet).
   addParticipantOrganization: Operation | null
   inviteParticipant: Operation | null
+  /** Reports & Analytics for a query string ("?from=…&to=…&competition=…&region=…"): backend P12.4 with P9, not built yet. */
+  reports: OperationFor<[query: string]> | null
+  // Reports & Analytics actions (backend P12.4, not built yet).
+  createReport: Operation | null
+  exportReport: Operation | null
+  /** Team & Access: members, permission groups, invitations and access reviews (backend P12.3, not built yet). */
+  teamAccess: Operation | null
+  // Team & Access actions (backend P12.3 with the self-service invitation API P2.7, not built yet).
+  inviteTeamMember: Operation | null
+  changeMemberRole: OperationFor<[memberId: string]> | null
+  removeMember: OperationFor<[memberId: string]> | null
+  decideAccessRequest: OperationFor<[requestId: string]> | null
+  /** The acting organization's activity feed, newest first (backend P4.4; needs `activity.view`). */
+  activityFeed: Operation | null
 }
 
 export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
@@ -100,4 +118,14 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
   setUpReadiness: { method: 'POST', path: '/api/v1/venue-readiness/' },
   addParticipantOrganization: null,
   inviteParticipant: null,
+  reports: null,
+  createReport: null,
+  exportReport: null,
+  teamAccess: null,
+  inviteTeamMember: null,
+  changeMemberRole: null,
+  removeMember: null,
+  decideAccessRequest: null,
+  // The API's largest page (100): Team & Access keeps the access entries among them.
+  activityFeed: { method: 'GET', path: '/api/v1/activity/?page_size=100' },
 }

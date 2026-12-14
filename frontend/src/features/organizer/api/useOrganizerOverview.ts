@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { ApiError } from '../../../api/client'
 import { describeError, useResource } from '../../../api/resource'
 import { organizerApi } from './organizerApi'
-import type { VenueReadiness, VenuesFilters } from './types'
+import type { ReportsFilters, VenueReadiness, VenuesFilters } from './types'
 
 /** The Overview data (also feeds the shell's badges and notifications). */
 export const useOrganizerOverview = () =>
@@ -85,3 +85,27 @@ export const useEventDay = () =>
 /** Participating organizations (backend P5 participation and P12.3: not connected yet). */
 export const useParticipants = () =>
   useResource(organizerApi.participants, "We couldn't load participating organizations. Please try again.")
+
+/**
+ * Reports & Analytics for the applied filters (backend P12.4 with P9: not connected yet). Applying
+ * other filters reads again; the page keeps the previous figures until the new ones arrive.
+ */
+export function useReports({ competition, region, from, to }: ReportsFilters) {
+  const load = useCallback(
+    (signal: AbortSignal) => organizerApi.reports({ competition, region, from, to }, signal),
+    [competition, region, from, to],
+  )
+  return useResource(load, "We couldn't load reports. Please try again.")
+}
+
+/** Team & Access: members, groups, invitations and access reviews (backend P12.3: not connected yet). */
+export const useTeamAccess = () =>
+  useResource(organizerApi.teamAccess, "We couldn't load your team. Please try again.")
+
+/** The organization's recent access changes, from its activity feed (backend P4.4). */
+export const useAccessActivity = () =>
+  useResource(organizerApi.accessActivity, "We couldn't load recent access activity.")
+
+/** The organizer's competitions, for filters and forms (GET /api/v1/competitions/, backend P5.6). */
+export const useCompetitionOptions = () =>
+  useResource(organizerApi.competitionOptions, "We couldn't load your competitions. Please try again.")

@@ -50,10 +50,12 @@ test.describe('organizer login to dashboard', () => {
     await expect(nav.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page')
     // No count is shown for the Action Center until the server provides one.
     await expect(nav.getByRole('link', { name: /Action Center/ })).toHaveText('Action Center')
-    for (const group of ['Core Workspace', 'Competition Operations', 'Management & Oversight', 'Engagement & Services', 'Settings & Configuration']) {
+    for (const group of ['Core Workspace', 'Competition Operations', 'Management & Oversight', 'Engagement & Services', 'Account & Support']) {
       await expect(nav.getByRole('heading', { name: group })).toBeVisible()
     }
     await expect(nav.getByRole('link', { name: 'Sponsorships & Partners' })).toBeVisible()
+    await expect(nav.getByRole('heading', { name: 'Settings & Configuration' })).toHaveCount(0)
+    await expect(nav.getByRole('link', { name: 'Help & Support' })).toBeVisible()
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBe(0)

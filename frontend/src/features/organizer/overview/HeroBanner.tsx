@@ -1,6 +1,7 @@
 import { CalendarDays, CirclePlus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { AnalyticsArt } from '../components/AnalyticsArt'
 import { HeroBall, HeroBalls } from '../components/SportArt'
 import { organizerPath } from '../navigation'
 
@@ -42,8 +43,8 @@ interface HeroBannerProps {
   subtitle: string
   /** Small section label above the title. */
   eyebrow?: string
-  /** "athletes" (default), or a stadium: on its own, with a cluster of balls or with a single ball. */
-  art?: 'athletes' | 'stadium' | 'balls' | 'ball'
+  /** "athletes" (default), or a stadium: on its own, with a cluster of balls, a single ball or an analytics laptop. */
+  art?: 'athletes' | 'stadium' | 'balls' | 'ball' | 'analytics'
   /** Call-to-action buttons. */
   children?: ReactNode
 }
@@ -56,6 +57,7 @@ export function HeroBanner({ title, subtitle, eyebrow, art = 'athletes', childre
       <div className="org-hero__photo" aria-hidden="true" />
       {art === 'balls' && <HeroBalls className="org-hero__balls" />}
       {art === 'ball' && <HeroBall className="org-hero__balls org-hero__balls--single" />}
+      {art === 'analytics' && <AnalyticsArt className="org-hero__balls org-hero__balls--analytics" />}
       <HeroSwoosh />
       <div className="org-hero__content">
         {eyebrow && <p className="org-hero__eyebrow">{eyebrow}</p>}

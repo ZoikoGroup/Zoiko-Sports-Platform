@@ -23,6 +23,8 @@ const FixturesPage = lazy(() => import('./features/organizer').then((m) => ({ de
 const VenuesPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.VenuesPage })))
 const EventDayPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.EventDayPage })))
 const ParticipantsPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.ParticipantsPage })))
+const ReportsPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.ReportsPage })))
+const TeamAccessPage = lazy(() => import('./features/organizer').then((m) => ({ default: m.TeamAccessPage })))
 // The Venue Workspace is its own chunk too.
 const VenueLayout = lazy(() => import('./features/venue').then((m) => ({ default: m.VenueLayout })))
 const VenueReadinessPage = lazy(() => import('./features/venue').then((m) => ({ default: m.VenueReadinessPage })))
@@ -130,6 +132,8 @@ export default function App() {
             <Route path="venues" element={<VenuesPage />} />
             <Route path="event-day" element={<EventDayPage />} />
             <Route path="participants" element={<ParticipantsPage />} />
+            <Route path="reports" element={<ReportsPage />} />
+            <Route path="team-access" element={<TeamAccessPage />} />
             <Route path=":module" element={<ModulePage />} />
           </Route>
           <Route

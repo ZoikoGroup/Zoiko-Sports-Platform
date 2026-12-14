@@ -11,6 +11,8 @@ import {
   type VenuesResponse,
 } from './venuesMapping'
 import type {
+  AccessActivityItem,
+  AccessDecision,
   ActionCenterData,
   CompetitionOption,
   CompetitionsData,
@@ -22,11 +24,17 @@ import type {
   NewFixture,
   NewReadinessSetup,
   NewParticipantOrganization,
+  NewReport,
   OrganizerOverview,
   ParticipantInvite,
   ParticipantsData,
   PublishInput,
   ReadinessSetupOptions,
+  ReportExport,
+  ReportsData,
+  ReportsFilters,
+  TeamAccessData,
+  TeamInvite,
   VenueOption,
   VenueReadiness,
   VenuesData,
@@ -147,4 +155,48 @@ export const organizerApi = {
   /** Invites an organization to take part in a competition. One key per submission. */
   inviteParticipant: (input: ParticipantInvite) =>
     call<unknown>(API.inviteParticipant, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+
+  /** Reports & Analytics for one choice of filters (backend P12.4 with P9). */
+  reports: (filters: ReportsFilters, signal?: AbortSignal) =>
+    call<ReportsData>(at(API.reports, reportsQuery(filters)), undefined, { signal }),
+  /** Saves the current filters as a named report. One key per submission. */
+  createReport: (input: NewReport) =>
+    call<unknown>(API.createReport, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** Starts an export of the current view or a saved report. One key per submission. */
+  exportReport: (input: ReportExport) =>
+    call<unknown>(API.exportReport, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+
+  /** Team & Access: members, groups, invitations and access reviews (backend P12.3). */
+  teamAccess: (signal?: AbortSignal) => call<TeamAccessData>(API.teamAccess, undefined, { signal }),
+  /** Invites one person with one role (self-service invitations, P2.7 with P12.3). One key per submission. */
+  inviteTeamMember: (input: TeamInvite) =>
+    call<unknown>(API.inviteTeamMember, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** Gives a member another role. One key per submission. */
+  changeMemberRole: (memberId: string, role: string) =>
+    call<unknown>(at(API.changeMemberRole, memberId), { role }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** Ends a member's access at once (or withdraws an invitation). One key per submission. */
+  removeMember: (memberId: string) =>
+    call<unknown>(at(API.removeMember, memberId), {}, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** Approves or declines an access request. One key per submission. */
+  decideAccessRequest: (requestId: string, decision: AccessDecision) =>
+    call<unknown>(at(API.decideAccessRequest, requestId), decision, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /**
+   * The organization's invitation, membership and organization entries from its activity feed
+   * (GET /api/v1/activity/, backend P4.4), newest first. Other entries are left out.
+   */
+  accessActivity: (signal?: AbortSignal): Promise<AccessActivityItem[]> =>
+    call<Page<{ id: string; occurred_at: string; kind: string; summary: string }>>(API.activityFeed, undefined, { signal }).then((page) =>
+      page.results.filter((e) => ACCESS_KINDS.test(e.kind)).map((e) => ({ id: e.id, at: e.occurred_at, kind: e.kind, summary: e.summary })),
+    ),
+}
+
+/** Activity entries about who has access: invitations, memberships and the organization's own status. */
+const ACCESS_KINDS = /^(invitation|membership|organization)\./
+
+/** "?from=2026-11-01&to=2026-12-14&competition=…&region=north_america" (API region codes use underscores). */
+export function reportsQuery({ competition, region, from, to }: ReportsFilters): string {
+  const query = new URLSearchParams({ from, to })
+  if (competition) query.set('competition', competition)
+  if (region !== 'all') query.set('region', region.replace(/-/g, '_'))
+  return `?${query}`
 }

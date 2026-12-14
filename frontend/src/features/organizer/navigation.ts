@@ -66,7 +66,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: 'Management & Oversight',
     items: [
       { slug: 'participants', label: 'Participating Organizations', icon: UsersRound, description: 'Invite organizations, review registrations and manage participation.' },
-      { slug: 'reports', label: 'Reports & Analytics', icon: ChartColumn, description: 'Operational reports, audit history and exports.' },
+      { slug: 'reports', label: 'Reports & Analytics', icon: ChartColumn, description: 'Competition performance, participation and readiness reports, saved reports and exports.' },
       { slug: 'team-access', label: 'Team & Access', icon: UserCog, description: "Your organization's members, their roles and pending invitations." },
     ],
   },
@@ -79,17 +79,19 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    title: 'Settings & Configuration',
-    items: [{ slug: 'settings', label: 'Settings', icon: Settings, description: 'Organization profile, preferences and notification settings.' }],
+    title: 'Account & Support',
+    items: [
+      { slug: 'settings', label: 'Settings', icon: Settings, description: 'Organization profile, preferences and notification settings.' },
+      { slug: 'help', label: 'Help & Support', icon: CircleHelp, description: 'Guides, contact options and service status.' },
+    ],
   },
 ]
 
 /**
- * Pages that are not in the sidebar but stay reachable: from the top bar (Help),
- * from search, and from existing links, so no address breaks.
+ * Pages that are not in the sidebar but stay reachable: from search and from
+ * existing links, so no address breaks.
  */
 export const OTHER_ITEMS: NavItem[] = [
-  { slug: 'help', label: 'Help & Support', icon: CircleHelp, description: 'Guides, contact options and service status.' },
   { slug: 'results', label: 'Results & Standings', icon: Trophy, description: 'Record results and publish standings and tables.' },
   { slug: 'compliance', label: 'Compliance & Eligibility', icon: ShieldCheck, description: 'Eligibility rules, documents and compliance checks for participants.' },
   { slug: 'media', label: 'Media & Content', icon: Clapperboard, description: 'Manage photos, videos and published content for your events.' },
