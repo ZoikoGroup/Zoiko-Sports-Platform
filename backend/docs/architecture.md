@@ -251,6 +251,86 @@ nothing is missing for what the page shows today.
 | Team & Access | 🟡 recent access activity via `activityFeed`; competition filter via `competitionOptions`; role and permissions from the session | Built 2026-12-14 from Dashboard 09. One screen endpoint (`teamAccess`, shape `TeamAccessData`): counts (members, pending invitations, access reviews due, permission groups), members with role, permission group, regions, competitions, status and expiry, access requests to decide, permission groups with member counts, and the roles the signed-in member may assign. Actions: `inviteTeamMember` (P2.7), `changeMemberRole`, `removeMember` (version column, D-046), `decideAccessRequest`. The page shows Invite, change role and remove only as the session's `invitation.manage` and `membership.manage` allow; no seeded organizer role has them yet. Doc 08 defines neither permission groups nor job titles (it scopes grants to an organization, competition, event, venue or team); role names wait for C03 | P12.3 (C03) |
 | Settings and 10 other sidebar entries | Placeholder page (`ModulePage.tsx`) | Not built in the frontend yet; backend specified in P12.7; Content, Communications, Sponsorships, Documents, Help have no specification (C13) | P12 |
 
+### Remaining Organizer page designs: contract pass (step 1, 2026-12-11)
+
+The project lead shared the designs of the six Organizer pages that were not built: Reports &
+Analytics (Dashboard 08), Team & Access (09), Settings (10), Help & Support (11), Sports Hub (12)
+and Media & Content (13). With Dashboards 01–07 already built, the Organizer estate (01–13) is
+complete. Still to share: Venue (14, beyond Venue Readiness), Club & Team (15) and Internal
+Administration (16). Reports & Analytics and Team & Access were built on 2026-12-14: what they
+need from the backend is in their rows of the table above.
+
+Each design was compared with the code and with Docs 08, 11, 13 and 14 and the CTO navigation
+guide of 2026-11-14 ("Final Navigation Engineering Quick Guide"). ✅ data exists · ❌ missing,
+specified · ❓ not specified or waiting on a company decision. The numbers in the designs are
+illustrative; a page shows server counts only.
+
+**Shell (every design):** top-bar search (P9.3), region selector (exists, conventions), bell with
+an unread count (P7.4), Action Center badge (P8.4), user name and role label ✅ (session). The
+**sidebar** in all six designs is the CTO guide's order: Core Workspace (Overview, Action Center),
+Competition Operations (4), Management & Oversight (Participating Organizations, Reports &
+Analytics, Team & Access), Content & Resources (Sports Hub, Media & Content), Account & Support
+(Settings, Help & Support). The built sidebar has Account & Support since 2026-12-14. It still
+has Engagement & Services (Content & Resources, Communications, Sponsorships & Partners) where
+the designs have Content & Resources (Sports Hub, Media & Content): a frontend change
+(conflict 21).
+
+**Open points from the two built designs:**
+- Conflict 22 (Reports & Analytics): no document defines participant check-ins, and Doc 11
+  excludes a custom report builder. "Create Report" can only save filter presets on Doc 11's
+  three fixed reports (R01 fixture publications, P6; R02 open obligations, P8; R03 event
+  close-out, P12.2).
+- Conflict 23 (Team & Access): Doc 08 defines no permission groups, job titles or per-member
+  regions. It scopes each grant instead (`scope_type`, `scope_id`, `grantor`, `expires_at`,
+  `authorization_version`), and access reviews are grants nearing expiry or orphaned (WF-08C).
+
+**Settings (Dashboard 10; Doc 13; P12.7, step 9)**
+
+| Design shows | Backend today | Needs |
+|---|---|---|
+| Organization profile: name, verified, organization ID, created on | ✅ `Organization` (`name`, `verified_at`, `public_id`, `created_at`) | Read and edit with expected version (Doc 13) |
+| Organization type, country / region | ✅ `kind`, `jurisdiction` | Read-only (Doc 13) |
+| Operational contact email | ❌ | New optional field (Doc 13) |
+| Default time zone, date and time format, language | ❌ | Org display time zone and date/time format (Doc 13); language ❓ (English only) |
+| My Preferences (language, time display, notifications) | ❌ | Personal display override (Doc 13); notification preferences (P7.5) |
+| Access & Users summary (active users, counts by role) | ✅ memberships | Counts; links to Team & Access |
+| Notifications toggles | ❌ | P7.5 (C07) |
+| Security: 2FA, password policy, session control | ❌ | MFA (S4, C12); session policy (S6, C11). Doc 13 excludes security thresholds |
+| Data & Privacy: retention, export organization data | ❌ | C11; Doc 13 excludes editable retention |
+| Competition defaults, Integrations, Branding, settings health | ❌ | ❓ not specified; Doc 13 excludes provider credentials and policy editors (conflict 24) |
+
+**Sports Hub (Dashboard 12; P5.1, step 11)**
+
+| Design shows | Backend today | Needs |
+|---|---|---|
+| Sport tabs and directory (sport, category) | 🟡 free sport code on `Competition` | Sport catalogue (P5.1; Doc 14's 26-key proposal, C02) |
+| Format per sport (League, Cup, Qualifier…), Configured / Review needed, configurations to review, format setup steps | ❌ | ❓ Doc 14 keeps sport separate from format and disables unsupported formats; no format catalogue is specified |
+| Upcoming highlights (event, local time and zone) | ✅ `GET events/` | Sport per event via its competition |
+| Resources & Tools (rules, guides, forms, accreditation, brand assets) | ❌ | ❓ documents and file storage (P12.8, C12, C13) |
+
+**Media & Content (Dashboard 13): no specification**
+
+Media assets, published content, review queue, scheduled releases with venue-local times, usage
+rights and statuses, upload and publishing. No document specifies them; the CTO guide says to
+enable only backend-supported, rights-cleared, approved features. It needs file storage and
+scanning (P12.8, C12) and a review flow. Frontend from the design showing "not available"; no
+backend until specified (C13, P13.5).
+
+**Help & Support (Dashboard 11): no specification**
+
+Help articles, guides and checklists, topics and search can be static frontend content (no
+backend). "My Support Requests" and "Create a support request" are not specified for customers;
+Doc 12 defines support cases on the staff side only (P12.6) ❓ (C13).
+
+**What the six designs add to the backend:**
+1. Grant scope and expiry, grant requests and approvals, access review (P12.3).
+2. Organization settings fields: operational contact, display time zone, date/time format;
+   personal display preferences (P12.7).
+3. Saved report presets, report snapshots and export jobs on Doc 11's three reports (P12.4).
+4. Sport catalogue (P5.1).
+5. Undefined, so no backend yet: check-ins, a format catalogue, a resource library, media
+   assets, support requests, integrations and branding (C13).
+
 Cross-cutting needs the pages show:
 
 - **Live data:** pages poll every 60 seconds while visible (`frontend/src/features/organizer/venues/useAutoRefresh.ts`). That is the stand-in until server push (P10.2); the backend must keep screen endpoints cheap enough for that rate (P10.1, P12.13).
