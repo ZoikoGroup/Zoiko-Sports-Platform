@@ -33,8 +33,11 @@ import type {
   ReportExport,
   ReportsData,
   ReportsFilters,
+  MemberStatus,
   TeamAccessData,
   TeamInvite,
+  TeamMember,
+  TeamRole,
   VenueOption,
   VenueReadiness,
   VenuesData,
@@ -167,31 +170,35 @@ export const organizerApi = {
     call<unknown>(API.exportReport, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
 
   /** Team & Access: members, groups, invitations and access reviews (backend P12.3). */
-  teamAccess: (signal?: AbortSignal) => call<TeamAccessData>(API.teamAccess, undefined, { signal }),
-  /** Invites one person with one role (self-service invitations, P2.7 with P12.3). One key per submission. */
+  /** GET /api/v1/organizer/team-access/ (backend P12.16), mapped to the page's view model. */
+  teamAccess: (signal?: AbortSignal) => call<TeamAccessResponse>(API.teamAccess, undefined, { signal }).then(toTeamAccessData),
+  /** Invites one person with one role to the whole organization (POST /api/v1/invitations/, P12.16). One key per submission. */
   inviteTeamMember: (input: TeamInvite) =>
-    call<unknown>(API.inviteTeamMember, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
-  /** Gives a member another role. One key per submission. */
-  changeMemberRole: (memberId: string, role: string) =>
-    call<unknown>(at(API.changeMemberRole, memberId), { role }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
-  /** Ends a member's access at once (or withdraws an invitation). One key per submission. */
-  removeMember: (memberId: string) =>
-    call<unknown>(at(API.removeMember, memberId), {}, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+    call<unknown>(
+      API.inviteTeamMember,
+      { email: input.email, role: input.role, name: input.name ?? '', message: input.message ?? '' },
+      { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ),
+  /** Gives a member another role, based on the version the page read (409 if it changed since). One key per submission. */
+  changeMemberRole: (member: TeamMember, role: string) =>
+    call<unknown>(at(API.changeMemberRole, member.id), { role, version: member.version }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** Ends a member's access at once, or withdraws an invitation. One key per submission. */
+  removeMember: (member: TeamMember) =>
+    member.status === 'invited'
+      ? call<unknown>(at(API.revokeInvitation, member.id), undefined, { headers: { 'Idempotency-Key': newIdempotencyKey() } })
+      : call<unknown>(at(API.removeMember, member.id), { version: member.version }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
   /** Approves or declines an access request. One key per submission. */
   decideAccessRequest: (requestId: string, decision: AccessDecision) =>
     call<unknown>(at(API.decideAccessRequest, requestId), decision, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
   /**
-   * The organization's invitation, membership and organization entries from its activity feed
-   * (GET /api/v1/activity/, backend P4.4), newest first. Other entries are left out.
+   * The organization's invitation, membership and organization entries from its activity feed,
+   * newest first (GET /api/v1/activity/?kind=…, backend P4.4; the server filters by kind, P4.6).
    */
   accessActivity: (signal?: AbortSignal): Promise<AccessActivityItem[]> =>
     call<Page<{ id: string; occurred_at: string; kind: string; summary: string }>>(API.activityFeed, undefined, { signal }).then((page) =>
-      page.results.filter((e) => ACCESS_KINDS.test(e.kind)).map((e) => ({ id: e.id, at: e.occurred_at, kind: e.kind, summary: e.summary })),
+      page.results.map((e) => ({ id: e.id, at: e.occurred_at, kind: e.kind, summary: e.summary })),
     ),
 }
-
-/** Activity entries about who has access: invitations, memberships and the organization's own status. */
-const ACCESS_KINDS = /^(invitation|membership|organization)\./
 
 /** "?from=2026-11-01&to=2026-12-14&competition=…&region=north_america" (API region codes use underscores). */
 export function reportsQuery({ competition, region, from, to }: ReportsFilters): string {
@@ -199,4 +206,57 @@ export function reportsQuery({ competition, region, from, to }: ReportsFilters):
   if (competition) query.set('competition', competition)
   if (region !== 'all') query.set('region', region.replace(/-/g, '_'))
   return `?${query}`
+}
+
+/** The Team & Access screen endpoint's answer (backend workspaces/organizer/team_access.py). */
+interface TeamAccessResponse {
+  generated_at: string
+  summary: { members: number; pending_invitations: number; reviews_due: number | null; groups: number }
+  members: {
+    id: string
+    name: string
+    email: string
+    role: TeamRole
+    status: MemberStatus
+    expires_at: string | null
+    version: number | null
+    is_you: boolean
+    manageable: boolean
+  }[]
+  groups: { id: string; name: string; description: string; members: number }[]
+  assignable_roles: TeamRole[]
+}
+
+/**
+ * Roles are the permission groups; grants cover the whole organization for now (D-053), so
+ * regions and competitions are empty ("all"). Access requests don't exist yet (C03).
+ */
+function toTeamAccessData(response: TeamAccessResponse): TeamAccessData {
+  return {
+    generatedAt: response.generated_at,
+    summary: {
+      members: response.summary.members,
+      pendingInvitations: response.summary.pending_invitations,
+      reviewsDue: response.summary.reviews_due,
+      groups: response.summary.groups,
+    },
+    members: response.members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      email: m.email,
+      title: null,
+      role: m.role,
+      group: { id: m.role.code, name: m.role.name },
+      regions: [],
+      competitions: [],
+      status: m.status,
+      expiresAt: m.expires_at,
+      version: m.version,
+      manageable: m.manageable,
+      isYou: m.is_you,
+    })),
+    requests: [],
+    groups: response.groups,
+    assignableRoles: response.assignable_roles,
+  }
 }

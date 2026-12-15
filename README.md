@@ -14,9 +14,9 @@ repository contains:
   P12.2); **Participating Organizations** lists the venue organizations hosting your events
   (clubs, partners, participation status, contacts and reviews wait for backend P5 and
   P12.3); **Reports & Analytics** filters by your real competitions (its figures, saved reports
-  and exports wait for backend P12.4 and P9); **Team & Access** shows your role, its
-  permissions and recent access activity (members, groups, invitations and reviews wait for
-  backend P12.3); the other pages show their layout with a "Live data isn't connected yet" notice
+  and exports wait for backend P12.4 and P9); **Team & Access** lists your members, open
+  invitations and roles, and an access manager invites people, withdraws invitations, changes
+  roles and ends access (access requests and reviews wait for backend P12.3); the other pages show their layout with a "Live data isn't connected yet" notice
   until their backend phase lands;
 * a session-based **Django API** with roles and permissions as data, an append-only audit
   trail, an event outbox with its worker, an activity feed and venue readiness.
@@ -293,6 +293,7 @@ With demo seeding enabled, these fictional accounts all use your `ZS_DEMO_PASSWO
 | --- | --- |
 | `demo@zoikosports.test` | Organization (Riverside Invitational), Venue (Northfield Arena), Team / Club (Club A), Individual |
 | `organizer@zoikosports.test` | Organization, Individual |
+| `access@zoikosports.test` | Organization (Riverside Invitational, Organization access manager: invites, changes roles and ends access on Team & Access), Individual |
 | `venue@zoikosports.test` | Venue, Individual |
 | `club@zoikosports.test` | Team / Club, Individual |
 | `clubb@zoikosports.test` | Team / Club (Club B), Individual |

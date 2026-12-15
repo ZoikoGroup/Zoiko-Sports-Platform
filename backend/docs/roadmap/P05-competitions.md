@@ -119,7 +119,7 @@ The page was built before the API. Compared with the API today (detail in [archi
 | "Create Competition" country and dates | Name and sport only | Add fields when C02 closes | P5.4 |
 | Filters and counts (search, sport, status, region; upcoming, awaiting review) | Server filters exist (P5.8); the page still filters in the browser until its list connects | Totals in the screen endpoint | P5.7 |
 | Recent updates | — | Read `GET activity/` (exists) | P5.7 |
-| Per-competition history (details drawer) | The activity feed has no target filter and returns no target | Add a target filter and target ID to `activity` (see `activity/README.md`), or build history from the audit trail | P5.7 |
+| Per-competition history (details drawer) | The activity feed filters by record and returns the target (P4.6) | Subscribe the feed to `competition.created` and `event.scheduled`, then read `GET activity/?target_type=competition&target_id=…` | P5.7 |
 | Participating Organizations "Add Organization" | — | Create an organizer-owned reference organization (venue or team), later linkable to a verified one | P5.2, P5.4 (C01) |
 | Overview totals (registered teams, countries) and fixtures' home and away | No team record exists | Team reference records | P5.2 |
 

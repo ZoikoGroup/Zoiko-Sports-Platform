@@ -87,6 +87,38 @@ class IntegrityMigrationTests(TransactionTestCase):
             self.migrate([("organizations", "0004_integrity_rules")])
         Membership.objects.filter(user=user).update(valid_to=None)  # the operator's fix; then the upgrade runs
 
+    def test_team_access_upgrade_keeps_rows_and_starts_versions_at_one(self):
+        # organizations 0005 (P12.16): Membership.version and Invitation.name on existing rows.
+        old = self.migrate([("organizations", "0004_integrity_rules")])
+        User = old.get_model("accounts", "User")
+        Organization = old.get_model("organizations", "Organization")
+        now = timezone.now()
+        user = User.objects.create(email="maya@club.com", password="x", public_id=uuid4())
+        club = Organization.objects.create(name="C", kind="club", status="active", verified_at=now, public_id=uuid4())
+        old.get_model("organizations", "Membership").objects.create(
+            user=user, organization=club, role_id="club_coordinator", public_id=uuid4()
+        )
+        old.get_model("organizations", "Invitation").objects.create(
+            organization=club,
+            email="raj@club.com",
+            role_id="club_coordinator",
+            token_hash="d" * 64,
+            expires_at=now + timedelta(days=7),
+            public_id=uuid4(),
+        )
+
+        new = self.migrate(self.latest())
+        membership = new.get_model("organizations", "Membership").objects.get(user_id=user.pk)
+        self.assertEqual((membership.version, membership.status), (1, "active"))
+        self.assertEqual(new.get_model("organizations", "Invitation").objects.get(email="raj@club.com").name, "")
+
+        self.migrate([("organizations", "0004_integrity_rules")])  # and back again
+        with connection.cursor() as cursor:
+            columns = [
+                c.name for c in connection.introspection.get_table_description(cursor, "organizations_membership")
+            ]
+        self.assertNotIn("version", columns)
+
     def test_the_corrections_can_be_reversed(self):
         self.migrate(BEFORE)
         with connection.cursor() as cursor:

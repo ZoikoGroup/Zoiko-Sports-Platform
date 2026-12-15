@@ -526,8 +526,6 @@ function TeamAccessView({ data, refresh }: ViewProps) {
         organization={organization}
         roles={data.assignableRoles}
         rolesLive={live}
-        competitions={competitions}
-        competitionsNote={competitionsNote}
         onClose={() => setDialog(null)}
         onInvite={async (input) => {
           await organizerApi.inviteTeamMember(input)
@@ -552,15 +550,15 @@ function TeamAccessView({ data, refresh }: ViewProps) {
         canInvite={permissions.invite}
         roles={data.assignableRoles}
         onClose={() => setMember(null)}
-        onChangeRole={async (id, role) => {
-          await organizerApi.changeMemberRole(id, role)
+        onChangeRole={async (target, role) => {
+          await organizerApi.changeMemberRole(target, role)
           setMember(null)
           await done('Role changed.')
         }}
-        onRemove={async (id) => {
-          await organizerApi.removeMember(id)
+        onRemove={async (target) => {
+          await organizerApi.removeMember(target)
           setMember(null)
-          await done('Access removed.')
+          await done(target.status === 'invited' ? 'Invitation withdrawn.' : 'Access removed.')
         }}
       />
       <AccessActivityDialog open={dialog === 'activity'} items={activity.items} onClose={() => setDialog(null)} />
@@ -590,10 +588,10 @@ function TeamAccessSkeleton() {
 
 /**
  * Team & Access: the organization's members, their roles and permission groups, invitations
- * and access reviews. Live today: the signed-in member's role and what it allows (session
- * permissions), the competition filter (backend P5.6) and Recent Access Activity (the activity
- * feed, P4.4). Members, groups, invitations and reviews come with Team & Access (backend P12.3)
- * and show their "not connected" state until then.
+ * and access reviews. Live: members, open invitations, roles as permission groups and the roles
+ * the signed-in member may give (backend P12.16), inviting, withdrawing, changing roles and
+ * ending access (D-053), the competition filter (P5.6) and Recent Access Activity (the activity
+ * feed, P4.4). Access requests and reviews wait for P12.3 (C03) and show as empty.
  */
 export function TeamAccessPage() {
   useDocumentTitle('Team & Access')

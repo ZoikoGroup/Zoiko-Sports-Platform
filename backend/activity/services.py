@@ -56,6 +56,8 @@ def _summary(event: DeliveredEvent) -> str:
             return f"{person} joined {organization} as {role}."
         case "membership.granted":
             return f"{person} was added to {organization} as {role}."
+        case "membership.role_changed":
+            return f"{person} is now {role} in {organization}."
         case "membership.status_changed":
             return {
                 "active": f"{person}'s access to {organization} was restored.",
@@ -94,6 +96,7 @@ SUBSCRIPTIONS = (
     org_events.INVITATION_ACCEPTED,
     org_events.MEMBERSHIP_GRANTED,
     org_events.MEMBERSHIP_STATUS_CHANGED,
+    org_events.MEMBERSHIP_ROLE_CHANGED,
     readiness_events.READINESS_UPDATE_REQUESTED,
     readiness_events.READINESS_CHECK_REVIEWED,
 )

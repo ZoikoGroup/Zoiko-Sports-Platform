@@ -10,6 +10,8 @@ The sign-in tile, a stored session value or a client-supplied ID never creates
 a context; they can only select one of these.
 """
 
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -136,3 +138,73 @@ def active_venues(search: str = "") -> QuerySet[Organization]:
     if search:
         venues = venues.filter(name__icontains=search)
     return venues
+
+
+# --- Team & Access (P12.16) -----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TeamEntry:
+    """One row of an organization's team: a member, or a person invited but not joined yet."""
+
+    id: UUID  # the membership's or the invitation's public ID
+    kind: str  # "member" or "invitation"
+    name: str
+    email: str
+    role: str
+    role_name: str
+    status: str  # "active", "suspended" or "invited"
+    expires_at: datetime | None  # a member's access end, or when an invitation expires
+    version: int | None  # a member's version (edits state it); None for invitations
+    is_viewer: bool  # the signed-in person's own membership
+
+
+def member_entry(membership: Membership, viewer: Any = None) -> TeamEntry:
+    return TeamEntry(
+        id=membership.public_id,
+        kind="member",
+        name=membership.user.full_name,
+        email=membership.user.email,
+        role=membership.role_id,
+        role_name=membership.role.name,
+        status=str(membership.status),
+        expires_at=membership.valid_to,
+        version=membership.version,
+        is_viewer=membership.user_id == getattr(viewer, "pk", None),
+    )
+
+
+def invitation_entry(invitation: Invitation) -> TeamEntry:
+    return TeamEntry(
+        id=invitation.public_id,
+        kind="invitation",
+        name=invitation.name,
+        email=invitation.email,
+        role=invitation.role_id,
+        role_name=invitation.role.name,
+        status="invited",
+        expires_at=invitation.expires_at,
+        version=None,
+        is_viewer=False,
+    )
+
+
+def team(organization: Organization, viewer: Any = None) -> list[TeamEntry]:
+    """Current members (active or suspended) by name, then open invitations, newest first.
+
+    Removed members and invitations that were used, withdrawn or have expired are left out.
+    """
+    members = (
+        Membership.objects.filter(organization=organization)
+        .exclude(status=Membership.Status.REVOKED)
+        .select_related("user", "role")
+        .order_by("user__full_name", "user__email", "id")
+    )
+    invitations = (
+        Invitation.objects.filter(
+            organization=organization, status=Invitation.Status.PENDING, expires_at__gt=timezone.now()
+        )
+        .select_related("role")
+        .order_by("-created_at", "-id")
+    )
+    return [member_entry(m, viewer) for m in members] + [invitation_entry(i) for i in invitations]

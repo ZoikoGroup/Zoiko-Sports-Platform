@@ -61,3 +61,4 @@ Status: ✅ Confirmed · 🟡 Assumed · 📝 Proposed · ♻ Superseded
 | D-050 | [The venue reads its own readiness and submits evidence, before C06](D-050-venue-readiness-workspace.md) | 🟡 Assumed | P12 (P12.11, P12.5 readiness part) | 2026-12-10 |
 | D-051 | [Build module by module from the page designs; backend starts per module on a go-ahead](D-051-module-by-module-order.md) | ✅ Confirmed | P5–P12 (order of work) | 2026-12-10 |
 | D-052 | [The sign-in tile must match; a wrong tile fails like a wrong password](D-052-tile-must-match.md) | ✅ Confirmed | P2 (sign-in) | 2026-12-11 |
+| D-053 | [Team & Access self-service: delegation defaults until C03](D-053-team-access-delegation-defaults.md) | 🟡 Assumed | P12 (P12.16) | 2026-12-15 |

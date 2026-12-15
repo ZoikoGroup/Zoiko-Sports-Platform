@@ -740,8 +740,14 @@ export interface TeamMember {
   /** Competitions their grants cover; empty means every competition of the organization. */
   competitions: { id: string; name: string }[]
   status: MemberStatus
-  /** Temporary access ends at this instant (event close + 7 days, proposed). */
+  /** A member's access ends at this instant (temporary access), or when an invitation expires. */
   expiresAt: string | null
+  /** The member's version, stated when changing them (409 if someone changed them first); null for invitations. */
+  version: number | null
+  /** The signed-in member may change this row (their role allows it, it isn't their own, and the member doesn't manage access). */
+  manageable: boolean
+  /** The signed-in person's own membership. */
+  isYou: boolean
 }
 
 export type AccessRequestKind = 'role-change' | 'expiring' | 'invitation'
@@ -782,13 +788,12 @@ export interface TeamAccessData {
   assignableRoles: TeamRole[]
 }
 
-/** "Invite Team Member": one person, one role, optionally limited to competitions. */
+/** "Invite Team Member": one person, one role, for the whole organization (scoped access waits for C03). */
 export interface TeamInvite {
   email: string
   name: string | null
   role: string
-  /** Empty: every competition of the organization. */
-  competitionIds: string[]
+  /** Quoted in the invitation email; not stored. */
   message: string | null
 }
 

@@ -1,69 +1,90 @@
-// Team & Access. Live: the signed-in member's role and permissions (the session), the competition
-// filter (GET /api/v1/competitions/, backend P5.6) and Recent Access Activity (GET /api/v1/activity/,
-// P4.4). Members, permission groups, invitations and access reviews are Team & Access (backend
-// P12.3), not built yet: they show their "not connected" state and actions report that they
-// aren't available. Nothing is invented.
+// Team & Access (backend P12.16, D-053). Live: members and open invitations, roles as permission
+// groups, the roles the signed-in member may give (GET /api/v1/organizer/team-access/), inviting,
+// withdrawing, changing roles and ending access, the competition filter (P5.6) and Recent Access
+// Activity (the activity feed, P4.4). Access requests and reviews wait for P12.3 (C03).
 //
 // The e2e backend runs seed_demo: organizer@zoikosports.test is a Competition director of
-// "Riverside Invitational", a role that can see the team but not invite or change access.
+// "Riverside Invitational" (sees the team, changes nothing); access@zoikosports.test is its
+// Organization access manager (invites, changes roles, ends access).
 import { expect, test, type Page } from '@playwright/test'
-import { expectUnknown, NOT_AVAILABLE_ACTION, openNavigation, signInAsOrganizer } from './helpers'
+import { invitationLinkFromEmail } from '../mail'
+import { manage } from '../manage'
+import { expectUnknown, openNavigation, signIn, signInAsOrganizer } from './helpers'
+
+const unique = (prefix: string) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`
 
 async function openTeam(page: Page) {
   await page.goto('/organizer/team-access')
   await expect(page.getByRole('heading', { level: 1, name: 'Team & Access' })).toBeVisible()
 }
 
-/** Adds permissions to the signed-in session, as a role that manages access would have. */
-async function grant(page: Page, ...permissions: string[]) {
-  await page.route(/\/api\/v1\/auth\/session\/$/, async (route) => {
-    const response = await route.fetch()
-    const session = await response.json()
-    if (session.authenticated) session.permissions = [...new Set([...session.permissions, ...permissions])]
-    await route.fulfill({ response, json: session })
-  })
+async function signInAsAccessManager(page: Page) {
+  await page.goto('/login')
+  await signIn(page, 'access@zoikosports.test')
+  await expect(page).toHaveURL(/\/organizer\/overview$/)
+}
+
+/** The directory row of one person, found through the directory's search. */
+async function findRow(page: Page, text: string) {
+  await page.getByTestId('ta-directory').getByRole('searchbox').fill(text)
+  return page.getByTestId('ta-member-row').filter({ hasText: text })
+}
+
+/** A Riverside Invitational member made directly in the e2e backend (as an operator would). */
+function makeMember(email: string, name: string, role: string) {
+  manage(
+    'shell',
+    '-c',
+    [
+      'from accounts.models import User',
+      'from organizations.models import Organization',
+      'from organizations.services import grant_membership',
+      `user = User.objects.create_user(${JSON.stringify(email)}, None, full_name=${JSON.stringify(name)})`,
+      `grant_membership(user=user, organization=Organization.objects.get(name="Riverside Invitational"), role=${JSON.stringify(role)})`,
+    ].join('; '),
+  )
 }
 
 test.describe('team & access', () => {
-  test('opens from the sidebar, shows the layout and invents no figures', async ({ page }) => {
+  test('opens from the sidebar and shows the live team to a member who may only see it', async ({ page }) => {
     await signInAsOrganizer(page)
     const nav = await openNavigation(page)
     await nav.getByRole('link', { name: 'Team & Access' }).click()
     await expect(page).toHaveURL(/\/organizer\/team-access$/)
     await expect(page).toHaveTitle('Team & Access · Organizer · Zoiko Sports')
     await expect(page.getByText('Global Competition Operations / Dashboard 09')).toBeVisible()
-    await expect(page.getByTestId('not-connected')).toBeVisible()
+    await expect(page.getByTestId('not-connected')).toHaveCount(0)
 
-    for (const figure of ['members', 'pendingInvitations', 'reviewsDue', 'groups']) {
-      await expectUnknown(page, `ta-figure-${figure}`)
+    // Live figures; access reviews don't exist yet, so that one stays unknown.
+    for (const figure of ['members', 'pendingInvitations', 'groups']) {
+      await expect(page.getByTestId(`ta-figure-${figure}`).locator('.org-ta-figure__value')).toHaveText(/^\d+$/)
     }
-    await expect(page.getByTestId('ta-figure-reviewsDue')).toContainText('Access Reviews Due')
+    await expectUnknown(page, 'ta-figure-reviewsDue')
 
-    // Every card says what it is waiting for instead of claiming "none".
-    await expect(page.getByTestId('ta-directory-empty')).toContainText('Your team members, their roles and access appear when Team & Access is connected.')
-    await expect(page.getByTestId('ta-member-row')).toHaveCount(0)
-    await expect(page.getByTestId('ta-pending')).toContainText('Access requests, expiring access and invitations to approve appear when Team & Access is connected.')
-    await expect(page.getByTestId('ta-request')).toHaveCount(0)
-    await expect(page.getByTestId('ta-groups')).toContainText('Permission groups and their members appear when Team & Access is connected.')
-    await expect(page.getByTestId('ta-group')).toHaveCount(0)
-    await expect(page.getByTestId('ta-access-reviews')).toContainText('Not available')
+    // The seeded members of Riverside Invitational, with their roles as permission groups.
+    const organizer = await findRow(page, 'Olivia Organizer')
+    await expect(organizer).toContainText('Competition director')
+    await expect(organizer).toContainText('Active')
+    await page.getByTestId('ta-directory').getByRole('searchbox').fill('')
+    await expect(page.getByTestId('ta-group').filter({ hasText: 'Organization access manager' })).toBeVisible()
+    await expect(page.getByTestId('ta-pending')).toContainText('Nothing is waiting for a decision.')
 
-    // Live: the competition filter lists the organizer's real competitions.
     const directory = page.getByTestId('ta-directory')
-    const competition = directory.getByRole('combobox', { name: 'Competition' })
-    await expect(competition).toBeEnabled()
-    await expect(competition.locator('option')).toContainText(['All Competitions', 'Riverside Invitational Cup'])
-    // Roles and groups come from Team & Access, so their filters wait for it.
-    await expect(directory.getByRole('combobox', { name: 'Role' })).toBeDisabled()
-    await expect(directory.getByRole('combobox', { name: 'Permission group' })).toBeDisabled()
-    await expect(directory.getByRole('combobox', { name: 'Status' }).locator('option')).toHaveText(['All Statuses', 'Active', 'Invited', 'Suspended'])
+    await expect(directory.getByRole('combobox', { name: 'Competition' }).locator('option')).toContainText(['All Competitions', 'Riverside Invitational Cup'])
+    await expect(directory.getByRole('combobox', { name: 'Role' })).toBeEnabled()
+    await expect(directory.getByRole('combobox', { name: 'Permission group' })).toBeEnabled()
 
-    // Live: the session's role and what it allows.
+    // A Competition director sees the team but changes nothing.
     await expect(page.getByTestId('ta-you')).toContainText('You act as Competition director for Riverside Invitational.')
     await expect(page.getByTestId('ta-you')).toContainText('Your role can see the team.')
-    // Live: the activity feed answers (the demo seed may have no access entries yet).
-    await expect(page.getByTestId('ta-activity-status')).toHaveText(/^(Updated .+ ago|Updated now|No access changes yet)$/)
+    await (await findRow(page, 'Avery Access')).getByRole('button', { name: 'Details for Avery Access' }).click()
+    const drawer = page.getByTestId('ta-drawer')
+    await expect(drawer).toContainText('Your role can see this member but not change their access.')
+    await expect(drawer.getByRole('button', { name: 'Remove access' })).toHaveCount(0)
+    await expect(drawer.getByLabel('Change role')).toHaveCount(0)
+    await page.keyboard.press('Escape')
 
+    await expect(page.getByTestId('ta-activity-status')).toHaveText(/^(Updated .+ ago|Updated now|No access changes yet)$/)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBe(0)
   })
@@ -79,30 +100,80 @@ test.describe('team & access', () => {
     await expect(dialog).toBeHidden()
   })
 
-  test('with invitation rights, the form validates and reports that invitations are not available yet', async ({ page }) => {
-    await grant(page, 'invitation.manage')
-    await signInAsOrganizer(page)
+  test('an access manager invites someone by email, then withdraws the invitation', async ({ page }) => {
+    await signInAsAccessManager(page)
     await openTeam(page)
-    await expect(page.getByTestId('ta-you')).toContainText('Your role can see the team and invite people.')
+    await expect(page.getByTestId('ta-you')).toContainText('Your role can see the team, invite people and change access.')
     await page.getByRole('button', { name: 'Invite Team Member' }).click()
     const dialog = page.getByRole('dialog', { name: 'Invite Team Member' })
     await expect(dialog.getByLabel('Email address')).toBeFocused()
     await dialog.getByRole('button', { name: 'Send Invitation' }).click()
     await expect(dialog.getByText('Enter the email address to send the invitation to.')).toBeVisible()
-    await expect(dialog.getByLabel('Email address')).toBeFocused()
 
-    // The role list is the server's catalogue, so it waits for Team & Access.
-    await expect(dialog.getByLabel('Role')).toBeDisabled()
-    // The competitions are the organizer's real ones.
-    await expect(dialog.getByRole('checkbox', { name: 'Riverside Invitational Cup' })).toBeVisible()
+    // The server's roles; a role that manages access is never offered (D-053).
+    const role = dialog.getByLabel('Role')
+    await expect(role.locator('option')).toHaveText(['Choose a role', 'Competition director', 'Officials coordinator', 'Organizer coordinator'])
+    await expect(dialog.getByTestId('ta-invite-scope')).toContainText('the role covers every competition of the organization')
 
-    await dialog.getByLabel('Email address').fill('new.member@example.test')
-    await dialog.getByRole('checkbox', { name: 'Riverside Invitational Cup' }).check()
+    const name = unique('Ines Invitee')
+    const email = `${unique('invitee')}@example.com`
+    await dialog.getByLabel('Email address').fill(email)
+    await dialog.getByLabel('Name (optional)').fill(name)
+    await role.selectOption({ label: 'Organizer coordinator' })
+    await dialog.getByLabel('Message (optional)').fill('Welcome to the operations team.')
     await dialog.getByRole('button', { name: 'Send Invitation' }).click()
-    await expect(dialog.getByRole('alert')).toContainText(NOT_AVAILABLE_ACTION)
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toBeHidden()
-    await expect(page.getByTestId('ta-member-row')).toHaveCount(0)
+
+    // The email carries the single-use link and the note; the directory shows the invitation.
+    const link = await invitationLinkFromEmail(email)
+    const row = await findRow(page, name)
+    await expect(row).toContainText('Organizer coordinator')
+    await expect(row).toContainText('Invited')
+
+    await row.getByRole('button', { name: `Details for ${name}` }).click()
+    const drawer = page.getByTestId('ta-drawer')
+    await expect(drawer).toContainText('Invitation expires')
+    await drawer.getByRole('button', { name: 'Withdraw invitation' }).click()
+    await drawer.getByRole('button', { name: 'Withdraw invitation' }).click()
+    await expect(drawer).toBeHidden()
+    await expect(row).toHaveCount(0)
+
+    // The withdrawn link no longer works.
+    await page.goto(link)
+    await expect(page.getByText(/isn't valid/)).toBeVisible()
+  })
+
+  test("an access manager changes a member's role and ends their access", async ({ page }) => {
+    const name = unique('Maya Member')
+    makeMember(`${unique('member')}@example.com`, name, 'organizer_coordinator')
+    await signInAsAccessManager(page)
+    await openTeam(page)
+
+    const row = await findRow(page, name)
+    await expect(row).toContainText('Organizer coordinator')
+    await row.getByRole('button', { name: `Details for ${name}` }).click()
+    const drawer = page.getByTestId('ta-drawer')
+    await drawer.getByLabel('Change role').selectOption({ label: 'Officials coordinator' })
+    await drawer.getByRole('button', { name: 'Save role' }).click()
+    await expect(drawer).toBeHidden()
+    await expect(row).toContainText('Officials coordinator')
+
+    await row.getByRole('button', { name: `Details for ${name}` }).click()
+    await drawer.getByRole('button', { name: 'Remove access' }).click()
+    await expect(drawer).toContainText(`End ${name}'s access? It stops at once.`)
+    await drawer.getByRole('button', { name: 'Remove access' }).click()
+    await expect(drawer).toBeHidden()
+    await expect(row).toHaveCount(0)
+  })
+
+  test('an access manager cannot change their own access', async ({ page }) => {
+    await signInAsAccessManager(page)
+    await openTeam(page)
+    await (await findRow(page, 'Avery Access')).getByRole('button', { name: 'Details for Avery Access' }).click()
+    const drawer = page.getByTestId('ta-drawer')
+    await expect(drawer).toContainText("This is you: you can't change your own access here.")
+    await expect(drawer.getByRole('button', { name: 'Remove access' })).toHaveCount(0)
+    await expect(drawer.getByLabel('Change role')).toHaveCount(0)
   })
 
   test('"Review Access" goes to the pending approvals; "All Tasks" opens the Action Center', async ({ page }) => {
@@ -114,17 +185,17 @@ test.describe('team & access', () => {
     await expect(page).toHaveURL(/\/organizer\/action-center$/)
   })
 
-  test('Recent Access Activity lists only invitation and membership entries of the feed', async ({ page }) => {
+  test('Recent Access Activity asks the feed for access entries only', async ({ page }) => {
     await signInAsOrganizer(page)
     const recent = new Date(Date.now() - 5 * 60_000).toISOString()
-    await page.route(/\/api\/v1\/activity\/\?page_size=100$/, (route) =>
+    // The server filters by kind (P4.6): the stub answers only the filtered request.
+    await page.route(/\/api\/v1\/activity\/\?kind=invitation&kind=membership&kind=organization&page_size=100$/, (route) =>
       route.fulfill({
         json: {
           next: null,
           previous: null,
           results: [
             { id: 'a1', occurred_at: recent, kind: 'invitation.accepted', summary: 'Test Person joined Riverside Invitational as Organizer coordinator.' },
-            { id: 'a2', occurred_at: recent, kind: 'readiness.update_requested', summary: 'Not an access entry.' },
           ],
         },
       }),
@@ -135,7 +206,6 @@ test.describe('team & access', () => {
     const dialog = page.getByRole('dialog', { name: 'Recent Access Activity' })
     await expect(dialog.getByTestId('ta-activity-list').locator('li')).toHaveCount(1)
     await expect(dialog).toContainText('Test Person joined Riverside Invitational as Organizer coordinator.')
-    await expect(dialog).not.toContainText('Not an access entry.')
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
   })

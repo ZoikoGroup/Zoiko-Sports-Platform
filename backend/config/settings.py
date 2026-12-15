@@ -296,6 +296,10 @@ SPECTACULAR_SETTINGS = {
         "StatusEnum": "readiness.selectors.STATUSES",
         "CheckViewStateEnum": "readiness.selectors.CHECK_VIEW_STATES",
         "CompetitionStatusEnum": "competitions.models.CompetitionStatus",
+        # Team & Access (P12.16): the row kind, and the statuses of a write's answer and of the screen.
+        "TeamEntryKindEnum": "organizations.api.serializers.TEAM_ENTRY_KINDS",
+        "TeamEntryStatusEnum": "organizations.api.serializers.TEAM_STATUSES",
+        "TeamMemberStatusEnum": "workspaces.organizer.team_access.MEMBER_STATUSES",
     },
 }
 

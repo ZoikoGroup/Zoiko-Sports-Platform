@@ -2,7 +2,7 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P12 | 🔄 In progress | A + B | Per module (D-051) | One per module | Remaining sidebar pages and workspaces |
+| P12 | 🔄 In progress | A + B | Per module (D-051) | One per module; D-053 | Remaining sidebar pages and workspaces |
 
 **Objective:** the rest of Phase 1. Each module plugs into the existing engines (permissions, events, work items, notifications) without restructuring them.
 
@@ -43,6 +43,7 @@ Content & Resources, Sponsorships & Partners, Documents and Help. They wait for 
 | P12.13 | Readiness detail endpoint and a capped queue (scale) | 👀 In review | A | P12.1 | branch `vivekkumar` (`e34a924`) |
 | P12.14 | Overdue readiness checks publish an event (Action Centre, notifications) | ⬜ Pending | A | P12.1, P8.1 | |
 | P12.15 | Readiness model aligned with Doc 03: check states and results, not-applicable, request lifecycle, checklist versions | ⬜ Pending | A | P12.10, P12.11; C06 | |
+| P12.16 | Team & Access, first slice: the team screen, self-service invitations, role changes and ending access (D-053) | 👀 In review | A | P3, P4.6; C03 (built ahead on D-053) | branch `vivekkumar` (pull request to open) |
 
 P12.9–P12.15 are what the Venues & Readiness page still needs from the backend (audit of
 2026-11-27 against `main` `3ddf2b7`; Doc 03 mapping added 2026-12-04). The page's full status,
@@ -295,7 +296,17 @@ review, 1 needing attention).
   - Waiting for this work package: the run of show, exceptions, on-schedule status and live operations. They read the `eventDay` entry in `endpoints.ts` (now `null`) in the shape of `EventDayData` in `frontend/src/features/organizer/api/types.ts`. When P12.2 delivers it, fill that entry, map the response in `organizerApi.ts`, and enable "Log exception" and "Show Live Only".
   - The page lists only events whose venue readiness is set up (it says so on the page). `GET /api/v1/events/?from=&to=` (P5.8) now returns the organizer's events by their local date across competitions; connecting the page to it (with a "readiness not set up" state in its panels) is the next step, before P12.2.
 
+### P12.16 Team & Access, first slice
+- **Code:** `backend/organizations/services.py`, `backend/organizations/selectors.py`, `backend/organizations/api/`, `backend/organizations/migrations/0005_team_access.py`, `backend/workspaces/organizer/team_access.py`, `backend/activity/services.py`, `frontend/src/features/organizer/team/`, `frontend/src/features/organizer/api/organizerApi.ts`
+- **Tests:** `backend/organizations/tests/test_team.py`, `backend/access/tests/test_permission_matrix.py`, `frontend/e2e/organizer/team-access.spec.ts`
+- `GET /api/v1/organizer/team-access/` (`membership.view`): members and open invitations, roles as permission groups with member counts, the roles the signed-in member may give, and per row whether they may change it.
+- `POST /api/v1/invitations/` and `POST /api/v1/invitations/{id}/revoke/` (`invitation.manage`); `PATCH /api/v1/memberships/{id}/` (role) and `POST /api/v1/memberships/{id}/remove/` (`membership.manage`). All take an `Idempotency-Key`; membership edits state `version` (409 when stale).
+- Delegation defaults (D-053): roles that manage access stay with Zoiko, never your own access, whole-organization grants. New event `membership.role_changed`; the activity feed shows it.
+- Demo account `access@zoikosports.test` (Organization access manager at Riverside Invitational).
+- Not yet: access requests and reviews, scoped and temporary grants, the 11 roles (P12.3 with C03); invitation email beyond the console backend (P7.2).
+
 ### P12.3 Participating Organizations and Team & Access
+- **First slice delivered as P12.16** (D-053): the team screen, self-service invitations, role changes and ending access.
 - **Specified by Doc 08** (role catalogue, capability and delegation matrix, WF-08A–C, tests A01–A08). Participating Organizations is only partly specified (venue and team references in Doc 01, event sharing in Doc 08, Doc 10).
 - Decision: **C03** (was GP1, GP2, K7) adopts Doc 08's 11 roles, replacing the 7 seed roles of D-039.
 - Delegation rules:

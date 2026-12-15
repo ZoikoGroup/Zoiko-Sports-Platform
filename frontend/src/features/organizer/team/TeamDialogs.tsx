@@ -1,13 +1,14 @@
 /**
  * Team & Access dialogs: invite a team member, decide an access request, a member's details
- * (change role, remove access) and the recent access activity. Every action is sent to the
- * server and shows its answer; until Team & Access exists (backend P12.3) that answer is that
- * the action isn't available yet. What the signed-in member may do follows their role's
- * permissions (invitation.manage, membership.manage); the server enforces the same rules.
+ * (change role, remove access or withdraw an invitation) and the recent access activity. Every
+ * action is sent to the server and shows its answer (backend P12.16; access requests wait for
+ * P12.3). What the signed-in member may do follows their role's permissions (invitation.manage,
+ * membership.manage) and, per member, the server's `manageable` (D-053: never your own access,
+ * never a member who manages access); the server enforces the same rules.
  */
 import { CircleAlert, Clock, ShieldCheck, X } from 'lucide-react'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
-import type { AccessActivityItem, AccessDecision, AccessRequest, CompetitionOption, TeamInvite, TeamMember, TeamRole } from '../api/types'
+import type { AccessActivityItem, AccessDecision, AccessRequest, TeamInvite, TeamMember, TeamRole } from '../api/types'
 import { Dialog } from '../components/Dialog'
 import { DialogFrame, Field } from '../components/FormDialog'
 import { useSubmission } from '../components/useSubmission'
@@ -59,18 +60,15 @@ interface InviteProps {
   /** Roles they may assign; empty while Team & Access is not connected. */
   roles: TeamRole[]
   rolesLive: boolean
-  competitions: CompetitionOption[]
-  competitionsNote: string | null
   onClose: () => void
   onInvite: (input: TeamInvite) => Promise<void>
 }
 
-export function InviteMemberDialog({ open, canInvite, roleName, organization, roles, rolesLive, competitions, competitionsNote, onClose, onInvite }: InviteProps) {
+export function InviteMemberDialog({ open, canInvite, roleName, organization, roles, rolesLive, onClose, onInvite }: InviteProps) {
   const id = useId()
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [role, setRole] = useState('')
-  const [scope, setScope] = useState<string[]>([])
   const [message, setMessage] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const submission = useSubmission(onInvite, reset)
@@ -80,7 +78,6 @@ export function InviteMemberDialog({ open, canInvite, roleName, organization, ro
     setEmail('')
     setName('')
     setRole('')
-    setScope([])
     setMessage('')
     setErrors({})
   }
@@ -108,7 +105,6 @@ export function InviteMemberDialog({ open, canInvite, roleName, organization, ro
       email: email.trim(),
       name: name.trim() || null,
       role: roleCode,
-      competitionIds: scope.filter((c) => competitions.some((o) => o.id === c)),
       message: message.trim() || null,
     })
   }
@@ -162,34 +158,15 @@ export function InviteMemberDialog({ open, canInvite, roleName, organization, ro
               </p>
             )}
           </Field>
-          <fieldset className="org-ta-scope">
-            <legend>Competitions</legend>
-            {competitionsNote ? (
-              <p className="org-form__note">{competitionsNote}</p>
-            ) : competitions.length === 0 ? (
-              <p className="org-form__note">You have no competitions yet: the invitation covers the whole organization.</p>
-            ) : (
-              <>
-                <p className="org-form__note">Leave all unticked to cover every competition.</p>
-                <div className="org-ta-scope__list">
-                  {competitions.map((c) => (
-                    <label key={c.id} className="org-ta-scope__option">
-                      <input
-                        type="checkbox"
-                        checked={scope.includes(c.id)}
-                        onChange={(e) => setScope((current) => (e.target.checked ? [...current, c.id] : current.filter((x) => x !== c.id)))}
-                      />
-                      {c.name}
-                    </label>
-                  ))}
-                </div>
-              </>
-            )}
-          </fieldset>
+          <div className="org-ta-scope" data-testid="ta-invite-scope">
+            <p className="org-form__note">
+              <strong>Competitions:</strong> the role covers every competition of the organization. Limiting access to some competitions comes later.
+            </p>
+          </div>
           <Field id={`${id}-message`} label="Message (optional)">
             <textarea id={`${id}-message`} value={message} maxLength={MESSAGE_MAX} rows={3} onChange={(e) => setMessage(e.target.value)} />
           </Field>
-          <p className="org-po-hint org-ta-hint">The invitation is single-use and expires after 72 hours. Access starts only once it is accepted.</p>
+          <p className="org-po-hint org-ta-hint">The invitation link works once and only for a limited time. Access starts only once it is accepted.</p>
         </DialogFrame>
       )}
     </Dialog>
@@ -297,19 +274,28 @@ interface MemberProps {
   canInvite: boolean
   roles: TeamRole[]
   onClose: () => void
-  onChangeRole: (memberId: string, role: string) => Promise<void>
-  onRemove: (memberId: string) => Promise<void>
+  onChangeRole: (member: TeamMember, role: string) => Promise<void>
+  onRemove: (member: TeamMember) => Promise<void>
 }
 
 export function MemberDrawer({ member, canManage, canInvite, roles, onClose, onChangeRole, onRemove }: MemberProps) {
   const [role, setRole] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const change = useSubmission((code: string) => (member ? onChangeRole(member.id, code) : Promise.resolve()), () => setRole(null))
-  const remove = useSubmission((id: string) => onRemove(id), () => setConfirming(false))
+  const change = useSubmission((code: string) => (member ? onChangeRole(member, code) : Promise.resolve()), () => setRole(null))
+  const remove = useSubmission((target: TeamMember) => onRemove(target), () => setConfirming(false))
   const m = member
   const chosen = role ?? m?.role.code ?? ''
   const invited = m?.status === 'invited'
-  const canEnd = invited ? canInvite : canManage
+  // The role's permission, narrowed by the server per member (never your own access, never an access manager's).
+  const canChange = canManage && !invited && Boolean(m?.manageable)
+  const canEnd = (invited ? canInvite : canManage) && Boolean(m?.manageable)
+  const why = !m || canChange || canEnd
+    ? null
+    : m.isYou
+      ? "This is you: you can't change your own access here."
+      : (invited ? canInvite : canManage)
+        ? 'This member manages access: only Zoiko can change their role or remove them.'
+        : 'Your role can see this member but not change their access.'
 
   const close = () => {
     setRole(null)
@@ -353,7 +339,7 @@ export function MemberDrawer({ member, canManage, canInvite, roles, onClose, onC
               <dd>{regionText(m.regions)}</dd>
             </div>
             <div>
-              <dt>Access ends</dt>
+              <dt>{invited ? 'Invitation expires' : 'Access ends'}</dt>
               <dd>{m.expiresAt ? formatRelativeDay(m.expiresAt) : 'No end date'}</dd>
             </div>
             <div className="org-ta-facts__wide">
@@ -362,7 +348,7 @@ export function MemberDrawer({ member, canManage, canInvite, roles, onClose, onC
             </div>
           </dl>
 
-          {canManage && !invited && (
+          {canChange && (
             <form
               className="org-ta-drawer__form"
               onSubmit={(e) => {
@@ -400,7 +386,7 @@ export function MemberDrawer({ member, canManage, canInvite, roles, onClose, onC
                   <button type="button" className="org-btn org-btn--secondary" onClick={() => setConfirming(false)}>
                     Keep
                   </button>
-                  <button type="button" className="org-btn org-btn--danger" disabled={remove.saving} onClick={() => void remove.submit(m.id)}>
+                  <button type="button" className="org-btn org-btn--danger" disabled={remove.saving} onClick={() => void remove.submit(m)}>
                     {remove.saving ? 'Saving…' : invited ? 'Withdraw invitation' : 'Remove access'}
                   </button>
                 </>
@@ -416,7 +402,7 @@ export function MemberDrawer({ member, canManage, canInvite, roles, onClose, onC
               )}
             </div>
           )}
-          {!canManage && !canEnd && <p className="org-drawer__empty">Your role can see this member but not change their access.</p>}
+          {why && <p className="org-drawer__empty">{why}</p>}
         </div>
       )}
     </Dialog>

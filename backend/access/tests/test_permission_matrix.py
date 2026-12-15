@@ -33,6 +33,11 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
     "api/v1/me/context/": [("get", "context"), ("put", "signed_in")],
     "api/v1/invitations/preview/": [("post", "public")],
     "api/v1/invitations/accept/": [("post", "signed_in")],
+    "api/v1/invitations/": [("post", "invitation.manage")],
+    "api/v1/invitations/<uuid:invitation_id>/revoke/": [("post", "invitation.manage")],
+    "api/v1/memberships/<uuid:membership_id>/": [("patch", "membership.manage")],
+    "api/v1/memberships/<uuid:membership_id>/remove/": [("post", "membership.manage")],
+    "api/v1/organizer/team-access/": [("get", "membership.view")],
     "api/v1/activity/": [("get", "activity.view")],
     "api/v1/organizer/venues/": [("get", "readiness.view")],
     "api/v1/venue-readiness/": [("post", "readiness.setup")],
@@ -60,6 +65,8 @@ SAMPLE_PATHS = {
     "<uuid:readiness_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:competition_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:check_id>": "00000000-0000-4000-8000-000000000000",
+    "<uuid:invitation_id>": "00000000-0000-4000-8000-000000000000",
+    "<uuid:membership_id>": "00000000-0000-4000-8000-000000000000",
 }
 # Golden actors whose role grants each permission (access migration 0002, readiness migration 0002).
 HOLDERS = {
@@ -73,6 +80,9 @@ HOLDERS = {
         "club_b",
         "club_c",
     },
+    "membership.view": {"director", "coordinator", "access_manager", "club_a", "club_b", "club_c"},
+    "membership.manage": {"access_manager"},
+    "invitation.manage": {"access_manager"},
     "readiness.view": {"director", "coordinator"},
     "readiness.request_update": {"director", "coordinator"},
     "readiness.review": {"director", "coordinator"},

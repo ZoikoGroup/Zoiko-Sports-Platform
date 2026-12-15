@@ -18,7 +18,7 @@
 | P2.4 | Access re-checked on every request | ✅ Done | A | P2.2 | PR #4 (9b8838b) |
 | P2.5 | Invitations: single-use, expiring, stored hashed | ✅ Done | A | P2.1 | PR #4 (9b8838b, b44873b) |
 | P2.6 | Credential hardening: Argon2id, configurable session length | ✅ Done | A | P1 | PR #4 (9b8838b) |
-| P2.7 | Self-service invitation API (organization admins invite) | ⏸ Deferred | A | P3 | → P12.3 |
+| P2.7 | Self-service invitation API (organization admins invite) | ⏸ Deferred | A | P3 | → P12.16 |
 
 ### P2.1 Organizations module
 - **Code:** `backend/organizations/models.py`, `backend/organizations/migrations/`, `backend/accounts/migrations/0003_move_organizations.py`
@@ -52,7 +52,7 @@
 - Decisions: D-029, D-031.
 
 ### P2.7 Self-service invitation API
-- Needs the permission engine (P3) to decide who may invite; built with Team & Access in P12.3 (D-032). Until then, operators use `manage.py organizations invite`.
+- Needs the permission engine (P3) to decide who may invite (D-032). Delivered with Team & Access as P12.16 (`POST /api/v1/invitations/`, D-053); operators can still use `manage.py organizations invite`.
 
 ## Acceptance criteria
 

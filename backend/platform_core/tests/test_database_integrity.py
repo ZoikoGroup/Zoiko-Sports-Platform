@@ -13,9 +13,10 @@ from django.utils import timezone
 
 from access.models import ORGANIZATION_KINDS, ParticipationProfile, Permission, Role
 from accounts.models import User
+from activity.models import KIND_FORMAT, ActivityEntry
 from audit.models import AuditEntry
 from organizations.models import Invitation, Membership, Organization
-from outbox.models import Delivery, OutboxEvent
+from outbox.models import EVENT_NAME_FORMAT, Delivery, OutboxEvent
 
 
 class Rejects:
@@ -113,6 +114,26 @@ class CatalogueAndRecordRulesTests(Rejects, TestCase):
         self.assertRefused("outbox_delivery_status_valid", lambda: rows.update(status="sent"))
         self.assertRefused("outbox_delivery_done_has_time", lambda: rows.update(status="done"))
         rows.update(status="done", delivered_at=now)  # allowed
+
+    def test_activity_kind_and_target(self):
+        def entry(**values):
+            fields = {"kind": "invitation.accepted", "target_type": "invitation", "target_id": str(uuid4())}
+            return ActivityEntry.objects.create(
+                event_id=uuid4(),
+                organization_id=uuid4(),
+                occurred_at=timezone.now(),
+                summary="x",
+                **{**fields, **values},
+            )
+
+        self.assertRefused("activity_kind_format", lambda: entry(kind="Invitation Accepted"))
+        self.assertRefused("activity_target_complete", lambda: entry(target_id=""))
+        self.assertRefused("activity_target_complete", lambda: entry(target_type=""))
+        entry(target_type="", target_id="")  # allowed: no target
+        self.assertEqual(ActivityEntry.objects.count(), 1)
+
+    def test_activity_kinds_use_the_event_name_format(self):
+        self.assertEqual(KIND_FORMAT, EVENT_NAME_FORMAT)
 
 
 class EmailRulesTests(Rejects, TestCase):
