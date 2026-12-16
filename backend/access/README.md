@@ -33,6 +33,7 @@ organizer coordinator) from `readiness/migrations/0004_setup_permission.py` (P12
 | `selectors.scope_to_context(queryset, context, owner_field=…)` | read | Rows the context may see; every list, count, search and export starts here |
 | `selectors.permissions_for(context)`, `role_permissions(code)` | read | A role's permission codes (memoised per request) |
 | `selectors.assignable_role(code, kind)`, `assignable_roles(kind)`, `role_names(codes)` | read | The catalogue |
+| `selectors.roles_granting(permission)` | read | Role codes that grant a permission (notifications: whose role covers the work) |
 | `services.register_participation_gate(gate)` | write | P5 plugs event participation into the engine here |
 | `services.grant_permission(role, permission)`, `revoke_permission(…)` | write | Catalogue changes (audited) |
 

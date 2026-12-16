@@ -14,11 +14,11 @@ Severity of an attention item: high for a critical check, else medium.
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol, cast
 from uuid import UUID
 
-from django.db.models import Count, Exists, OuterRef, QuerySet
+from django.db.models import Count, Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from access.selectors import scope_to_context
@@ -26,7 +26,7 @@ from competitions.selectors import upcoming_events, visible_event
 from platform_core.timeutils import to_local
 from platform_core.workspace import WorkspaceContext
 
-from .models import CheckState, ReadinessCheck, UpdateRequest, VenueReadiness
+from .models import CheckState, ReadinessCheck, ReadinessEvidence, UpdateRequest, VenueReadiness
 
 READY = "ready"
 PENDING_REVIEW = "pending_review"
@@ -94,10 +94,13 @@ class CheckView:
 class ReadinessRow:
     record: VenueReadiness
     status: str
+    # Every shared check in order; in board() rows, only the checks needing attention (P12.13).
     checks: list[CheckView]
     evidence_items: int
     complete: int
     issue: str | None
+    # How many shared checks the record has (also when `checks` holds only the problems).
+    total: int
 
 
 @dataclass(frozen=True)
@@ -201,6 +204,18 @@ def check_titles(public_ids: list[str]) -> dict[str, str]:
     return {str(public_id): title for public_id, title in rows}
 
 
+def readiness_labels(public_ids: list[str]) -> dict[str, tuple[str, str]]:
+    """(event name, venue name) by readiness public UUID (as strings); unknown IDs are left out (consumers)."""
+    valid = []
+    for value in public_ids:
+        try:
+            valid.append(UUID(str(value)))
+        except ValueError:
+            continue
+    rows = VenueReadiness.objects.filter(public_id__in=valid).values_list("public_id", "event__name", "venue__name")
+    return {str(public_id): (event, venue) for public_id, event, venue in rows}
+
+
 def _is_overdue(check: SharedCheck, now: datetime) -> bool:
     return check.state == CheckState.OPEN and check.due_at is not None and check.due_at < now
 
@@ -230,28 +245,32 @@ def _status(checks: list[CheckView]) -> str:
     return PENDING_REVIEW
 
 
-def _same_local_day(instant: datetime, now: datetime, time_zone: str) -> bool:
-    return to_local(instant, time_zone).date() == to_local(now, time_zone).date()
+def _local_day(now: datetime, time_zone: str) -> tuple[datetime, datetime]:
+    """Today in `time_zone`, as [start, end): computed once per zone, then compared as instants (P12.13)."""
+    start = to_local(now, time_zone).replace(hour=0, minute=0, second=0, microsecond=0, fold=0)
+    # Wall-clock arithmetic: the next local midnight, also across a daylight-saving change.
+    return start, start + timedelta(days=1)
 
 
-def _activity(record: VenueReadiness, check: SharedCheck, now: datetime) -> list[ActivityItem]:
-    """What happened to (or is due for) a shared check today, in the event's time zone."""
+def _activity(record: VenueReadiness, check: SharedCheck, today: tuple[datetime, datetime]) -> list[ActivityItem]:
+    """What happened to (or is due for) a shared check today (`today`: the event's local day)."""
     zone = record.event.time_zone
     venue = record.venue.name
+    start, end = today
     items = []
 
     def item(kind: str, summary: str, at: datetime) -> ActivityItem:
         return ActivityItem(f"{check.public_id}:{kind}", record.public_id, venue, summary, kind, at, zone)
 
     reviewed, submitted, due = check.reviewed_at, check.submitted_at, check.due_at
-    if reviewed is not None and _same_local_day(reviewed, now, zone):
+    if reviewed is not None and start <= reviewed < end:
         if check.state == CheckState.ACCEPTED:
             items.append(item("completed", f"Readiness check completed: {check.title}", reviewed))
         else:
             items.append(item("in_progress", f"Changes requested: {check.title}", reviewed))
-    elif check.state == CheckState.SUBMITTED and submitted is not None and _same_local_day(submitted, now, zone):
+    elif check.state == CheckState.SUBMITTED and submitted is not None and start <= submitted < end:
         items.append(item("in_progress", f"Evidence submitted for review: {check.title}", submitted))
-    if check.state != CheckState.ACCEPTED and due is not None and _same_local_day(due, now, zone):
+    if check.state != CheckState.ACCEPTED and due is not None and start <= due < end:
         items.append(item("scheduled", f"Due today: {check.title}", due))
     return items
 
@@ -290,7 +309,58 @@ def _row(record: VenueReadiness, checks: list[SharedCheck], now: datetime) -> Re
         evidence_items=sum(v.evidence for v in views),
         complete=sum(1 for v in views if v.state == "complete"),
         issue=problems[0].detail if problems else None,
+        total=len(views),
     )
+
+
+@dataclass
+class _BoardFacts:
+    counts: dict[int, tuple[int, int]]  # readiness pk -> (shared checks, accepted)
+    evidence: dict[int, int]  # readiness pk -> evidence items of shared checks
+    problems: dict[int, list[SharedCheck]]  # changes requested or overdue, checklist order
+    recent: dict[int, list[SharedCheck]]  # reviewed, submitted or due inside `window`
+
+
+def _board_facts(records: list[VenueReadiness], now: datetime, *, window: tuple[datetime, datetime]) -> _BoardFacts:
+    """What the queue needs from the shared checks, counted by the database (P12.13).
+
+    At 500 records that is 7,000 checks: reading them all as rows cost most of the page's time,
+    so only the few that need attention, or have something today, come back as rows.
+    """
+    shared = ReadinessCheck.objects.filter(readiness__in=records, shared=True)
+    counts = {
+        row["readiness_id"]: (row["total"], row["accepted"])
+        for row in shared.order_by()
+        .values("readiness_id")
+        .annotate(total=Count("pk"), accepted=Count("pk", filter=Q(state=CheckState.ACCEPTED)))
+    }
+    evidence = dict(
+        ReadinessEvidence.objects.filter(check_item__readiness__in=records, check_item__shared=True)
+        .order_by()
+        .values("check_item__readiness_id")
+        .annotate(items=Count("pk"))
+        .values_list("check_item__readiness_id", "items")
+    )
+    overdue = Q(state=CheckState.OPEN, due_at__isnull=False, due_at__lt=now)
+    start, end = window
+    today = (
+        Q(reviewed_at__gte=start, reviewed_at__lt=end)
+        | Q(submitted_at__gte=start, submitted_at__lt=end)
+        | Q(due_at__gte=start, due_at__lt=end)
+    )
+
+    def rows(condition: Q) -> dict[int, list[SharedCheck]]:
+        found: dict[int, list[SharedCheck]] = defaultdict(list)
+        for row in (
+            shared.filter(condition)
+            .annotate(evidence_count=Count("evidence"))
+            .order_by("readiness_id", "position")
+            .values_list(*CHECK_FIELDS, "evidence_count", named=True)
+        ):
+            found[row.readiness_id].append(row)
+        return found
+
+    return _BoardFacts(counts, evidence, rows(Q(state=CheckState.CHANGES_REQUESTED) | overdue), rows(today))
 
 
 def readiness_detail(
@@ -312,7 +382,10 @@ def board(
 ) -> Board:
     """Everything the Venues & Readiness page shows for one Competition and Region choice.
 
-    Two queries whatever the number of records: the scoped records, then their shared checks.
+    Five queries whatever the number of records (P12.13): the scoped records, then from their
+    shared checks the counts per record, the evidence per record, the checks that need attention
+    and the checks with something today. Queue rows carry counts; their `checks` hold only the
+    checks needing attention (the details panel reads every check).
     """
     now = now or timezone.now()
     result = Board(generated_at=now)
@@ -325,19 +398,34 @@ def board(
     in_competition = [r for r in records if competition is None or r.event.competition.public_id == competition]
     if not in_competition:
         return result
-    checks_by_record = _shared_checks(in_competition)
+    # Each time zone's "today", computed once; the activity read covers the widest window.
+    days = {zone: _local_day(now, zone) for zone in {r.event.time_zone for r in in_competition}}
+    facts = _board_facts(
+        in_competition, now, window=(min(d[0] for d in days.values()), max(d[1] for d in days.values()))
+    )
 
     regions: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for record in in_competition:
-        checks = checks_by_record[record.pk]
-        row = _row(record, checks, now)
+        problems = [_view(check, now) for check in facts.problems.get(record.pk, [])]
+        total, accepted = facts.counts.get(record.pk, (0, 0))
+        status = NEEDS_ATTENTION if problems else READY if total and accepted == total else PENDING_REVIEW
+        first = sorted(problems, key=lambda v: not v.critical)  # critical first, then checklist order
+        row = ReadinessRow(
+            record=record,
+            status=status,
+            checks=problems,
+            evidence_items=facts.evidence.get(record.pk, 0),
+            complete=accepted,
+            issue=first[0].detail if first else None,
+            total=total,
+        )
         totals = regions[record.event.region]
         totals[0] += row.status == READY
         totals[1] += 1
         if region is not None and record.event.region != region:
             continue
         result.rows.append(row)
-        for problem in (v for v in row.checks if v.state == "attention"):
+        for problem in problems:
             result.attention.append(
                 AttentionItem(
                     problem.id,
@@ -347,8 +435,8 @@ def board(
                     "high" if problem.critical else "medium",
                 )
             )
-        for check in checks:
-            result.activity.extend(_activity(record, check, now))
+        for check in facts.recent.get(record.pk, []):
+            result.activity.extend(_activity(record, check, days[record.event.time_zone]))
 
     result.attention.sort(key=lambda a: (a.severity != "high", a.venue))
     result.activity.sort(key=lambda a: a.at, reverse=True)

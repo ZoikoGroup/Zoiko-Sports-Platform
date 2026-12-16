@@ -11,9 +11,12 @@ paths:
   /api/v1/activity/:
     get:
       operationId: activity_list
-      description: Readable entries about the acting organization, newest first, built
-        from events. Needs an organization workspace whose role grants `activity.view`.
-        Entries about other organizations are never included.
+      description: 'Readable entries about the acting organization, newest first,
+        built from events. Needs an organization workspace whose role grants `activity.view`.
+        Entries about other organizations are never included. Filters: `kind` (repeatable;
+        a family such as `invitation` or a full type such as `invitation.accepted`)
+        and `target_type` with `target_id` (one record''s history). Each entry names
+        the record it is about in `target`.'
       summary: The organization's activity feed
       parameters:
       - name: cursor
@@ -22,12 +25,63 @@ paths:
         description: Opaque position from a previous page's next/previous link.
         schema:
           type: string
+      - in: query
+        name: kind
+        schema:
+          type: array
+          items:
+            enum:
+            - invitation
+            - membership
+            - organization
+            - readiness
+            - invitation.accepted
+            - invitation.created
+            - invitation.revoked
+            - membership.granted
+            - membership.role_changed
+            - membership.status_changed
+            - organization.status_changed
+            - readiness.check_reviewed
+            - readiness.update_requested
+            type: string
+            description: |-
+              * `invitation` - invitation
+              * `membership` - membership
+              * `organization` - organization
+              * `readiness` - readiness
+              * `invitation.accepted` - invitation.accepted
+              * `invitation.created` - invitation.created
+              * `invitation.revoked` - invitation.revoked
+              * `membership.granted` - membership.granted
+              * `membership.role_changed` - membership.role_changed
+              * `membership.status_changed` - membership.status_changed
+              * `organization.status_changed` - organization.status_changed
+              * `readiness.check_reviewed` - readiness.check_reviewed
+              * `readiness.update_requested` - readiness.update_requested
+        description: Only these kinds; repeat for several (kind=invitation&kind=membership).
+          A family (invitation) matches every event type in it; a full type (invitation.accepted)
+          only itself.
       - name: page_size
         required: false
         in: query
         description: Rows per page (default 25, at most 100).
         schema:
           type: integer
+      - in: query
+        name: target_id
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description: 'With target_type: the record''s public ID.'
+      - in: query
+        name: target_type
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: 'With target_id: one record''s history, e.g. invitation.'
       tags:
       - activity
       security:
@@ -99,7 +153,10 @@ paths:
       description: 'Authenticates, then resolves the account''s workspace contexts:
         exactly one candidate is entered; several leave `context` null with `context_status`
         selection_required (choose one with PUT /me/context/); none gives no_access.
-        `account_type` narrows the candidates when it matches and never grants access.'
+        With `account_type` (the sign-in tile) the candidates are that type''s only:
+        if the account holds none, the sign-in fails with invalid_credentials, the
+        same answer as a wrong password, and no session is created (D-052). The tile
+        never grants access.'
       summary: Sign in
       tags:
       - auth
@@ -123,7 +180,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginResponse'
+                $ref: '#/components/schemas/Session'
           description: ''
         '400':
           content:
@@ -1002,6 +1059,129 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Not allowed (permission_denied, csrf_failed, or a module-specific
             code).
+  /api/v1/invitations/:
+    post:
+      operationId: invitations_create
+      description: Emails a single-use invitation to join the acting organization
+        with a role. The role must be offered for the organization's kind and must
+        not manage access (those stay with Zoiko, D-053); an active member's address
+        answers 409 `already_member`. A newer invitation to the same address replaces
+        the earlier one. `message` is quoted in the email and not stored. Needs `invitation.manage`.
+        Audited; publishes `invitation.created`. Send a new Idempotency-Key per submission.
+      summary: Invite someone to your organization
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      tags:
+      - team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InviteInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InviteInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamEntry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/invitations/{invitation_id}/revoke/:
+    post:
+      operationId: invitations_revoke_create
+      description: The link stops working at once. Only a pending invitation of the
+        acting organization can be withdrawn; anything else answers 404. Needs `invitation.manage`.
+        Audited; publishes `invitation.revoked`.
+      summary: Withdraw an invitation
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: invitation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
   /api/v1/invitations/accept/:
     post:
       operationId: invitations_accept_create
@@ -1138,6 +1318,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Sign-in required (not_authenticated).
+  /api/v1/me/badges/:
+    get:
+      operationId: me_badges_retrieve
+      description: Unread active notifications and those waiting for your acknowledgment,
+        in the workspace you are acting in (zero in the Individual workspace). Poll
+        it (the page does every 60 seconds while visible); send the last `ETag` in
+        `If-None-Match` and an unchanged count answers 304 with no body.
+      summary: The bell's counts
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Badges'
+          description: ''
+        '304':
+          description: The counts have not changed.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
   /api/v1/me/context/:
     get:
       operationId: me_context_retrieve
@@ -1244,6 +1463,538 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Sign-in required (not_authenticated).
+  /api/v1/me/notifications/:
+    get:
+      operationId: me_notifications_list
+      description: 'Newest first, cursor-paginated. `view`: all (default), unread,
+        or acknowledgment (waiting for your confirmation). Opening this list never
+        marks anything read. Only your own notifications in the workspace you are
+        acting in, while your role there still grants what the notification is about;
+        anything else answers 404.'
+      summary: Your notifications
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: view
+        schema:
+          enum:
+          - all
+          - unread
+          - acknowledgment
+          type: string
+          default: all
+          minLength: 1
+        description: |-
+          all (default), unread (unread active notices) or acknowledgment (waiting for your confirmation).
+
+          * `all` - all
+          * `unread` - unread
+          * `acknowledgment` - acknowledgment
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedNotificationList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/me/notifications/{notification_id}/:
+    get:
+      operationId: me_notifications_retrieve
+      description: 'Reading it does not mark it read: the client marks it read when
+        the person opens it. Only your own notifications in the workspace you are
+        acting in, while your role there still grants what the notification is about;
+        anything else answers 404.'
+      summary: One notification
+      parameters:
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/me/notifications/{notification_id}/acknowledge/:
+    post:
+      operationId: me_notifications_acknowledge_create
+      description: 'Confirms you received the notification''s exact `revision` and
+        returns the receipt; confirming again returns the same receipt. 409: `acknowledgment_not_required`,
+        `revision_mismatch` (it changed: read it again), `notice_superseded` (a newer
+        one replaced it), `acknowledgment_closed` (revoked or waived). Acknowledging
+        records a receipt only: it never changes the request or record it is about.
+        Audited (`notification.acknowledged`). Only your own notifications in the
+        workspace you are acting in, while your role there still grants what the notification
+        is about; anything else answers 404.'
+      summary: Acknowledge a notification
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/me/notifications/{notification_id}/read/:
+    post:
+      operationId: me_notifications_read_create
+      description: Sets or clears the read time; repeating it changes nothing. Only
+        your own notifications in the workspace you are acting in, while your role
+        there still grants what the notification is about; anything else answers 404.
+      summary: Mark a notification read (or unread)
+      parameters:
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/me/notifications/{notification_id}/unread/:
+    post:
+      operationId: me_notifications_unread_create
+      description: Sets or clears the read time; repeating it changes nothing. Only
+        your own notifications in the workspace you are acting in, while your role
+        there still grants what the notification is about; anything else answers 404.
+      summary: Mark a notification read (or unread)
+      parameters:
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/me/notifications/read-all/:
+    post:
+      operationId: me_notifications_read_all_create
+      description: Marks read every unread notification of this workspace created
+        up to `as_of` (the server time of the read the person saw), so one that arrives
+        meanwhile stays unread. Only your own notifications in the workspace you are
+        acting in, while your role there still grants what the notification is about;
+        anything else answers 404.
+      summary: Mark all your notifications read
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadAllInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReadAllInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReadAllInputRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadAll'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/memberships/{membership_id}/:
+    patch:
+      operationId: memberships_partial_update
+      description: 'Gives a member of the acting organization another role. Refused:
+        your own membership (403 `own_access`), a member whose role manages access
+        and a role that manages access (D-053: Zoiko only; 403 `protected_member`
+        / 400). `version` must be the member''s current version (409 `version_conflict`
+        otherwise). Applies from the member''s next request. Needs `membership.manage`.
+        Audited; publishes `membership.role_changed`.'
+      summary: Change a member's role
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberRoleInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberRoleInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberRoleInputRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamEntry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/memberships/{membership_id}/remove/:
+    post:
+      operationId: memberships_remove_create
+      description: The member loses the organization's workspace on their next request;
+        the record is kept (status revoked) and a new invitation can bring them back.
+        Same refusals and `version` rule as changing a role. Needs `membership.manage`.
+        Audited; publishes `membership.status_changed`.
+      summary: End a member's access
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberRemoveInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MemberRemoveInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MemberRemoveInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamEntry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/organizer/team-access/:
+    get:
+      operationId: organizer_team_access_retrieve
+      description: 'The acting organization''s members and open invitations, its roles
+        as permission groups and the roles the signed-in member may give, from one
+        read. Each row says whether the signed-in member may change it (`manageable`).
+        Access requests and reviews are not built yet: `requests` is empty and `summary.reviews_due`
+        is null. Needs an organization workspace whose role grants `membership.view`.'
+      summary: Team & Access page
+      tags:
+      - organizer
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamAccessScreen'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
   /api/v1/organizer/venues/:
     get:
       operationId: organizer_venues_retrieve
@@ -1864,6 +2615,68 @@ components:
       required:
       - id
       - label
+    AcknowledgeInputRequest:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+          description: The revision the person read (the item's `revision`).
+      required:
+      - revision
+    Acknowledgment:
+      type: object
+      properties:
+        state:
+          $ref: '#/components/schemas/AcknowledgmentStateEnum'
+        revision:
+          type: integer
+          description: The notice revision this confirmation is for.
+        due_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'Null: no deadline is set (D-054).'
+        overdue:
+          type: boolean
+          description: Pending past `due_at` (derived, never stored).
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        receipt_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set once acknowledged.
+        policy_version:
+          type: string
+        reason:
+          type: string
+          description: Why it was superseded, revoked or waived; empty otherwise.
+      required:
+      - acknowledged_at
+      - due_at
+      - overdue
+      - policy_version
+      - reason
+      - receipt_id
+      - revision
+      - state
+    AcknowledgmentStateEnum:
+      enum:
+      - pending
+      - acknowledged
+      - waived
+      - superseded
+      - revoked
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `acknowledged` - Acknowledged
+        * `waived` - Waived
+        * `superseded` - Superseded
+        * `revoked` - Revoked
     Activity:
       type: object
       properties:
@@ -1908,11 +2721,18 @@ components:
         summary:
           type: string
           description: One readable line, e.g. 'Casey Club joined Club A as Club coordinator.'
+        target:
+          allOf:
+          - $ref: '#/components/schemas/ActivityTarget'
+          nullable: true
+          readOnly: true
+          description: The record the entry is about; null if none.
       required:
       - id
       - kind
       - occurred_at
       - summary
+      - target
     ActivityKindEnum:
       enum:
       - completed
@@ -1923,6 +2743,18 @@ components:
         * `completed` - completed
         * `in_progress` - in_progress
         * `scheduled` - scheduled
+    ActivityTarget:
+      type: object
+      properties:
+        type:
+          type: string
+          description: What kind of record, e.g. invitation, membership, organization.
+        id:
+          type: string
+          description: The record's public ID.
+      required:
+      - id
+      - type
     Attention:
       type: object
       properties:
@@ -1966,6 +2798,29 @@ components:
       - passkeys_enabled
       - providers
       - session_remember_days
+    BadgeCounts:
+      type: object
+      properties:
+        unread:
+          type: integer
+          description: Unread active notices (the bell; show 99+ above 99).
+        needs_acknowledgment:
+          type: integer
+      required:
+      - needs_acknowledgment
+      - unread
+    Badges:
+      type: object
+      properties:
+        notifications:
+          $ref: '#/components/schemas/BadgeCounts'
+        as_of:
+          type: string
+          format: date-time
+          description: Server time of this read (the watermark for read-all).
+      required:
+      - as_of
+      - notifications
     CheckCount:
       type: object
       properties:
@@ -2452,6 +3307,32 @@ components:
           maxLength: 128
       required:
       - token
+    InviteInputRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          minLength: 1
+          description: Where the invitation is sent; only this address can accept
+            it.
+          maxLength: 254
+        role:
+          type: string
+          minLength: 1
+          description: A role the organization offers that does not manage access.
+          maxLength: 60
+        name:
+          type: string
+          default: ''
+          maxLength: 120
+        message:
+          type: string
+          default: ''
+          description: A note quoted in the email; not stored.
+          maxLength: 500
+      required:
+      - email
+      - role
     LoginRequest:
       type: object
       properties:
@@ -2465,7 +3346,7 @@ components:
         account_type:
           nullable: true
           description: |-
-            Preferred workspace (the sign-in tile). A preference only: it selects among the contexts the account's memberships grant and never grants one.
+            The sign-in tile. Required to match: the account must hold a workspace of this type, otherwise the sign-in fails exactly like a wrong password (D-052). It selects among the contexts the account's memberships grant and never grants one.
 
             * `organization` - Organization
             * `venue` - Venue
@@ -2480,43 +3361,84 @@ components:
       required:
       - email
       - password
-    LoginResponse:
+    MemberRemoveInputRequest:
       type: object
-      description: '`authenticated` is always present; the other fields only when
-        it is true.'
       properties:
-        authenticated:
-          type: boolean
-        user:
-          $ref: '#/components/schemas/SessionUser'
-        context:
-          allOf:
-          - $ref: '#/components/schemas/WorkspaceContext'
-          nullable: true
-        contexts:
-          type: array
-          items:
-            $ref: '#/components/schemas/WorkspaceContext'
-        context_status:
-          $ref: '#/components/schemas/ContextStatusEnum'
-        context_ended:
-          type: boolean
-          description: The previous context stopped being valid (membership or organization
-            ended).
-        permissions:
-          type: array
-          items:
-            type: string
-          description: Permission codes the active context's role grants (empty without
-            an organization context).
-        preference_matched:
-          type: boolean
-          nullable: true
-          description: Whether the preferred workspace matched a context; null without
-            a preference.
+        version:
+          type: integer
+          minimum: 1
+          description: The version this change is based on; a newer stored version
+            returns 409.
       required:
-      - authenticated
-      - preference_matched
+      - version
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          description: The rule that built it, e.g. readiness.update_requested.
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+        state:
+          allOf:
+          - $ref: '#/components/schemas/NotificationStateEnum'
+          description: |-
+            The notice's state.
+
+            * `active` - Active
+            * `superseded` - Superseded
+            * `retracted` - Retracted
+            * `expired` - Expired
+        title:
+          type: string
+        body:
+          type: string
+        revision:
+          type: integer
+        occurred_at:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+        read_at:
+          type: string
+          format: date-time
+          nullable: true
+        target:
+          $ref: '#/components/schemas/Target'
+        acknowledgment:
+          allOf:
+          - $ref: '#/components/schemas/Acknowledgment'
+          nullable: true
+          description: Null when no confirmation is asked for.
+      required:
+      - acknowledgment
+      - body
+      - id
+      - kind
+      - occurred_at
+      - priority
+      - read
+      - read_at
+      - revision
+      - state
+      - target
+      - title
+    NotificationStateEnum:
+      enum:
+      - active
+      - superseded
+      - retracted
+      - expired
+      type: string
+      description: |-
+        * `active` - Active
+        * `superseded` - Superseded
+        * `retracted` - Retracted
+        * `expired` - Expired
     NullEnum:
       enum:
       - null
@@ -2581,6 +3503,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Event'
+    PaginatedNotificationList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
     PaginatedVenueOptionList:
       type: object
       required:
@@ -2614,6 +3553,31 @@ components:
       - new_password
       - token
       - uid
+    PatchedMemberRoleInputRequest:
+      type: object
+      properties:
+        role:
+          type: string
+          minLength: 1
+          description: The new role (one that does not manage access).
+          maxLength: 60
+        version:
+          type: integer
+          minimum: 1
+          description: The version this change is based on; a newer stored version
+            returns 409.
+    PriorityEnum:
+      enum:
+      - critical
+      - high
+      - normal
+      - info
+      type: string
+      description: |-
+        * `critical` - Critical
+        * `high` - High
+        * `normal` - Normal
+        * `info` - Info
     ProviderOption:
       type: object
       properties:
@@ -2662,6 +3626,26 @@ components:
       - message
       - request_id
       - retry_after
+    ReadAll:
+      type: object
+      properties:
+        updated:
+          type: integer
+          description: Notifications marked read.
+        as_of:
+          type: string
+          format: date-time
+      required:
+      - as_of
+      - updated
+    ReadAllInputRequest:
+      type: object
+      properties:
+        as_of:
+          type: string
+          format: date-time
+          description: 'The `as_of` of the list or badge read the person saw; notices
+            created later stay unread. Default: now.'
     ReadinessCheckCount:
       type: object
       properties:
@@ -2803,6 +3787,32 @@ components:
       - events
       - events_total
       - suggested_checks
+    Receipt:
+      type: object
+      properties:
+        receipt_id:
+          type: string
+          format: uuid
+        notification_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+        acknowledged_at:
+          type: string
+          format: date-time
+        role:
+          type: string
+          description: The role you acted with.
+        policy_version:
+          type: string
+      required:
+      - acknowledged_at
+      - notification_id
+      - policy_version
+      - receipt_id
+      - revision
+      - role
     Region:
       type: object
       properties:
@@ -3025,6 +4035,239 @@ components:
       - pending_review
       - ready
       - total
+    Target:
+      type: object
+      properties:
+        type:
+          type: string
+          description: 'readiness: a venue readiness record, opened in your workspace.'
+        id:
+          type: string
+      required:
+      - id
+      - type
+    TeamAccessScreen:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        organization:
+          type: string
+        summary:
+          $ref: '#/components/schemas/TeamSummary'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMember'
+          description: Members by name, then open invitations, newest first.
+        requests:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          description: Always empty until access requests exist (C03).
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamGroup'
+          description: The roles offered for the organization, plus any role a member
+            holds.
+        assignable_roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRole'
+          description: Roles the signed-in member may give; empty without membership.manage
+            or invitation.manage.
+      required:
+      - assignable_roles
+      - generated_at
+      - groups
+      - members
+      - organization
+      - requests
+      - summary
+    TeamEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The membership's ID, or the invitation's for kind invitation.
+        kind:
+          $ref: '#/components/schemas/TeamEntryKindEnum'
+        name:
+          type: string
+          description: Empty for an invitation sent without a name.
+        email:
+          type: string
+        role:
+          type: string
+          description: Role code from the catalogue.
+        role_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/TeamEntryStatusEnum'
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'A member''s access end (null: none), or when an invitation
+            expires.'
+        version:
+          type: integer
+          nullable: true
+          description: A member's version, stated by edits; null for invitations.
+      required:
+      - email
+      - expires_at
+      - id
+      - kind
+      - name
+      - role
+      - role_name
+      - status
+      - version
+    TeamEntryKindEnum:
+      enum:
+      - member
+      - invitation
+      type: string
+      description: |-
+        * `member` - A member of the organization.
+        * `invitation` - Someone invited who has not joined yet.
+    TeamEntryStatusEnum:
+      enum:
+      - active
+      - suspended
+      - revoked
+      - invited
+      type: string
+      description: |-
+        * `active` - A member with access.
+        * `suspended` - A member whose access is paused.
+        * `revoked` - A member whose access was ended (only in the answer to a removal).
+        * `invited` - Invited; access starts once the invitation is accepted.
+    TeamGroup:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The role's code.
+        name:
+          type: string
+        description:
+          type: string
+        members:
+          type: integer
+          description: Active members with this role.
+      required:
+      - description
+      - id
+      - members
+      - name
+    TeamMember:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The membership's ID, or the invitation's for kind invitation.
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/TeamMemberKindEnum'
+          description: |-
+            Same values as TeamEntry.kind.
+
+            * `member` - member
+            * `invitation` - invitation
+        name:
+          type: string
+          description: Empty for an invitation sent without a name.
+        email:
+          type: string
+        role:
+          $ref: '#/components/schemas/TeamRole'
+        status:
+          $ref: '#/components/schemas/TeamMemberStatusEnum'
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'A member''s access end (null: none), or when an invitation
+            expires.'
+        version:
+          type: integer
+          nullable: true
+          description: State it when changing the member; null for invitations.
+        is_you:
+          type: boolean
+          description: The signed-in person's own membership.
+        manageable:
+          type: boolean
+          description: 'The signed-in member may change this row: their role grants
+            membership.manage (invitation.manage for invitations), it is not their
+            own, and the member''s role does not manage access (D-053).'
+      required:
+      - email
+      - expires_at
+      - id
+      - is_you
+      - kind
+      - manageable
+      - name
+      - role
+      - status
+      - version
+    TeamMemberKindEnum:
+      enum:
+      - member
+      - invitation
+      type: string
+      description: |-
+        * `member` - member
+        * `invitation` - invitation
+    TeamMemberStatusEnum:
+      enum:
+      - active
+      - suspended
+      - invited
+      type: string
+      description: |-
+        * `active` - active
+        * `suspended` - suspended
+        * `invited` - invited
+    TeamRole:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
+    TeamSummary:
+      type: object
+      properties:
+        members:
+          type: integer
+          description: Members, active or suspended (not invitations).
+        pending_invitations:
+          type: integer
+          description: Invitations not accepted, withdrawn or expired.
+        reviews_due:
+          type: integer
+          nullable: true
+          description: 'Null: access reviews are not built yet (C03).'
+        groups:
+          type: integer
+          description: Roles listed under `groups`.
+      required:
+      - groups
+      - members
+      - pending_invitations
+      - reviews_due
     TokenRequest:
       type: object
       properties:

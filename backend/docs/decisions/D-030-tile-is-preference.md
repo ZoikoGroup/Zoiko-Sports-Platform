@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | ✅ Confirmed |
+| Status | ♻ Superseded by D-052 |
 | Date | 2026-11-25 |
 | Decided by | Project documents (RBAC §03) |
 | Phase | P2 |

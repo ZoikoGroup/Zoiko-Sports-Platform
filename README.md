@@ -7,12 +7,16 @@ repository contains:
   **Venue** (stadium / arena), **Team / Club** and **Individual** (participant / staff) — with
   registration, email verification, password reset, invitations and workspace switching;
 * the **Organizer workspace** (Overview, Action Center, Competitions & Events, Fixtures &
-  Schedule, Venues & Readiness, Event-Day Coordination, Participating Organizations).
+  Schedule, Venues & Readiness, Event-Day Coordination, Participating Organizations, Reports &
+  Analytics, Team & Access).
   **Venues & Readiness runs on live data**; **Event-Day Coordination** shows live events,
   venues and readiness (its run of show, incidents and live operations wait for backend
   P12.2); **Participating Organizations** lists the venue organizations hosting your events
   (clubs, partners, participation status, contacts and reviews wait for backend P5 and
-  P12.3); the other pages show their layout with a "Live data isn't connected yet" notice
+  P12.3); **Reports & Analytics** filters by your real competitions (its figures, saved reports
+  and exports wait for backend P12.4 and P9); **Team & Access** lists your members, open
+  invitations and roles, and an access manager invites people, withdraws invitations, changes
+  roles and ends access (access requests and reviews wait for backend P12.3); the other pages show their layout with a "Live data isn't connected yet" notice
   until their backend phase lands;
 * a session-based **Django API** with roles and permissions as data, an append-only audit
   trail, an event outbox with its worker, an activity feed and venue readiness.
@@ -289,6 +293,7 @@ With demo seeding enabled, these fictional accounts all use your `ZS_DEMO_PASSWO
 | --- | --- |
 | `demo@zoikosports.test` | Organization (Riverside Invitational), Venue (Northfield Arena), Team / Club (Club A), Individual |
 | `organizer@zoikosports.test` | Organization, Individual |
+| `access@zoikosports.test` | Organization (Riverside Invitational, Organization access manager: invites, changes roles and ends access on Team & Access), Individual |
 | `venue@zoikosports.test` | Venue, Individual |
 | `club@zoikosports.test` | Team / Club, Individual |
 | `clubb@zoikosports.test` | Team / Club (Club B), Individual |
@@ -556,8 +561,25 @@ is optional and has a safe default.
   that needs participation reads `participants`, `addParticipantOrganization` and
   `inviteParticipant` in `endpoints.ts`, which stay `null` until backend P5 and P12.3, so
   those parts show "—" or say they are not connected, and the forms report that saving
-  isn't available). The other sidebar modules render a "coming in a later build" page
-  inside the same shell.
+  isn't available) and Reports & Analytics (`/organizer/reports`: competition, region and
+  date-range filters applied together, four headline figures with their change against
+  the prior period, the monthly performance trend, participation by region, key insights,
+  saved reports and the reporting scope; "Create Report" and "Export Report" forms;
+  `?competition=`, `?from=` and `?to=` stay in the address and the region is the
+  workspace's region scope. The competition choices come from `GET /api/v1/competitions/`;
+  the figures, saved reports and exports read `reports`, `createReport` and `exportReport`
+  in `endpoints.ts`, which stay `null` until backend P12.4 and P9, so they show "—" or say
+  they are not connected, and the forms report that the action isn't available) and Team &
+  Access (`/organizer/team-access`: team figures, the team directory with search and role,
+  competition, permission-group and status filters, pending access and approvals, permission
+  groups and workspace access; "Invite Team Member", a member's details with change role and
+  remove access, and access-request review. Live today: your role and what it allows (the
+  session's permissions decide which actions appear), the competition filter, and Recent
+  Access Activity from `GET /api/v1/activity/` (its invitation and membership entries).
+  Members, groups, invitations and reviews read `teamAccess` and the action entries in
+  `endpoints.ts`, which stay `null` until backend P12.3). The other
+  sidebar modules render a "coming in a later build" page inside the same shell. The
+  sidebar's last group is **Account & Support** (Settings, Help & Support).
 * **Organizer data** (`frontend/src/features/organizer/api/`): there is no
   sample data. Pages read and write only through `organizerApi.ts`, which
   runs the operations listed in `endpoints.ts`. An entry is filled in when its
@@ -614,7 +636,7 @@ Base path: `/api/v1/auth/`.
 | GET | `csrf/` | Sets the CSRF cookie |
 | GET | `config/` | Account types, configured federated providers, passkey availability, `session_remember_days` |
 | GET | `session/` | `{"authenticated": false}` or the session (below) |
-| POST | `login/` | `{email, password, account_type?, remember}` returns the session plus `preference_matched` |
+| POST | `login/` | `{email, password, account_type?, remember}` returns the session; a tile the account lacks fails as `invalid_credentials` (D-052) |
 | POST | `logout/` | Ends the session |
 | POST | `register/` | `{full_name, email, password}`, always `202` |
 | POST | `verify-email/` | `{uid, token}`: activates the account (single use) |
@@ -731,9 +753,11 @@ context, plus the Individual workspace. Then:
 - **none**: `no_access`, and the app says the account has no workspace yet.
 
 The tile picked on the sign-in page (Organization, Venue, Team / Club,
-Individual) is only a **preference**: it narrows the candidates when it matches
-one of the account's contexts and never grants one. Picking a tile the account
-lacks leads to the chooser with "This account doesn't have a ... workspace".
+Individual) **must match** (D-052): the candidates are that type's contexts only,
+and the tile never grants one. Picking a tile the account lacks fails on the
+login page exactly like a wrong password ("Incorrect email, password or account
+type."), so nothing reveals which part was wrong or which other workspaces the
+account has. Once inside, *Switch workspace* lists all of them.
 The last tile is remembered on the device.
 
 **Switching workspace** (the sidebar menu in the Organizer workspace, *Switch

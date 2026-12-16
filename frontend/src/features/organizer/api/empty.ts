@@ -4,7 +4,17 @@
  * their layout and show "—" or an explanatory empty state. Nothing here is
  * sample content.
  */
-import type { ActionCenterData, CompetitionsData, EventDayData, FixturesData, OrganizerOverview, ParticipantsData, VenuesData } from './types'
+import type {
+  ActionCenterData,
+  CompetitionsData,
+  EventDayData,
+  FixturesData,
+  OrganizerOverview,
+  ParticipantsData,
+  ReportsData,
+  TeamAccessData,
+  VenuesData,
+} from './types'
 
 const now = () => new Date().toISOString()
 
@@ -69,4 +79,22 @@ export const emptyParticipants = (): ParticipantsData => ({
   organizations: [],
   reviews: [],
   activity: [],
+})
+
+export const emptyReports = (): ReportsData => ({
+  generatedAt: now(),
+  kpis: { eventsDelivered: null, checkIns: null, onTimeStarts: null, organizations: null },
+  trend: [],
+  regions: [],
+  insights: [],
+  savedReports: [],
+})
+
+export const emptyTeamAccess = (): TeamAccessData => ({
+  generatedAt: now(),
+  summary: { members: null, pendingInvitations: null, reviewsDue: null, groups: null },
+  members: [],
+  requests: [],
+  groups: [],
+  assignableRoles: [],
 })

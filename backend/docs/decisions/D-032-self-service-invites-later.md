@@ -19,3 +19,9 @@ In P2 only operators create invitations (`manage.py organizations invite`). The 
 ## Consequences
 
 P2.7 is ⏸ Deferred → P12.3.
+
+## Outcome (2026-12-15)
+
+The self-service API exists since P12.16 (D-053): an organization's access manager invites,
+withdraws, changes roles and ends access on Team & Access. `manage.py organizations invite` stays
+available to operators.

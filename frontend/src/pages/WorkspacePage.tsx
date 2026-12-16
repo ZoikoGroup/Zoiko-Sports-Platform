@@ -12,7 +12,7 @@ import './pages.css'
 
 /** Signed-in landing: confirms which workspace (context) the session acts in. */
 export function WorkspacePage() {
-  const { session, logout, unmatchedTile } = useAuth()
+  const { session, logout } = useAuth()
   const navigate = useNavigate()
   const [signingOut, setSigningOut] = useState(false)
   const current = session as SignedInSession
@@ -36,12 +36,6 @@ export function WorkspacePage() {
         subtitle="You're signed in to Zoiko Sports."
         documentTitle="Workspace"
       />
-      {unmatchedTile && (
-        <Alert tone="info">
-          This account doesn't have a {accountTypeLabel(unmatchedTile)} workspace, so you're in your{' '}
-          {accountTypeLabel(context.account_type)} workspace.
-        </Alert>
-      )}
       <dl className="workspace-summary" aria-label="Current session">
         <div>
           <dt>Workspace</dt>

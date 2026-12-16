@@ -18,7 +18,7 @@
 | P2.4 | Access re-checked on every request | ✅ Done | A | P2.2 | PR #4 (9b8838b) |
 | P2.5 | Invitations: single-use, expiring, stored hashed | ✅ Done | A | P2.1 | PR #4 (9b8838b, b44873b) |
 | P2.6 | Credential hardening: Argon2id, configurable session length | ✅ Done | A | P1 | PR #4 (9b8838b) |
-| P2.7 | Self-service invitation API (organization admins invite) | ⏸ Deferred | A | P3 | → P12.3 |
+| P2.7 | Self-service invitation API (organization admins invite) | ⏸ Deferred | A | P3 | → P12.16 |
 
 ### P2.1 Organizations module
 - **Code:** `backend/organizations/models.py`, `backend/organizations/migrations/`, `backend/accounts/migrations/0003_move_organizations.py`
@@ -28,7 +28,8 @@
 ### P2.2 Context resolver at sign-in
 - **Code:** `backend/organizations/selectors.py`, `backend/accounts/views.py`, `backend/accounts/selectors.py`
 - **Tests:** `backend/organizations/tests/test_contexts.py`, `backend/organizations/tests/test_identity_api.py`
-- The sign-in tile is a preference only (D-030); the Individual workspace is kept (D-024).
+- The sign-in tile must match a workspace the account holds, else the sign-in fails like a wrong
+  password (D-052, superseding D-030's preference rule); the Individual workspace is kept (D-024).
 
 ### P2.3 Context endpoints and switching
 - **Code:** `backend/accounts/views.py`, `backend/accounts/me_urls.py`, `backend/accounts/services.py`, `frontend/src/pages/ChooseWorkspacePage.tsx`, `frontend/src/auth/useSwitchWorkspace.ts`
@@ -51,7 +52,7 @@
 - Decisions: D-029, D-031.
 
 ### P2.7 Self-service invitation API
-- Needs the permission engine (P3) to decide who may invite; built with Team & Access in P12.3 (D-032). Until then, operators use `manage.py organizations invite`.
+- Needs the permission engine (P3) to decide who may invite (D-032). Delivered with Team & Access as P12.16 (`POST /api/v1/invitations/`, D-053); operators can still use `manage.py organizations invite`.
 
 ## Acceptance criteria
 

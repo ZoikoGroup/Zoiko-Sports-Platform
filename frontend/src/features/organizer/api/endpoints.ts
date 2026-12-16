@@ -14,6 +14,12 @@
  * page's list waits for its screen endpoint (P5.7). `eventsByDate` (P5.8) lists the
  * organizer's events by local date; the Event-Day page connects to it next.
  * `readinessSetupOptions` and `setUpReadiness` give an upcoming event's venue its checklist (P12.12).
+ * Reports & Analytics reads its competition filter from `competitionOptions`; its figures, saved
+ * reports and exports wait for the reports module (P12.4) and the Overview counters (P9).
+ * Team & Access reads its members, invitations, roles (as permission groups) and the roles the
+ * signed-in member may give from `teamAccess` (P12.16), "Recent Access Activity" from `activityFeed`
+ * (P4.4, kind filter P4.6) and its competition filter from `competitionOptions`. Inviting,
+ * withdrawing, changing roles and ending access are connected; access requests wait for P12.3 (C03).
  *
  * To connect a screen: set its entry, and if the agreed response differs from
  * the view model in types.ts, map it in organizerApi.ts.
@@ -57,6 +63,21 @@ interface OrganizerEndpoints {
   // Participating Organizations actions (backend P5.4 and P12.3, not built yet).
   addParticipantOrganization: Operation | null
   inviteParticipant: Operation | null
+  /** Reports & Analytics for a query string ("?from=…&to=…&competition=…&region=…"): backend P12.4 with P9, not built yet. */
+  reports: OperationFor<[query: string]> | null
+  // Reports & Analytics actions (backend P12.4, not built yet).
+  createReport: Operation | null
+  exportReport: Operation | null
+  /** Team & Access: members, invitations, roles as permission groups (backend P12.16; access reviews wait for P12.3). */
+  teamAccess: Operation | null
+  // Team & Access actions (backend P12.16, D-053). Access requests wait for P12.3 (C03).
+  inviteTeamMember: Operation | null
+  revokeInvitation: OperationFor<[invitationId: string]> | null
+  changeMemberRole: OperationFor<[memberId: string]> | null
+  removeMember: OperationFor<[memberId: string]> | null
+  decideAccessRequest: OperationFor<[requestId: string]> | null
+  /** The acting organization's activity feed, newest first (backend P4.4; needs `activity.view`). */
+  activityFeed: Operation | null
 }
 
 export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
@@ -100,4 +121,15 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
   setUpReadiness: { method: 'POST', path: '/api/v1/venue-readiness/' },
   addParticipantOrganization: null,
   inviteParticipant: null,
+  reports: null,
+  createReport: null,
+  exportReport: null,
+  teamAccess: { method: 'GET', path: '/api/v1/organizer/team-access/' },
+  inviteTeamMember: { method: 'POST', path: '/api/v1/invitations/' },
+  revokeInvitation: (invitationId) => ({ method: 'POST', path: `/api/v1/invitations/${encodeURIComponent(invitationId)}/revoke/` }),
+  changeMemberRole: (memberId) => ({ method: 'PATCH', path: `/api/v1/memberships/${encodeURIComponent(memberId)}/` }),
+  removeMember: (memberId) => ({ method: 'POST', path: `/api/v1/memberships/${encodeURIComponent(memberId)}/remove/` }),
+  decideAccessRequest: null,
+  // Only access entries (invitation, membership and organization events), the API's largest page.
+  activityFeed: { method: 'GET', path: '/api/v1/activity/?kind=invitation&kind=membership&kind=organization&page_size=100' },
 }

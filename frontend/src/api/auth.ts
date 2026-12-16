@@ -38,9 +38,6 @@ export type Session =
 
 export type SignedInSession = Extract<Session, { authenticated: true }>
 
-/** Sign-in result: whether the chosen tile matched one of the account's workspaces (null without a tile). */
-export type LoginResult = SignedInSession & { preference_matched: boolean | null }
-
 export interface AuthConfig {
   account_types: { id: AccountTypeId; label: string }[]
   providers: { id: ProviderId; name: string; enabled: boolean }[]
@@ -53,7 +50,10 @@ export type ProviderId = 'google' | 'microsoft' | 'apple' | 'sso'
 export interface LoginInput {
   email: string
   password: string
-  /** The sign-in tile: a preference among the account's workspaces, never a grant. */
+  /**
+   * The sign-in tile. It must match one of the account's workspace types: otherwise the
+   * sign-in fails exactly like a wrong password (D-052). It never grants a workspace.
+   */
   account_type?: AccountTypeId
   remember: boolean
 }
@@ -76,7 +76,7 @@ const INVITATIONS = '/api/v1/invitations'
 export const authApi = {
   config: () => request<AuthConfig>('GET', `${BASE}/config/`),
   session: () => request<Session>('GET', `${BASE}/session/`),
-  login: (input: LoginInput) => request<LoginResult>('POST', `${BASE}/login/`, input),
+  login: (input: LoginInput) => request<SignedInSession>('POST', `${BASE}/login/`, input),
   logout: () => request<Session>('POST', `${BASE}/logout/`, {}),
   register: (input: { full_name: string; email: string; password: string }) =>
     request<{ status: string }>('POST', `${BASE}/register/`, input),

@@ -80,25 +80,26 @@ test.describe('sign in to each of the four workspaces', () => {
 })
 
 test.describe('sign-in errors', () => {
-  test('a tile the account lacks grants nothing: the account picks one of its own workspaces', async ({ page }) => {
+  // D-052: the tile must match. A tile the account lacks fails on the login page
+  // exactly like a wrong password, revealing nothing about its other workspaces.
+  test('a tile the account lacks is refused on the login page like a wrong password', async ({ page }) => {
     await page.goto('/login')
     await signIn(page, 'club@zoikosports.test', DEMO_PASSWORD, 'Venue (Stadium / Arena)')
 
-    await expect(page).toHaveURL(/\/choose-workspace$/)
-    await expect(page.getByRole('status').filter({ hasText: "doesn't have a Venue workspace" })).toBeVisible()
-    const choices = page.getByRole('list', { name: 'Your workspaces' }).getByRole('button')
-    await expect(choices).toHaveCount(2)
-    await expect(choices.nth(0)).toContainText('Team / Club · Club A')
-    await expect(choices.nth(1)).toContainText('Individual')
-    // Members-only pages need a chosen workspace.
+    const alert = page.getByRole('alert')
+    await expect(alert).toHaveText('Incorrect email, password or account type.')
+    await expect(alert).toBeFocused()
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
+    await expect(page.getByText(/Club A|Team \/ Club ·|Individual workspace/)).toHaveCount(0)
+    // Not signed in.
     await page.goto('/workspace')
-    await expect(page).toHaveURL(/\/choose-workspace$/)
+    await expect(page).toHaveURL(/\/login$/)
 
-    await page.getByRole('button', { name: /Team \/ Club · Club A/ }).click()
+    // The account's own tile signs in; once inside, switching to its other workspaces still works.
+    await signIn(page, 'club@zoikosports.test', DEMO_PASSWORD, 'Team / Club (Sports Team)')
     await expect(page).toHaveURL(/\/workspace$/)
     await expect(page.getByTestId('workspace-organization')).toHaveText('Club A')
-
-    // Switching keeps the person signed in.
     await page.getByRole('button', { name: 'Switch workspace' }).click()
     await page.getByRole('button', { name: /^Individual/ }).click()
     await expect(page).toHaveURL(/\/workspace$/)
@@ -109,7 +110,7 @@ test.describe('sign-in errors', () => {
   test('invalid credentials are reported without revealing which part was wrong', async ({ page }) => {
     await page.goto('/login')
     await signIn(page, 'demo@zoikosports.test', 'not-the-password', 'Individual (Participant / Staff)')
-    await expect(page.getByRole('alert')).toHaveText('Incorrect email or password.')
+    await expect(page.getByRole('alert')).toHaveText('Incorrect email, password or account type.')
     await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
     await expect(page.getByRole('alert')).toBeFocused()
   })

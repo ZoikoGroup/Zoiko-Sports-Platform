@@ -10,9 +10,16 @@ from platform_core.workspace import WorkspaceContext, get_workspace_context
 # The documented shape of session_payload(), for other modules' API schemas.
 from .models import User
 from .serializers import SessionSerializer
-from .services import CONTEXT_ENDED_SESSION_KEY
+from .services import CONTEXT_ENDED_SESSION_KEY, SIGN_IN_TILE_SESSION_KEY
 
-__all__ = ["SessionSerializer", "context_data", "context_status", "session_payload", "user_names"]
+__all__ = [
+    "SessionSerializer",
+    "context_data",
+    "context_status",
+    "offered_contexts",
+    "session_payload",
+    "user_names",
+]
 
 
 def context_data(context: WorkspaceContext | None) -> dict[str, Any] | None:
@@ -41,11 +48,22 @@ def context_status(active: WorkspaceContext | None, contexts: list[WorkspaceCont
     return "selection_required" if contexts else "no_access"
 
 
+def offered_contexts(request: Any) -> list[WorkspaceContext]:
+    """The contexts the user may enter now.
+
+    Every eligible context, except while choosing after a sign-in with a tile:
+    then only that type's (D-052), so the other workspace types stay hidden.
+    """
+    contexts = eligible_contexts(request.user)
+    tile = None if get_workspace_context(request) else request.session.get(SIGN_IN_TILE_SESSION_KEY)
+    return [c for c in contexts if c.account_type == tile] if tile else contexts
+
+
 def session_payload(request: Any) -> dict[str, Any]:
     """The signed-in user, their active context and every context they may switch to."""
     user = request.user
     active = get_workspace_context(request)
-    contexts = eligible_contexts(user)
+    contexts = offered_contexts(request)
     return {
         "authenticated": True,
         "user": {"id": str(user.public_id), "email": user.email, "full_name": user.full_name},

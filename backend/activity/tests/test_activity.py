@@ -10,6 +10,7 @@ from accounts.models import User
 from activity import services
 from activity.models import ActivityEntry
 from organizations import services as org_services
+from organizations.models import Invitation
 from outbox.models import OutboxEvent
 from outbox.services import DeliveredEvent, replay
 from outbox.worker import deliver_due
@@ -125,7 +126,7 @@ class FeedApiTests(TestCase):
         body = response.json()
         self.assertEqual(set(body), {"next", "previous", "results"})
         self.assertEqual(len(body["results"]), 1)
-        self.assertEqual(set(body["results"][0]), {"id", "occurred_at", "kind", "summary"})
+        self.assertEqual(set(body["results"][0]), {"id", "occurred_at", "kind", "summary", "target"})
         self.assertIn("Northfield Arena", body["results"][0]["summary"])
 
     def test_refusals(self):
@@ -152,3 +153,78 @@ class FeedApiTests(TestCase):
         self.assertEqual(after[0]["summary"], "Ravi Runner joined Club A as Club coordinator.")
         club_c = self.golden.client("club_c").get("/api/v1/activity/").json()["results"]
         self.assertNotIn("Ravi Runner", " ".join(e["summary"] for e in club_c))
+
+
+class FeedFilterTests(TestCase):
+    """GET /activity/ filters: kind (family or full type) and one record's history (target)."""
+
+    golden: Golden
+    invitation: Invitation
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.golden = build_golden()
+        club_a = cls.golden.organizations["club_a"]
+        cls.invitation, token = org_services.create_invitation(
+            organization=club_a, email="fay@golden.test", role="club_coordinator"
+        )
+        fay = User.objects.create_user("fay@golden.test", PASSWORD, full_name="Fay Filter")
+        org_services.accept_invitation(token=token, user=fay)
+        org_services.set_membership_status(user=fay, organization=club_a, status_value="suspended")
+        deliver_due()
+
+    def feed(self, params, role="club_a"):
+        return self.golden.client(role).get("/api/v1/activity/", params)
+
+    def kinds(self, params) -> set[str]:
+        response = self.feed(params)
+        self.assertEqual(response.status_code, 200, response.content)
+        return {entry["kind"] for entry in response.json()["results"]}
+
+    def test_kind_filters_by_family_or_full_type(self):
+        everything = self.kinds({"page_size": 100})
+        self.assertGreater(len({kind.split(".")[0] for kind in everything}), 1)
+        self.assertEqual(
+            self.kinds({"kind": "invitation", "page_size": 100}), {"invitation.created", "invitation.accepted"}
+        )
+        self.assertEqual(self.kinds({"kind": "invitation.accepted"}), {"invitation.accepted"})
+        both = self.kinds({"kind": ["invitation.accepted", "membership"], "page_size": 100})
+        self.assertIn("membership.status_changed", both)
+        self.assertTrue(all(k == "invitation.accepted" or k.startswith("membership.") for k in both))
+
+    def test_target_gives_one_records_history(self):
+        target = {"target_type": "invitation", "target_id": str(self.invitation.public_id)}
+        response = self.feed(target)
+        self.assertEqual(response.status_code, 200)
+        results = response.json()["results"]
+        self.assertEqual([e["kind"] for e in results], ["invitation.accepted", "invitation.created"])
+        self.assertEqual(results[0]["target"], {"type": "invitation", "id": str(self.invitation.public_id)})
+        self.assertEqual(
+            [e["kind"] for e in self.feed({**target, "kind": "invitation.created"}).json()["results"]],
+            ["invitation.created"],
+        )
+        # Another organization never sees the record's history.
+        self.assertEqual(self.feed(target, role="club_c").json()["results"], [])
+
+    def test_bad_filters_are_refused(self):
+        for params, field in (
+            ({"kind": "invitation.exploded"}, "kind"),
+            ({"kind": "invitations"}, "kind"),
+            ({"target_type": "invitation"}, "target_id"),
+            ({"target_id": str(self.invitation.public_id)}, "target_type"),
+            ({"target": "invitation"}, "target"),
+            ({"kind": "invitation", "target_type": ""}, "target_type"),
+        ):
+            with self.subTest(params=params):
+                response = self.feed(params)
+                self.assertEqual(response.status_code, 400)
+                body = response.json()["error"]
+                self.assertEqual(body["code"], "validation_error")
+                self.assertIn(field, body["fields"])
+
+    def test_entries_without_a_record_have_no_target(self):
+        entry = ActivityEntry.objects.filter(organization_id=self.golden.organizations["club_a"].public_id).first()
+        assert entry is not None
+        ActivityEntry.objects.filter(pk=entry.pk).update(target_type="", target_id="")
+        results = self.feed({"page_size": 100}).json()["results"]
+        self.assertIsNone(next(e for e in results if e["id"] == str(entry.public_id))["target"])

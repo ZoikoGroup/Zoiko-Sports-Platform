@@ -2,11 +2,19 @@ import { ArrowLeftRight, LoaderCircle, LogOut } from 'lucide-react'
 import { Suspense } from 'react'
 import { Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
-import { CHOOSE_WORKSPACE, roleLabel } from '../../auth/roles'
+import { CHOOSE_WORKSPACE, roleLabel, VENUE_HOME } from '../../auth/roles'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { StadiumIcon } from '../../components/icons'
+import type { Notification } from '../notifications/api'
+import { NotificationBell } from '../notifications/NotificationBell'
 import '../organizer/organizer.css'
 import './venue.css'
+
+/** Where a notification opens in the Venue Workspace: that event's checklist on Venue Readiness. */
+function venueNotificationPath(n: Notification): string | null {
+  if (n.target.type === 'readiness') return `${VENUE_HOME}?event=${encodeURIComponent(n.target.id)}`
+  return null
+}
 
 /**
  * Venue Workspace frame (backend P12.11, P12.5): a top bar with the venue, the person's role,
@@ -44,6 +52,7 @@ export function VenueLayout() {
           </span>
         </span>
         <span className="vn-topbar__actions">
+          <NotificationBell pathFor={venueNotificationPath} navigate={navigate} />
           <ThemeToggle />
           {session.contexts.length > 1 && (
             <button type="button" className="org-btn org-btn--secondary" onClick={() => navigate(CHOOSE_WORKSPACE)}>

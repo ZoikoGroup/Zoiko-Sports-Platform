@@ -26,9 +26,10 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import status
 
-from access.selectors import assignable_role, assignable_roles
+from access.selectors import assignable_role, assignable_roles, role_permissions
 from audit.services import record
 from outbox.services import publish
+from platform_core.concurrency import RecordGone, VersionConflict
 from platform_core.errors import ApiError
 
 from . import emails, events
@@ -194,11 +195,13 @@ def grant_membership(*, user: Any, organization: Organization, role: str, actor:
             and membership.valid_to is None
         ):
             return membership
-        membership, _ = Membership.objects.update_or_create(
-            user=user,
-            organization=organization,
-            defaults={"role_id": code, "status": Membership.Status.ACTIVE, "valid_from": None, "valid_to": None},
-        )
+        if membership is None:
+            membership = Membership.objects.create(user=user, organization=organization, role_id=code)
+        else:
+            membership.role_id, membership.status = code, Membership.Status.ACTIVE
+            membership.valid_from = membership.valid_to = None
+            membership.version += 1
+            membership.save(update_fields=["role", "status", "valid_from", "valid_to", "version", "updated_at"])
         record(
             "membership.granted",
             actor=actor,
@@ -232,7 +235,8 @@ def set_membership_status(
         previous = membership.status
         if previous != status_value:
             membership.status = status_value
-            membership.save(update_fields=["status", "updated_at"])
+            membership.version += 1
+            membership.save(update_fields=["status", "version", "updated_at"])
             record(
                 "membership.status_changed",
                 actor=actor,
@@ -279,11 +283,14 @@ def create_invitation(
     role: str,
     invited_by: Any = None,
     ttl: timedelta | None = None,
+    name: str = "",
+    message: str = "",
 ) -> tuple[Invitation, str]:
     """Invite `email` to `organization` as `role`; returns the invitation and its one-time token.
 
     The token is emailed once (after commit) and never stored. An earlier
     pending invitation for the same address is revoked, so only the newest link works.
+    `name` is how the inviter named the person; `message` goes into the email only.
     """
     email = normalize_email(email)
     if organization.status != Organization.Status.ACTIVE:
@@ -325,6 +332,7 @@ def create_invitation(
                     token_hash=hash_token(token),
                     expires_at=expires_at,
                     invited_by=invited_by,
+                    name=name.strip(),
                 )
                 record(
                     "invitation.created",
@@ -355,7 +363,7 @@ def create_invitation(
                     status.HTTP_409_CONFLICT,
                 ) from None
 
-    transaction.on_commit(lambda: emails.send_invitation(invitation, token))
+    transaction.on_commit(lambda: emails.send_invitation(invitation, token, message=message, inviter=invited_by))
     logger.info(
         "Invitation created invitation=%s organization=%s expires_at=%s",
         invitation.public_id,
@@ -445,7 +453,8 @@ def _accept(token: str, user: Any, seen: dict[str, Any]) -> Membership:
             membership.status = Membership.Status.ACTIVE
             membership.valid_from = None
             membership.valid_to = None
-            membership.save(update_fields=["role", "status", "valid_from", "valid_to", "updated_at"])
+            membership.version += 1
+            membership.save(update_fields=["role", "status", "valid_from", "valid_to", "version", "updated_at"])
 
         invitation.status = Invitation.Status.ACCEPTED
         invitation.accepted_by = user
@@ -477,3 +486,131 @@ def _accept(token: str, user: Any, seen: dict[str, Any]) -> Membership:
         membership.public_id,
     )
     return membership
+
+
+# --- Team & Access: self-service by the organization's own members (P12.16, D-053) ---------
+#
+# Until the company decides the role catalogue and delegation rules (C03):
+# - a role that itself manages access (grants membership.manage or invitation.manage) is
+#   given and taken away only by Zoiko operators, never through self-service;
+# - nobody changes or ends their own access;
+# - invitations cover the whole organization (no competition or event scope yet).
+# Who may act at all is the view's permission check (invitation.manage, membership.manage).
+
+ACCESS_PERMISSIONS = frozenset({"membership.manage", "invitation.manage"})
+
+
+def manages_access(role_code: str) -> bool:
+    """Does this role decide who has access? (Such roles stay with operators, D-053.)"""
+    return bool(ACCESS_PERMISSIONS & role_permissions(role_code))
+
+
+def delegable_roles(organization: Organization) -> list[Any]:
+    """The roles a member may give through Team & Access, in catalogue order."""
+    return [role for role in assignable_roles(organization.kind) if not manages_access(role.code)]
+
+
+def _delegable(organization: Organization, role: str) -> str:
+    code = role_for(organization, role)
+    if manages_access(code):
+        raise _validation_error("role", "Only Zoiko can give a role that manages access. Choose another role.")
+    return code
+
+
+def invite_member(
+    *, organization: Organization, actor: Any, email: str, role: str, name: str = "", message: str = ""
+) -> Invitation:
+    """Invite someone to the acting organization (needs invitation.manage, checked by the view)."""
+    email = normalize_email(email)
+    code = _delegable(organization, role)
+    if Membership.objects.filter(
+        organization=organization, user__email__iexact=email, status=Membership.Status.ACTIVE
+    ).exists():
+        raise ApiError(
+            "already_member", f"{email} is already a member of {organization.name}.", status.HTTP_409_CONFLICT
+        )
+    invitation, _ = create_invitation(
+        organization=organization, email=email, role=code, invited_by=actor, name=name, message=message
+    )
+    return invitation
+
+
+def withdraw_invitation(*, organization: Organization, invitation_id: Any, actor: Any) -> Invitation:
+    """Withdraw a pending invitation of the acting organization; anything else answers 404."""
+    invitation = Invitation.objects.filter(
+        organization=organization, public_id=invitation_id, status=Invitation.Status.PENDING
+    ).first()
+    if invitation is None:
+        raise RecordGone()
+    return revoke_invitation(invitation, actor=actor)
+
+
+def _team_membership(organization: Organization, membership_id: Any, actor: Any, version: int) -> Membership:
+    """A member another member may change: locked, current, not the actor, not an access manager."""
+    membership = (
+        Membership.objects.select_for_update()
+        .select_related("user")
+        .filter(organization=organization, public_id=membership_id)
+        .exclude(status=Membership.Status.REVOKED)
+        .first()
+    )
+    if membership is None:
+        raise RecordGone()
+    if membership.user_id == getattr(actor, "pk", None):
+        raise ApiError("own_access", "You can't change your own access.", status.HTTP_403_FORBIDDEN)
+    if manages_access(membership.role_id):
+        raise ApiError(
+            "protected_member",
+            "This member manages access; only Zoiko can change their role or remove them.",
+            status.HTTP_403_FORBIDDEN,
+        )
+    if membership.version != version:
+        raise VersionConflict(membership.version)
+    return membership
+
+
+def change_member_role(
+    *, organization: Organization, membership_id: Any, role: str, version: int, actor: Any
+) -> Membership:
+    """Give a member another role (needs membership.manage, checked by the view)."""
+    code = _delegable(organization, role)
+    with transaction.atomic():
+        membership = _team_membership(organization, membership_id, actor, version)
+        previous = membership.role_id
+        if previous == code:
+            return membership
+        membership.role_id = code
+        membership.version += 1
+        membership.save(update_fields=["role", "version", "updated_at"])
+        record(
+            "membership.role_changed",
+            actor=actor,
+            target=("membership", membership.public_id),
+            details={"role": code, "previous_role": previous},
+        )
+        publish(
+            events.MEMBERSHIP_ROLE_CHANGED,
+            {
+                "membership_id": str(membership.public_id),
+                "organization_id": str(organization.public_id),
+                "user_id": str(membership.user.public_id),
+                "role": code,
+                "previous_role": previous,
+            },
+            aggregate=("membership", membership.public_id),
+            organization_id=organization.public_id,
+        )
+    logger.info("Membership role changed membership=%s role=%s", membership.public_id, code)
+    return membership
+
+
+def remove_member(*, organization: Organization, membership_id: Any, version: int, actor: Any) -> Membership:
+    """End a member's access at once (needs membership.manage, checked by the view)."""
+    with transaction.atomic():
+        membership = _team_membership(organization, membership_id, actor, version)
+        removed = set_membership_status(
+            user=membership.user, organization=organization, status_value=Membership.Status.REVOKED, actor=actor
+        )
+    if removed is None:
+        raise RecordGone()
+    return removed

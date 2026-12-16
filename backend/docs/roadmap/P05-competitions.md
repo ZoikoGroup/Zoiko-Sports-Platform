@@ -33,9 +33,9 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 | P5.3 | Lifecycle transitions defined as data (allowed from/to pairs) | ⬜ Pending | A | P5.2; C01 | |
 | P5.4 | Services: create competition, create event, invite/accept/revoke participation | 🔄 In progress | A | P5.3, P4 | PR #7 (create, schedule); 4fc0f2c (409 on a closed competition) |
 | P5.5 | Event participation added to the policy engine as the second gate | ⬜ Pending | A | P5.2, P3.2 | |
-| P5.6 | First endpoints: list and create competitions, list and schedule a competition's events | 👀 In review | A | P5.4 | 4fc0f2c (branch `vivekkumar`, pull request to open) |
+| P5.6 | First endpoints: list and create competitions, list and schedule a competition's events | ✅ Done | A | P5.4 | PR #9 |
 | P5.7 | Competitions & Events screen endpoint, shaped like the frontend view model | ⬜ Pending | A | P5.8, P5.2 | |
-| P5.8 | Competition details and filters, the organizer's events by local date, venue choices; "Create Event" connected | 👀 In review | A | P5.6 | branch `vivekkumar` (pull request to open) |
+| P5.8 | Competition details and filters, the organizer's events by local date, venue choices; "Create Event" connected | ✅ Done | A | P5.6 | PR #9 |
 
 ### P5.1 Reference data
 - Planned code: new module `backend/reference/`. Replaces the hard-coded lists in `frontend/src/features/organizer/` over time.
@@ -83,6 +83,8 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 - Linking a venue or team reference to a real organization needs an authorized representative to accept. Never merge records on name or email alone (Doc 14 §02).
 
 ### P5.6 First endpoints
+- **Code:** `backend/competitions/api/`, `backend/competitions/migrations/0002_permissions.py`, `backend/organizations/selectors.py`, `frontend/src/features/organizer/competitions/`
+- **Tests:** `backend/competitions/tests/test_api.py`, `backend/competitions/tests/test_event_api.py`, `backend/access/tests/test_permission_matrix.py`, `frontend/e2e/organizer/competitions.spec.ts`
 - **Built (2026-12-07):**
   - `GET /api/v1/competitions/` (`competition.view`): the acting organization's competitions, newest first, cursor pages.
   - `POST /api/v1/competitions/` (`competition.create`, `Idempotency-Key` required): name and sport code; the owner comes from the workspace, never the body.
@@ -93,6 +95,8 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 - The rest of the original "read endpoints" scope moved on 2026-12-08: details, filters, events by date and venue choices to **P5.8**; participation endpoints to P5.4/P5.5; reference lists to P5.1; edition filters to P5.2 (if C01 keeps editions).
 
 ### P5.8 Details, filters, events by date, venue choices
+- **Code:** `backend/competitions/api/`, `backend/competitions/selectors.py`, `backend/organizations/selectors.py`, `frontend/src/features/organizer/competitions/CreateDialogs.tsx`, `frontend/src/features/organizer/api/organizerApi.ts`
+- **Tests:** `backend/competitions/tests/test_directory_api.py`, `backend/access/tests/test_permission_matrix.py`, `frontend/e2e/organizer/competitions.spec.ts`
 - **Built (2026-12-08), step 3 of the 2026-12-08 order:**
   - `GET /api/v1/competitions/` gains filters `q` (name contains), `sport`, `status`, `region` (has an event there), and each competition now carries `event_count`, `first_event_at`, `last_event_at` (computed from its events: the page's dates until C02 adds the competition's own). The create response has the same shape.
   - `GET /api/v1/competitions/{id}/` (`competition.view`): one competition; another organization's is 404.
@@ -119,7 +123,7 @@ The page was built before the API. Compared with the API today (detail in [archi
 | "Create Competition" country and dates | Name and sport only | Add fields when C02 closes | P5.4 |
 | Filters and counts (search, sport, status, region; upcoming, awaiting review) | Server filters exist (P5.8); the page still filters in the browser until its list connects | Totals in the screen endpoint | P5.7 |
 | Recent updates | — | Read `GET activity/` (exists) | P5.7 |
-| Per-competition history (details drawer) | The activity feed has no target filter and returns no target | Add a target filter and target ID to `activity` (see `activity/README.md`), or build history from the audit trail | P5.7 |
+| Per-competition history (details drawer) | The activity feed filters by record and returns the target (P4.6) | Subscribe the feed to `competition.created` and `event.scheduled`, then read `GET activity/?target_type=competition&target_id=…` | P5.7 |
 | Participating Organizations "Add Organization" | — | Create an organizer-owned reference organization (venue or team), later linkable to a verified one | P5.2, P5.4 (C01) |
 | Overview totals (registered teams, countries) and fixtures' home and away | No team record exists | Team reference records | P5.2 |
 
@@ -151,3 +155,5 @@ The page was built before the API. Compared with the API today (detail in [archi
 ## Progress log
 
 (One line per merged pull request.)
+
+- 2026-12-09 · P5.6, P5.8 · PR #9 · competitions and events list, create and details; filters; events by local date; venue choices; both create forms connected.

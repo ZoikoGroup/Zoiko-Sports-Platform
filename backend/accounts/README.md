@@ -11,7 +11,7 @@ password reset, and which workspace context the session is acting for.
 |---|---|
 | `User` | Email is the login; `public_id` (UUID) is the ID in the API (D-018); `has_individual_profile` gives the Individual workspace. Passwords hashed with Argon2id (D-029) |
 | `User` rules | Email stored in lower case (`user_email_lowercase`) and unique whatever the capitals (`user_email_unique_any_case`, also the index for case-insensitive lookups) (D-046) |
-| `AccountType` | The four sign-in tiles (organization, venue, club, individual); a preference only (D-030) |
+| `AccountType` | The four sign-in tiles (organization, venue, club, individual); must match one of the account's workspace types, else the sign-in fails like a wrong password (D-052); never a grant |
 
 Organizations and memberships live in the [`organizations`](../organizations/README.md) module.
 

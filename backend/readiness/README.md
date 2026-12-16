@@ -23,7 +23,8 @@ Venues & Readiness page.
 | `services.submit_evidence(check, title)` | write | Check → submitted (409 once accepted) |
 | `services.review_check(check, accepted, note)` | write | Submitted → accepted, or changes_requested with a note (409 otherwise) |
 | `services.request_update(readiness, message, actor, context)` | write | The organizer asks the venue (message 1–500 characters) |
-| `selectors.board(context)` | read | Everything the page shows, from shared checks only (statuses, attention, today's activity, regions) |
+| `selectors.board(context)` | read | Everything the page shows, from shared checks only (statuses, attention, today's activity, regions); 5 queries at any size, counts done by the database, so a queue row's `checks` holds only its problems and `total` the count (P12.13: p95 223 ms at 500 pairs) |
+| `selectors.readiness_labels(ids)` | read | (event name, venue name) by readiness ID, for consumers (notifications) |
 | `selectors.visible_readiness(context)` / `readiness_record(context, id)` | read | Scoped through `access`: the organizer's own events, not cancelled |
 | `selectors.shared_check(context, id)` | read | One shared check of visible readiness (private checks look unknown) |
 | `selectors.check_titles(ids)` | read | For event consumers |

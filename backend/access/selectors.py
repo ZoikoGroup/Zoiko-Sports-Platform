@@ -163,3 +163,8 @@ def catalogue() -> list[Role]:
 
 def permission_exists(code: str) -> bool:
     return Permission.objects.filter(code=code).exists()
+
+
+def roles_granting(permission: str) -> list[str]:
+    """Codes of the roles whose permissions include this one (who should hear about work that needs it)."""
+    return sorted(RolePermission.objects.filter(permission__code=permission).values_list("role__code", flat=True))

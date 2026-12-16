@@ -51,3 +51,23 @@ pre-P2 names, and retention jobs existed without a schedule.
   database refusing a misspelled status and an upper-case email, and the worker's housekeeping.
 - A copy of the development database upgraded cleanly: every row kept, 20 rules in place, no
   pre-P2 names left.
+
+## Follow-up audit (2026-12-15)
+
+This audit rechecked the schema against the code after P5 (competitions), P12.1 (readiness) and P12.16
+(Team & Access). The full inventory is in [architecture.md](../architecture.md), "Database today".
+
+- **Found:** the activity table had no rules. **Fixed** with `activity 0003`: kind format, plus
+  target type and identifier both set or both empty.
+- **Found:** `organizations 0005` (membership version, invitation name) had no upgrade test.
+  **Fixed:** tests added for it and for `activity 0003`, including reversal.
+- **Confirmed:** competitions and readiness already follow this decision.
+- **Confirmed:** the live data has no rows breaking rules the constraints can't express. Checked:
+  events hosted by venues, competitions run by organizers, update requests from the event's own
+  organizer, roles that fit the organization kind, and no pending invitation for an active member.
+- **Still open, as planned:** the app connects as the database superuser that the PostgreSQL image
+  creates. Separate production roles remain P11.6.
+- **Evidence:** backend pipeline green with **450 tests**, 97% coverage and migrations matching the
+  models. The development database upgraded in place: every row kept, 41 CHECK rules.
+  `migrate --check` is clean. A create / read / update / delete round trip on every module's
+  tables passed **23/23** and was rolled back.

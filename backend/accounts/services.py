@@ -15,6 +15,9 @@ logger = logging.getLogger(__name__)
 CONTEXT_SESSION_KEY = "zs.context"
 # Set when a context stopped being valid mid-session, until another is chosen.
 CONTEXT_ENDED_SESSION_KEY = "zs.context_ended"
+# The sign-in tile, kept only while the person chooses among several workspaces
+# of that type (D-052); dropped with the rest once a context is entered.
+SIGN_IN_TILE_SESSION_KEY = "zs.sign_in_tile"
 # Django's authentication and expiry entries survive a context switch; every
 # other session value is scoped to the context and is dropped with it.
 _KEPT_SESSION_PREFIXES = ("_auth_user_", "_session_expiry")

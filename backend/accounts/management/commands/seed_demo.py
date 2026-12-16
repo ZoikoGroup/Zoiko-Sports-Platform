@@ -34,6 +34,8 @@ USERS = {
         [("organizer", "competition_director"), ("venue", "venue_manager"), ("club", "club_coordinator")],
     ),
     "organizer@zoikosports.test": ("Olivia Organizer", [("organizer", "competition_director")]),
+    # Manages who has access to the organizer (Team & Access: invitations, roles, removals).
+    "access@zoikosports.test": ("Avery Access", [("organizer", "organization_access_manager")]),
     "venue@zoikosports.test": ("Victor Venue", [("venue", "venue_manager")]),
     "club@zoikosports.test": ("Casey Club", [("club", "club_coordinator")]),
     "clubb@zoikosports.test": ("Bea Club B", [("club_b", "club_coordinator")]),

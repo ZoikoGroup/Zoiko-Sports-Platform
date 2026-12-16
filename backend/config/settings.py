@@ -94,6 +94,7 @@ INSTALLED_APPS = [
     "activity",
     "competitions",
     "readiness",
+    "notifications",
     "workspaces",
 ]
 
@@ -259,6 +260,13 @@ OUTBOX_RETENTION_DAYS = env_int("OUTBOX_RETENTION_DAYS", 30, minimum=1, maximum=
 # this often (hours); 0 turns the schedule off (run `manage.py maintenance` instead).
 MAINTENANCE_INTERVAL_HOURS = env_int("MAINTENANCE_INTERVAL_HOURS", 6, minimum=0, maximum=24 * 7)
 
+# --- Notifications (notifications module, P7, D-054) ------------------------------
+# Email copies of notices. Off until the company approves sending (C07); the in-app
+# bell and inbox work either way. When on, the worker sends due copies each loop.
+NOTIFICATIONS_EMAIL_ENABLED = env_bool("NOTIFICATIONS_EMAIL_ENABLED", False)
+# Email copies sent per worker loop.
+NOTIFICATIONS_EMAIL_BATCH = env_int("NOTIFICATIONS_EMAIL_BATCH", 50, minimum=1, maximum=1000)
+
 # --- Django admin (P3.9) -------------------------------------------------------
 # Zoiko staff tooling only, never the customer-facing Internal Administration
 # product. Off unless enabled (on by default with DEBUG); staff accounts only.
@@ -296,6 +304,10 @@ SPECTACULAR_SETTINGS = {
         "StatusEnum": "readiness.selectors.STATUSES",
         "CheckViewStateEnum": "readiness.selectors.CHECK_VIEW_STATES",
         "CompetitionStatusEnum": "competitions.models.CompetitionStatus",
+        # Team & Access (P12.16): the row kind, and the statuses of a write's answer and of the screen.
+        "TeamEntryKindEnum": "organizations.api.serializers.TEAM_ENTRY_KINDS",
+        "TeamEntryStatusEnum": "organizations.api.serializers.TEAM_STATUSES",
+        "TeamMemberStatusEnum": "workspaces.organizer.team_access.MEMBER_STATUSES",
     },
 }
 

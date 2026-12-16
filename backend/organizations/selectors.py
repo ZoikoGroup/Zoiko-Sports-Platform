@@ -10,6 +10,8 @@ The sign-in tile, a stored session value or a client-supplied ID never creates
 a context; they can only select one of these.
 """
 
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -34,19 +36,48 @@ ACCOUNT_TYPE_ORDER = ("organization", "venue", "club", INDIVIDUAL_ACCOUNT_TYPE)
 INDIVIDUAL_CONTEXT = WorkspaceContext(id=INDIVIDUAL_CONTEXT_ID, account_type=INDIVIDUAL_ACCOUNT_TYPE)
 
 
-def active_memberships(user: Any) -> QuerySet[Membership]:
-    """Memberships that currently grant a workspace (one query with their organization and role)."""
+def _granting_memberships() -> QuerySet[Membership]:
+    """Memberships that grant a workspace right now: active, inside their window, organization active."""
     now = timezone.now()
     return (
-        Membership.objects.select_related("organization", "role")
-        .filter(
-            user=user,
-            status=Membership.Status.ACTIVE,
-            organization__status=Organization.Status.ACTIVE,
-        )
+        Membership.objects.filter(status=Membership.Status.ACTIVE, organization__status=Organization.Status.ACTIVE)
         .filter(Q(valid_from__isnull=True) | Q(valid_from__lte=now))
         .filter(Q(valid_to__isnull=True) | Q(valid_to__gt=now))
     )
+
+
+def active_memberships(user: Any) -> QuerySet[Membership]:
+    """Memberships that currently grant a workspace (one query with their organization and role)."""
+    return _granting_memberships().select_related("organization", "role").filter(user=user)
+
+
+def members_with_roles(organization_public_id: str | UUID, roles: list[str]) -> list[int]:
+    """Internal IDs of the active accounts whose membership of this organization grants a workspace
+    now with one of these roles (consumers deciding who to tell; never exposed in the API)."""
+    try:
+        organization = UUID(str(organization_public_id))
+    except ValueError:
+        return []
+    return sorted(
+        _granting_memberships()
+        .filter(organization__public_id=organization, role_id__in=roles, user__is_active=True)
+        .values_list("user_id", flat=True)
+    )
+
+
+def current_role(user_id: int, organization_public_id: str | UUID) -> str | None:
+    """The role an account acts with in this organization right now, or None (re-checks before sending)."""
+    try:
+        organization = UUID(str(organization_public_id))
+    except ValueError:
+        return None
+    role = (
+        _granting_memberships()
+        .filter(user_id=user_id, user__is_active=True, organization__public_id=organization)
+        .values_list("role_id", flat=True)
+        .first()
+    )
+    return None if role is None else str(role)
 
 
 def _membership_context(membership: Membership) -> WorkspaceContext:
@@ -136,3 +167,73 @@ def active_venues(search: str = "") -> QuerySet[Organization]:
     if search:
         venues = venues.filter(name__icontains=search)
     return venues
+
+
+# --- Team & Access (P12.16) -----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TeamEntry:
+    """One row of an organization's team: a member, or a person invited but not joined yet."""
+
+    id: UUID  # the membership's or the invitation's public ID
+    kind: str  # "member" or "invitation"
+    name: str
+    email: str
+    role: str
+    role_name: str
+    status: str  # "active", "suspended" or "invited"
+    expires_at: datetime | None  # a member's access end, or when an invitation expires
+    version: int | None  # a member's version (edits state it); None for invitations
+    is_viewer: bool  # the signed-in person's own membership
+
+
+def member_entry(membership: Membership, viewer: Any = None) -> TeamEntry:
+    return TeamEntry(
+        id=membership.public_id,
+        kind="member",
+        name=membership.user.full_name,
+        email=membership.user.email,
+        role=membership.role_id,
+        role_name=membership.role.name,
+        status=str(membership.status),
+        expires_at=membership.valid_to,
+        version=membership.version,
+        is_viewer=membership.user_id == getattr(viewer, "pk", None),
+    )
+
+
+def invitation_entry(invitation: Invitation) -> TeamEntry:
+    return TeamEntry(
+        id=invitation.public_id,
+        kind="invitation",
+        name=invitation.name,
+        email=invitation.email,
+        role=invitation.role_id,
+        role_name=invitation.role.name,
+        status="invited",
+        expires_at=invitation.expires_at,
+        version=None,
+        is_viewer=False,
+    )
+
+
+def team(organization: Organization, viewer: Any = None) -> list[TeamEntry]:
+    """Current members (active or suspended) by name, then open invitations, newest first.
+
+    Removed members and invitations that were used, withdrawn or have expired are left out.
+    """
+    members = (
+        Membership.objects.filter(organization=organization)
+        .exclude(status=Membership.Status.REVOKED)
+        .select_related("user", "role")
+        .order_by("user__full_name", "user__email", "id")
+    )
+    invitations = (
+        Invitation.objects.filter(
+            organization=organization, status=Invitation.Status.PENDING, expires_at__gt=timezone.now()
+        )
+        .select_related("role")
+        .order_by("-created_at", "-id")
+    )
+    return [member_entry(m, viewer) for m in members] + [invitation_entry(i) for i in invitations]

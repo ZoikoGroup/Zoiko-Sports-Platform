@@ -1,0 +1,145 @@
+/* The notification bell's panel (features/notifications), on the Organizer look (organizer.css). */
+.org-notifications {
+  width: min(400px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 96px));
+  overflow-y: auto;
+}
+
+.ntf-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 10px 8px;
+}
+
+.ntf-tab {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--org-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--org-ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ntf-tab[aria-pressed='true'] {
+  border-color: var(--org-link);
+  background: var(--tone-blue-bg);
+  color: var(--org-ink);
+  font-weight: 600;
+}
+
+.ntf-open {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ntf-open:hover .org-notifications__title {
+  text-decoration: underline;
+}
+
+.ntf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ntf-actions:empty {
+  display: none;
+}
+
+.ntf-small {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+.ntf-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--org-link);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ntf-link:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ntf-confirm {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--org-border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.ntf-receipt,
+.ntf-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--org-ink-3);
+}
+
+.ntf-receipt {
+  color: var(--tone-green, #1a7f37);
+}
+
+.ntf-message {
+  margin: 0;
+  padding: 10px;
+  color: var(--org-ink-3);
+}
+
+.ntf-message--error {
+  color: var(--tone-red, #c62828);
+}
+
+.ntf-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+}
+
+.ntf-footer:empty {
+  display: none;
+}
+
+/* Phones: the bell is not at the screen's edge, so the panel hangs from the top bar
+   (the nearest positioned box) and spans the screen instead of the bell's width. */
+@media (max-width: 767px) {
+  .org-menu:has(> .org-notifications) {
+    position: static;
+  }
+
+  .org-menu__panel.org-notifications {
+    right: 12px;
+    left: 12px;
+    width: auto;
+  }
+}

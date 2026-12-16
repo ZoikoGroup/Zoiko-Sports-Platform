@@ -49,3 +49,10 @@ MEMBERSHIP_GRANTED = EventType(
     fields=("membership_id", "organization_id", "user_id", "role"),
     description="A person was made an active member directly (operator or demo set-up), not by invitation.",
 )
+
+MEMBERSHIP_ROLE_CHANGED = EventType(
+    "membership.role_changed",
+    1,
+    fields=("membership_id", "organization_id", "user_id", "role", "previous_role"),
+    description="A member was given another role in the organization (Team & Access).",
+)

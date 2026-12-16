@@ -140,8 +140,11 @@ class BoardTests(TestCase):
     def test_the_organizer_sees_only_the_fourteen_shared_checks(self):
         board = self.board()
         [row] = board.rows
-        self.assertEqual(len(row.checks), 14)
-        titles = {c.title for c in row.checks}
+        self.assertEqual(row.total, 14)
+        self.assertEqual(row.checks, [])  # queue rows carry only the checks needing attention (P12.13)
+        detail = selectors.readiness_detail(self.contexts["director"], self.ready.readiness.public_id, now=NOW)
+        assert detail is not None
+        titles = {c.title for c in detail.checks}
         self.assertEqual(titles, set(SHARED))
         self.assertFalse(titles & set(PRIVATE))
         # The private check's evidence is not counted either.
@@ -170,7 +173,10 @@ class BoardTests(TestCase):
             [(a.detail, a.severity) for a in board.attention],
             [(f"{SHARED[0]}: changes requested (Expired.)", "high"), (f"{SHARED[5]} is overdue", "medium")],
         )
-        labels = {c.title: (c.state, c.label) for c in row.checks}
+        self.assertEqual([c.title for c in row.checks], [SHARED[0], SHARED[5]])  # only the problems
+        detail = selectors.readiness_detail(self.contexts["director"], self.ready.readiness.public_id, now=NOW)
+        assert detail is not None
+        labels = {c.title: (c.state, c.label) for c in detail.checks}
         self.assertEqual(labels[SHARED[5]], ("attention", "Overdue"))
         self.assertEqual(labels[SHARED[1]], ("pending", "Open"))
 
@@ -271,7 +277,12 @@ class ReadinessDetailApiTests(TestCase):
         [row] = selectors.board(context).rows
         detail = selectors.readiness_detail(context, self.ready.readiness.public_id)
         assert detail is not None
-        self.assertEqual((detail.status, detail.checks, detail.issue), (row.status, row.checks, row.issue))
+        self.assertEqual(
+            (detail.status, detail.issue, detail.total, detail.complete, detail.evidence_items),
+            (row.status, row.issue, row.total, row.complete, row.evidence_items),
+        )
+        # The queue row's checks are exactly the detail's checks that need attention.
+        self.assertEqual([c for c in detail.checks if c.state == "attention"], row.checks)
 
     def test_refusals_hide_other_organizers_readiness(self):
         self.assertEqual(self.get("coordinator").status_code, 200)

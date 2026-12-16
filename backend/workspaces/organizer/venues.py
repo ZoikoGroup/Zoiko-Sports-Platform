@@ -140,7 +140,7 @@ def _venue(row: readiness.ReadinessRow) -> dict[str, Any]:
         "starts_at": event.starts_at,
         "status": row.status,
         "evidence_items": row.evidence_items,
-        "checks": {"complete": row.complete, "total": len(row.checks)} if row.checks else None,
+        "checks": {"complete": row.complete, "total": row.total} if row.total else None,
         "issue": row.issue,
     }
 

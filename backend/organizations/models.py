@@ -95,6 +95,8 @@ class Membership(PlatformModel):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     valid_from = models.DateTimeField(null=True, blank=True)
     valid_to = models.DateTimeField(null=True, blank=True)
+    # Raised by every change (services), so an edit based on an older read answers 409 (D-046, P12.16).
+    version = models.PositiveIntegerField(default=1)
 
     class Meta:
         constraints = [
@@ -116,6 +118,8 @@ class Invitation(PlatformModel):
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="invitations")
     # Lower-cased; the invitation can be accepted only by the account with this address.
     email = models.EmailField()
+    # How the inviter named the person (optional; shown until they accept).
+    name = models.CharField(max_length=120, blank=True)
     role = models.ForeignKey(
         "access.Role",
         to_field="code",

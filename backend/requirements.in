@@ -1,7 +1,8 @@
 # Runtime dependencies (direct only). The locked, hash-pinned set is
 # requirements.txt — regenerate it after editing this file:
 #   python -m uv pip compile requirements.in --universal --python-version 3.12 --generate-hashes -o requirements.txt
-Django>=5.2.19,<5.3
+# 5.2.20+: earlier releases have published security advisories (pip-audit, Dec 2026).
+Django>=5.2.20,<5.3
 # 3.18.3+: earlier releases have published security advisories (pip-audit, Nov 2026).
 djangorestframework>=3.18.3,<3.19
 gunicorn>=23.0
