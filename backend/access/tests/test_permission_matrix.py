@@ -31,6 +31,14 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
     "api/v1/me/": [("get", "signed_in")],
     "api/v1/me/contexts/": [("get", "signed_in")],
     "api/v1/me/context/": [("get", "context"), ("put", "signed_in")],
+    # Notifications (P7): your own, in the workspace you act in; scoped per row, not by a permission.
+    "api/v1/me/notifications/": [("get", "context")],
+    "api/v1/me/notifications/read-all/": [("post", "context")],
+    "api/v1/me/notifications/<uuid:notification_id>/": [("get", "context")],
+    "api/v1/me/notifications/<uuid:notification_id>/read/": [("post", "context")],
+    "api/v1/me/notifications/<uuid:notification_id>/unread/": [("post", "context")],
+    "api/v1/me/notifications/<uuid:notification_id>/acknowledge/": [("post", "context")],
+    "api/v1/me/badges/": [("get", "context")],
     "api/v1/invitations/preview/": [("post", "public")],
     "api/v1/invitations/accept/": [("post", "signed_in")],
     "api/v1/invitations/": [("post", "invitation.manage")],
@@ -67,6 +75,7 @@ SAMPLE_PATHS = {
     "<uuid:check_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:invitation_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:membership_id>": "00000000-0000-4000-8000-000000000000",
+    "<uuid:notification_id>": "00000000-0000-4000-8000-000000000000",
 }
 # Golden actors whose role grants each permission (access migration 0002, readiness migration 0002).
 HOLDERS = {

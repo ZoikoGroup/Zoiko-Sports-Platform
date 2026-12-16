@@ -2,7 +2,7 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P4 | 👀 In review | B | P1 | D-040, D-041, D-044 | Recent Updates; reliable side effects for P5–P12 |
+| P4 | ✅ Done | B | P1 | D-040, D-041, D-044 | Recent Updates; reliable side effects for P5–P12 |
 
 **Objective:** reliable side effects. "Approved but nobody was told" and "told twice" must be impossible.
 
@@ -23,7 +23,7 @@
 | P4.3 | Event registry and versioning rules; duplicate- and order-tolerant consumers | ✅ Done | B | P4.1 | PR #5 |
 | P4.5 | Operations tooling: replay dead letters, measure outbox lag | ✅ Done | B | P4.2 | PR #5 |
 | P4.4 | Activity feed: readable, permission-scoped entries from events | ✅ Done | B | P4.3, P3.3 | PR #5 |
-| P4.6 | Activity feed filters: by kind and by record (target); entries name their record | 👀 In review | B | P4.4 | branch `vivekkumar` (pull request to open) |
+| P4.6 | Activity feed filters: by kind and by record (target); entries name their record | ✅ Done | B | P4.4 | PR #12 |
 
 ### P4.1 Transactional outbox
 - **Code:** `backend/outbox/models.py`, `backend/outbox/services.py`, `backend/organizations/services.py`
@@ -51,8 +51,8 @@
 - `GET /api/v1/activity/` (needs `activity.view`, D-044). Entries copy the event's organization scope; `event_id` is unique, so replays never duplicate.
 
 ### P4.6 Activity feed filters
-- **Code:** `backend/activity/selectors.py`, `backend/activity/api/`, `backend/activity/migrations/0002_activity_org_target.py`, `0003_integrity_rules.py`
-- **Tests:** `backend/activity/tests/test_activity.py`, `test_migrations.py`; `backend/platform_core/tests/test_database_integrity.py`
+- **Code:** `backend/activity/selectors.py`, `backend/activity/api/`, `backend/activity/migrations/0002_activity_org_target.py`, `backend/activity/migrations/0003_integrity_rules.py`, `backend/activity/models.py`
+- **Tests:** `backend/activity/tests/test_activity.py`, `backend/activity/tests/test_migrations.py`, `backend/platform_core/tests/test_database_integrity.py`
 - `GET /api/v1/activity/?kind=…` (repeatable; a family such as `invitation` or a full type such as `invitation.accepted`; unknown values are refused) and `?target_type=…&target_id=…` (one record's history, both together). Each entry now returns `target: {type, id}` (or null). Index `activity_org_target` serves the record lookup.
 - Used by Team & Access (access events only) and, later, the Competitions details drawer (P5.7).
 - Database rules (D-046, schema audit of 2026-12-15): `activity_kind_format`, so the kind is an event
@@ -76,11 +76,11 @@ None yet, as planned: the "Recent Updates" cards connect through the screen endp
 - 2026-11-26 frontend `scripts/ci.sh`: lint, type check, build, 0 npm vulnerabilities, image scan clean.
 - 2026-11-26 browser tests: **172 passed, 14 skipped, 0 failed**.
 - 2026-11-26 Docker stack check (nginx → API → PostgreSQL 16, plus the worker container): **28/28**.
+- 2026-12-15 (P4.6, PR #12): backend `scripts/ci.sh` **450 tests OK**, **97% coverage**, OpenAPI zero warnings; browser tests **347 passed, 16 skipped**; the Team & Access activity panel reads the filtered feed; the development database upgraded to `activity 0003` with every row kept.
 - P4 specifics: injected-crash and four-parallel-worker tests prove exactly-once effects; delivery lag p95 under 2 s with a live worker loop (test); on the live stack an accepted invitation appeared in the feed after **519 ms**, worker log lines carry the change's request ID, SIGTERM stops the worker cleanly. (`outbox status` there showed p50 ≈ 12 s only for the demo seed's backlog, published before the worker container started.)
 
 ## Progress log
 
 - 2026-11-26 · P4.1–P4.5 · PR #5 · outbox, worker, event registry and catalogue, operations commands, activity feed.
 - 2026-11-26 · P4.1, P4.5 · PR #5 · schema corrections (D-046): database CHECK constraints for values and states, redundant indexes removed, housekeeping scheduled.
-- 2026-12-15 · P4.6 · branch `vivekkumar` · activity feed filters by kind and by record; entries return their target.
-- 2026-12-15 · P4.6 · branch `vivekkumar` · schema audit: the activity table gains its D-046 rules (`activity 0003`) with upgrade tests.
+- 2026-12-15 · P4.6 · PR #12 · activity feed filters by kind and by record; entries return their target; the activity table gains its D-046 rules (`activity 0003`).

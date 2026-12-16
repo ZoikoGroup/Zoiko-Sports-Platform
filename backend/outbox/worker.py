@@ -28,7 +28,7 @@ from django.conf import settings
 from django.db import close_old_connections, connection, transaction
 from django.utils import timezone
 
-from platform_core import maintenance
+from platform_core import jobs, maintenance
 from platform_core.request_context import request_context
 
 from .models import Delivery
@@ -178,6 +178,8 @@ class Worker:
             try:
                 self.maintain_if_due()
                 processed = deliver_due(self.batch_size)
+                # Frequent jobs (platform_core.jobs), e.g. sending due notification emails.
+                jobs.run_all()
             except Exception:
                 # A database outage must not kill the worker: log, wait, try again.
                 logger.exception("Worker loop failed; retrying after the poll interval")

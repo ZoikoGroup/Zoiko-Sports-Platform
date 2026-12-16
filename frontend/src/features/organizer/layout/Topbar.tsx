@@ -1,10 +1,12 @@
-import { Bell, Check, ChevronDown, CircleHelp, Globe, LogOut, Menu as MenuIcon, Monitor, Moon, Search, Sun } from 'lucide-react'
+import { Check, ChevronDown, CircleHelp, Globe, LogOut, Menu as MenuIcon, Monitor, Moon, Search, Sun } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTheme, type ThemePreference } from '../../../theme/theme'
+import type { Notification } from '../../notifications/api'
+import { NotificationBell } from '../../notifications/NotificationBell'
 import type { RegionId } from '../api/types'
 import { Menu } from '../components/Menu'
-import { formatRelativeDay, initials, REGION_LABELS, SPORT_LABELS } from '../format'
+import { initials, REGION_LABELS, SPORT_LABELS } from '../format'
 import { ALL_ITEMS, organizerPath } from '../navigation'
 import type { OrganizerShell } from '../shellContext'
 import { useOrganizerIdentity, useSignOut } from './useWorkspaceSwitch'
@@ -162,20 +164,18 @@ function GlobalSearch({ shell }: { shell: OrganizerShell }) {
   )
 }
 
+/** Where a notification opens in the Organizer Workspace: a readiness record's details panel. */
+function organizerNotificationPath(n: Notification): string | null {
+  if (n.target.type === 'readiness') return `${organizerPath('venues')}?venue=${encodeURIComponent(n.target.id)}`
+  return null
+}
+
 /** Header: search, region scope, notifications, help and the account menu. */
 export function Topbar({ shell, onOpenNavigation }: TopbarProps) {
   const identity = useOrganizerIdentity()
   const signOut = useSignOut()
   const { preference, setPreference } = useTheme()
-  const notifications = shell.overview.data?.notifications ?? []
-  const unread = notifications.filter((n) => n.unread).length
-  // An empty list only means "caught up" when it came from the server.
-  const emptyNotice = {
-    loading: 'Loading notifications…',
-    ready: "You're all caught up.",
-    unavailable: "Notifications aren't connected yet.",
-    error: "Notifications couldn't be loaded.",
-  }[shell.overview.status]
+  const navigate = useNavigate()
   const regionLabel = shell.region === 'all' ? 'All Regions' : REGION_LABELS[shell.region]
 
   return (
@@ -218,45 +218,15 @@ export function Topbar({ shell, onOpenNavigation }: TopbarProps) {
           }
         </Menu>
 
-        <Menu
-          label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
-          kind="dialog"
-          align="end"
-          triggerClassName="org-icon-button"
-          panelClassName="org-notifications"
-          trigger={
-            <>
-              <Bell size={24} aria-hidden="true" />
-              {unread > 0 && (
-                <span className="org-icon-button__count" aria-hidden="true">
-                  {unread > 9 ? '9+' : unread}
-                </span>
-              )}
-            </>
-          }
-        >
-          {(close) => (
-            <>
-              <div className="org-notifications__head">
-                <h2>Notifications</h2>
-                {shell.overview.status === 'ready' && <span>{unread} unread</span>}
-              </div>
-              <ul className="org-notifications__list">
-                {notifications.map((n) => (
-                  <li key={n.id} className={n.unread ? 'is-unread' : undefined}>
-                    <span className="org-notifications__title">{n.title}</span>
-                    <span className="org-notifications__detail">{n.detail}</span>
-                    <span className="org-notifications__time">{formatRelativeDay(n.createdAt)}</span>
-                  </li>
-                ))}
-                {notifications.length === 0 && <li>{emptyNotice}</li>}
-              </ul>
-              <Link className="org-notifications__all" to={organizerPath('action-center')} onClick={close}>
-                Open Action Center
-              </Link>
-            </>
+        <NotificationBell
+          pathFor={organizerNotificationPath}
+          navigate={navigate}
+          footer={(close) => (
+            <Link className="org-notifications__all" to={organizerPath('action-center')} onClick={close}>
+              Open Action Center
+            </Link>
           )}
-        </Menu>
+        />
 
         <Link className="org-icon-button" to={organizerPath('help')} aria-label="Help & Support">
           <CircleHelp size={24} aria-hidden="true" />

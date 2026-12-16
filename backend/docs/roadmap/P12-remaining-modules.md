@@ -37,13 +37,13 @@ Content & Resources, Sponsorships & Partners, Documents and Help. They wait for 
 | P12.7 | Settings (B), Documents (A) and Help (B) | ⬜ Pending | A + B | P3; Documents needs P12.8 storage | |
 | P12.8 | Evidence files: upload, storage and malware scanning | ⬜ Pending | A | P12.1, GI3 | |
 | P12.9 | Readiness queue hygiene: finished events leave the queue; rate limit on update requests | ⬜ Pending | A | P12.1; past-event window decision | |
-| P12.10 | Organizer reviews readiness checks (accept / request changes) from the page | 👀 In review | A | P12.1 | branch `vivekkumar` (pull request to open) |
-| P12.11 | Venue access to its own readiness and to the organizer's update requests | 👀 In review | A | P12.1; C06 (built ahead on D-050) | branch `vivekkumar` |
-| P12.12 | Readiness checklist set-up for an event's venue | 👀 In review | A | P12.1, P5.6; C06 (built ahead on D-049) | branch `vivekkumar` |
-| P12.13 | Readiness detail endpoint and a capped queue (scale) | 👀 In review | A | P12.1 | branch `vivekkumar` (`e34a924`) |
+| P12.10 | Organizer reviews readiness checks (accept / request changes) from the page | ✅ Done | A | P12.1 | PR #10 |
+| P12.11 | Venue access to its own readiness and to the organizer's update requests | ✅ Done | A | P12.1; C06 (built ahead on D-050) | PR #10 |
+| P12.12 | Readiness checklist set-up for an event's venue | 👀 In review | A | P12.1, P5.6; C06 (built ahead on D-049) | PR #10 (merged; template items wait for C06) |
+| P12.13 | Readiness detail endpoint and a capped queue (scale) | 👀 In review | A | P12.1 | PR #10 (merged); targets proven on branch `vivekkumar` (2026-12-16) |
 | P12.14 | Overdue readiness checks publish an event (Action Centre, notifications) | ⬜ Pending | A | P12.1, P8.1 | |
 | P12.15 | Readiness model aligned with Doc 03: check states and results, not-applicable, request lifecycle, checklist versions | ⬜ Pending | A | P12.10, P12.11; C06 | |
-| P12.16 | Team & Access, first slice: the team screen, self-service invitations, role changes and ending access (D-053) | 👀 In review | A | P3, P4.6; C03 (built ahead on D-053) | branch `vivekkumar` (pull request to open) |
+| P12.16 | Team & Access, first slice: the team screen, self-service invitations, role changes and ending access (D-053) | ✅ Done | A | P3, P4.6; C03 (built ahead on D-053) | PR #12 |
 
 P12.9–P12.15 are what the Venues & Readiness page still needs from the backend (audit of
 2026-11-27 against `main` `3ddf2b7`; Doc 03 mapping added 2026-12-04). The page's full status,
@@ -54,8 +54,8 @@ How Doc 03 (Venues & Readiness) maps to these work packages:
 | Doc 03 part | Work package | Status |
 |---|---|---|
 | Organizer queue, summary, filters, details, request update (WF-03A, 03B, 03D) | P12.1 | ✅ (queue default and paging: P12.13) |
-| Organizer review: accept or request correction with a reason (WF-03C) | P12.10 | 👀 |
-| Venue check queue, detail, submit; respond to requests (WF-03E–G) | P12.11, P12.5 | 👀 queue, detail, submit and read requests (D-050); responding to requests waits for C06 |
+| Organizer review: accept or request correction with a reason (WF-03C) | P12.10 | ✅ |
+| Venue check queue, detail, submit; respond to requests (WF-03E–G) | P12.11, P12.5 | ✅ queue, detail, submit and read requests (D-050); responding to requests waits for C06 |
 | Check states and results, not-applicable, request lifecycle, aggregation (§05) | P12.15 | ⬜ (4 states today, D-047) |
 | Checklist templates and versions (§05, D03-2) | P12.12 | 👀 set-up from a suggested list (D-049); templates and versions wait for C06 |
 | Evidence files (§04, §07) | P12.8 | ⬜ |
@@ -117,16 +117,16 @@ Backend layers:
 | Workflows | Organizer views readiness; organizer asks for an update; organizer accepts or sends back a submitted check (P12.10) | Update request: delivered to the feed, message unreadable (P12.11) | Venue submits (P12.5); checklist set-up (P12.12) |
 | Permissions | `readiness.view`, `readiness.request_update` (`readiness/migrations/0002_permissions.py`), `readiness.review` (`0003_review_permission.py`), all for competition director and organizer coordinator; every route in the permission matrix | — | Venue-side permissions and visibility (P12.11) |
 | Security | Scoped reads (404 for other organizers), 403 without permission, private checks never read for the organizer, audit of every write, no free text in audit or events, idempotent create | — | Rate limit on update requests (P12.9) |
-| Real-time | Update requests and reviews reach the venue's activity feed through the outbox worker; the page refreshes every 60 seconds while visible, on return to the tab, and on demand, and shows when it was updated (`venues/useAutoRefresh.ts`) | — | Server push (P10); notifications (P7); Action Centre items (P8, needs P12.14) |
+| Real-time | Update requests and reviews reach the venue's activity feed through the outbox worker; the page refreshes every 60 seconds while visible, on return to the tab, and on demand, and shows when it was updated (`venues/useAutoRefresh.ts`); notifications for submitted evidence, requested changes and update requests (P7, D-054, 2026-12-16) | — | Server push (P10); Action Centre items (P8, needs P12.14) |
 | Testing | `readiness/tests/test_readiness.py` (19 tests), `workspaces/tests/test_module.py` (3), `competitions/tests/test_competitions.py` (7), permission matrix, seed test in `accounts/tests.py`, `frontend/e2e/organizer/venues.spec.ts` (17 tests × 3 viewports: filters, region groups, refresh, failed refresh and load, dark theme, laptop width, permission-hidden action) | — | Load test at 500 venue-event pairs (P12.13) |
 
 Where to continue (dependency order; each step needs only those above it):
 
 1. **P12.9** queue hygiene and rate limit: needs only the past-event window decision.
-2. **P12.10** organizer review: 👀 built 2026-12-09 on `vivekkumar`.
+2. **P12.10** organizer review: ✅ built 2026-12-09, merged in PR #10.
 3. **P12.11** venue access and update-request reads: no decision needed for the narrow rule.
 4. **P12.12** checklist set-up: needs the checklist template decision and P5.4.
-5. **P12.13** detail endpoint and cap: before onboarding many venues.
+5. **P12.13** detail endpoint and cap: built (PR #10); size, speed and loading state proven 2026-12-16.
 6. **P12.14** overdue event: at the start of P8. Then P12.5 (venue workspace) and P12.8 (files).
 7. **P12.15** Doc 03 alignment: once C06 approves the states (it changes P12.10 and P12.11's state names, so do it before the venue workspace ships).
 
@@ -170,7 +170,8 @@ review, 1 needing attention).
     (`venues.spec.ts`, 2026-11-30).
 
 ### P12.10 Organizer reviews readiness checks
-- **Status:** 👀 built 2026-12-09 on `vivekkumar`.
+- **Status:** ✅ built 2026-12-09, merged in PR #10.
+- **Code:** `backend/readiness/api/views.py`, `backend/readiness/api/check_urls.py`, `backend/readiness/selectors.py`, `backend/readiness/migrations/0003_review_permission.py`, `frontend/src/features/organizer/venues/VenueDrawer.tsx`
 - **Why:** the page's "Review Readiness" button only filtered the queue. `review_check()` in
   `readiness/services.py` existed, but only the demo seed called it.
 - **Code:**
@@ -192,9 +193,9 @@ review, 1 needing attention).
   - [x] Audited (`readiness.check_reviewed`) and published; the venue's activity feed shows
         "… accepted …" / "… requested changes to …" (now tested).
   - [x] After a review the page refreshes; status, Needs Attention and today's activity agree.
-- **Tests:** `readiness/tests/test_readiness.py` `CheckReviewApiTests` (7); the permission matrix;
-  `frontend/e2e/organizer/venues.spec.ts` (review from Event-Day, accept, send back with a reason,
-  hidden without the permission; × 3 viewports).
+- **Tests:** `backend/readiness/tests/test_readiness.py`, `backend/access/tests/test_permission_matrix.py`, `frontend/e2e/organizer/venues.spec.ts`
+  (CheckReviewApiTests, 7; review from Event-Day, accept, send back with a reason, hidden without
+  the permission; × 3 viewports).
 
 ### P12.11 Venue access to its own readiness
 - **When (audit 2026-12-08):** with P12.5. No built page reads it (the Venue workspace is still a placeholder), so it moves after the organizer-side work.
@@ -214,6 +215,8 @@ review, 1 needing attention).
   - [x] The organizer still sees only shared checks (existing tests stay green).
   - [x] Club C and other venues get 404 on every path (golden-event rule): organizers and clubs
         get 403 (no venue permission), other venues 404.
+- **Code:** `backend/readiness/selectors.py`, `backend/workspaces/venue/readiness.py`, `backend/readiness/migrations/0005_venue_permissions.py`, `frontend/src/features/venue/`
+- **Tests:** `backend/readiness/tests/test_readiness.py`, `backend/access/tests/test_permission_matrix.py`, `frontend/e2e/venue/readiness.spec.ts`
 - **Feeds:** P12.5 (the venue workspace builds on these endpoints, then exposes `submit_evidence`).
 
 ### P12.12 Readiness checklist set-up
@@ -244,12 +247,21 @@ review, 1 needing attention).
   `GET /api/v1/venue-readiness/{id}/`; cap or paginate the queue; the details panel loads its
   checks when opened (`VenuesPage.tsx`, `VenueDrawer.tsx`, `venuesMapping.ts`). API contract
   change: regenerate `openapi.yaml` in the same pull request.
+- **Code:** `backend/readiness/selectors.py`, `backend/workspaces/organizer/venues.py`, `frontend/src/features/organizer/venues/VenueDrawer.tsx`
+- **Tests:** `backend/workspaces/tests/test_venues_scale.py`, `backend/workspaces/tests/test_module.py`, `backend/readiness/tests/test_readiness.py`, `frontend/e2e/organizer/venues.spec.ts`
 - **Accepted when:**
-  - [ ] The page computes its totals from the rows it holds (`summarize()`): if the queue is capped
-        or paged, the screen endpoint must return totals per filter and the page must use them.
-  - [ ] Screen response under 300 bytes per venue; 95% of reads under 300 ms with 500
-        venue-event pairs, with a constant query count.
-  - [ ] The details panel shows the same checks as today, with a loading state.
+  - [x] The screen endpoint returns totals per Competition and Region filter (`summary`,
+        `venues_total`) and the page uses them (`VenuesPage.tsx`: `data.summary`); the queue is capped.
+  - [x] Screen response under 300 bytes per venue; 95% of reads under 300 ms with 500
+        venue-event pairs, with a constant query count. Proven 2026-12-16 by `test_venues_scale.py`
+        (500 pairs, 8,000 checks): **35.6 KB = 71 bytes per pair**, the same query count at 50 and 500
+        pairs, **median 138 ms, p95 223 ms** (local Docker, PostgreSQL 16; timing runs with
+        `ZS_PERF_TESTS=1`, size and queries always). To get there, `board()` now lets the database
+        count checks and evidence per record and reads as rows only the checks that need attention or
+        have something today (5 queries); before, p95 was 355 ms. Queue rows carry `total`; their
+        `checks` hold only the problems (the details read has every check).
+  - [x] The details panel shows the same checks, with a loading state, and a failed read offers a
+        retry (browser test "the details panel says it is loading its checks", 2026-12-16).
 
 ### P12.14 Overdue readiness checks publish an event
 - **Why:** "overdue" is computed when the page is read (`_is_overdue()` in
@@ -398,3 +410,5 @@ Each module defines its own when it starts; every module must pass the permissio
 (One line per merged pull request.)
 
 - 2026-11-27 · P12.1 · PR #7 · venue readiness module, screen endpoint, update requests; Venues & Readiness page connected (D-047).
+- 2026-12-11 · P12.10, P12.11 · PR #10 · organizer review of readiness checks; the Venue workspace's own readiness, evidence and requests (D-050). P12.12 set-up and P12.13 detail and cap merged too; each keeps an open item.
+- 2026-12-15 · P12.16 · PR #12 · Team & Access first slice: team screen, invitations, role changes, ending access (D-053).

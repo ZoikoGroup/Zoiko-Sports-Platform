@@ -48,7 +48,7 @@ module's `services`, `selectors` and `events` (D-041). Never its models, API or 
 | `workspaces` | 🟡 2 pages | P5–P12 | page owner | Screen endpoints, one file per page; owns no tables | Docs 01–13 |
 | `reference` | ⬜ | P5.1 | A | Sports, countries (ISO 3166), regions (UN M49), time zones (IANA) | Docs 01, 14 (C02) |
 | `scheduling`, `approvals` | ⬜ | P6 | A | Fixtures, immutable revisions, change requests, decisions, venue confirmation and club consultation | Docs 02, 09, 10 |
-| `notifications` | ⬜ | P7 | B | Notices, delivery attempts, acknowledgments, preferences, escalation | Doc 04 |
+| `notifications` | 🟡 P7.1–P7.4 | P7 | B | Notices from events, inbox and read state, acknowledgments with receipts, the bell's counts, email copies (off); next preferences and escalation (P7.5) | Doc 04 (D-054 until C07) |
 | `workitems` | ⬜ | P8 | B | The Action Centre engine: obligations, priority, assignment | Doc 05 |
 | `analytics`, `search` | ⬜ | P9 | B | KPIs K01–K05; global search | Doc 06 |
 | `realtime` | ⬜ | P10 | B | Shared cache and server push | Docs 06, 15 |
@@ -84,6 +84,7 @@ response carries `X-Request-ID`.
 | Events by date | `GET events/?from=&to=` (the organization's events by their own local start date; filters `competition`, `region`, `status`) | `competition.view` |
 | Venue choices | `GET events/venue-options/` (active venue organizations; `q`) | `event.create` |
 | Team & Access | `GET organizer/team-access/` (screen endpoint), `POST invitations/` (invite), `POST invitations/{id}/revoke/`, `PATCH memberships/{id}/` (role, with `version`), `POST memberships/{id}/remove/` | `membership.view`; invite and withdraw `invitation.manage`, role and removal `membership.manage`; writes need `Idempotency-Key`; roles that manage access stay with Zoiko (D-053) |
+| Notifications | `GET me/notifications/` (`view` all / unread / acknowledgment), `GET me/notifications/{id}/`, `POST me/notifications/{id}/read/`, `…/unread/`, `POST me/notifications/read-all/` (watermark `as_of`), `POST me/notifications/{id}/acknowledge/` (`revision`), `GET me/badges/` (ETag, 304) | Signed in, in a workspace; only your own, in that workspace, while your role still grants what each is about (404 otherwise); acknowledge needs `Idempotency-Key` (D-054) |
 | Development only | `GET schema/` (OpenAPI page), Django admin | Off in production (D-019, D-043) |
 
 Not yet exposed as HTTP: editing or cancelling competitions and events (P5.3, P5.4), access requests
@@ -105,6 +106,7 @@ integer keys stay internal (D-018). Fixed value sets have CHECK constraints (D-0
 | `activity` | `ActivityEntry` (event, organization, kind, summary, target) | One row per event; replays create no duplicates; kind is an event name and a target is type plus identifier or nothing (D-046) |
 | `competitions` | `Competition` (organizer, name, sport code, status, version), `Event` (competition, venue organization, city, country, region, IANA zone, start, status, version) | D-047 defaults; no fixtures, editions or participation yet |
 | `readiness` | `VenueReadiness` (event, venue, owner organizer), `ReadinessCheck` (position, title, state, shared, critical, due, submitted, reviewed, note), `ReadinessEvidence` (record: title, by, when), `UpdateRequest` (message, requested by, organization) | 4 check states (D-047); private checks never read for the organizer; a venue reads only its own readiness, private checks too (D-050) |
+| `notifications` | `Notice` (event, rule, policy version, priority, state, organization, source and revision, target, title, body), `Recipient` (user or none, permission, read time), `Acknowledgment` (state, revision, policy version, role, time, reason), `EmailDelivery` (state, attempts, next try, error class) | One notice per event and rule; one recipient per person and notice, at most one "no eligible recipient" row; states and priority are CHECK constraints (D-046, D-054) |
 | `platform_core` | `IdempotencyRecord` (user, action, key, request fingerprint, stored response, expiry) | 24-hour keys (D-014) |
 
 Django's own tables: `auth_permission`, `auth_group` and the two link tables serve only the staff
@@ -149,9 +151,15 @@ case-insensitive), 34 foreign keys, and 1 trigger (audit append-only). Every for
 index that starts with it, except the role codes on memberships and invitations: nothing looks
 those up by role, and the role catalogue is never deleted (D-046).
 
+Added since the audit (2026-12-16, P7): `notifications_notice`, `notifications_recipient` (notice
+cascade; user cascade, null for "no eligible recipient"), `notifications_acknowledgment` and
+`notifications_emaildelivery` (recipient cascade, one each). That is 8 more CHECK constraints, 8 more
+unique constraints (1 partial) and 4 more foreign keys, each indexed. The totals are now 34 tables,
+49 CHECK constraints, 45 unique constraints or indexes and 38 foreign keys.
+
 Tables the documents add, by phase: reference data (P5.1); edition and event participation
 (P5.2); fixture, revision, change request, decision, venue confirmation and consultation
-(P6); notice, recipient, delivery attempt, acknowledgment obligation and preference (P7);
+(P6); notification preference (P7.5);
 obligation, assignment and escalation history (P8); counters (P9); checklist template,
 submission and request lifecycle (P12.12, P12.15); coordination session, milestone and exception
 (P12.2); report definition, saved filter, snapshot and export job (P12.4); staff membership,

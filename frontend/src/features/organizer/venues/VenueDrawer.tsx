@@ -134,7 +134,7 @@ function VenueDetails({ venue: v, checks, onRetryChecks, focusRequest = false, c
   }
 
   return (
-    <div className="org-drawer" data-testid="venue-drawer">
+    <div className="org-drawer" data-testid="venue-drawer" aria-busy={checks === 'loading'}>
       <header className="org-drawer__head">
         <span className={`org-vr-tile org-vr-tile--${venueTone(v.venueId)}`} aria-hidden="true">
           <StadiumIcon size={26} />

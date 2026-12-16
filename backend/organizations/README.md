@@ -20,6 +20,8 @@ contexts a person may act in right now.
 | `selectors.eligible_contexts(user)` | read | Every context the user may act in now, in sign-in tile order |
 | `selectors.find_context(user, context_id)` | read | One context if still eligible, else `None` (one query at most) |
 | `selectors.active_memberships(user)` | read | Memberships that currently grant a workspace |
+| `selectors.members_with_roles(organization_id, roles)` | read | Internal IDs of active accounts whose membership grants a workspace now with one of these roles (notifications: who to tell) |
+| `selectors.current_role(user_id, organization_id)` | read | The role an account acts with in that organization now, or `None` (notifications re-check before sending) |
 | `selectors.invitation_for_token(token)` | read | The invitation an emailed token belongs to |
 | `selectors.organization_names(ids)` | read | Display names by public UUID (event consumers) |
 | `selectors.acting_organization(context)` | read | The organization a workspace context acts for (None for Individual) |

@@ -1318,6 +1318,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Sign-in required (not_authenticated).
+  /api/v1/me/badges/:
+    get:
+      operationId: me_badges_retrieve
+      description: Unread active notifications and those waiting for your acknowledgment,
+        in the workspace you are acting in (zero in the Individual workspace). Poll
+        it (the page does every 60 seconds while visible); send the last `ETag` in
+        `If-None-Match` and an unchanged count answers 304 with no body.
+      summary: The bell's counts
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Badges'
+          description: ''
+        '304':
+          description: The counts have not changed.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
   /api/v1/me/context/:
     get:
       operationId: me_context_retrieve
@@ -1424,6 +1463,348 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Sign-in required (not_authenticated).
+  /api/v1/me/notifications/:
+    get:
+      operationId: me_notifications_list
+      description: 'Newest first, cursor-paginated. `view`: all (default), unread,
+        or acknowledgment (waiting for your confirmation). Opening this list never
+        marks anything read. Only your own notifications in the workspace you are
+        acting in, while your role there still grants what the notification is about;
+        anything else answers 404.'
+      summary: Your notifications
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: view
+        schema:
+          enum:
+          - all
+          - unread
+          - acknowledgment
+          type: string
+          default: all
+          minLength: 1
+        description: |-
+          all (default), unread (unread active notices) or acknowledgment (waiting for your confirmation).
+
+          * `all` - all
+          * `unread` - unread
+          * `acknowledgment` - acknowledgment
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedNotificationList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/me/notifications/{notification_id}/:
+    get:
+      operationId: me_notifications_retrieve
+      description: 'Reading it does not mark it read: the client marks it read when
+        the person opens it. Only your own notifications in the workspace you are
+        acting in, while your role there still grants what the notification is about;
+        anything else answers 404.'
+      summary: One notification
+      parameters:
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/me/notifications/{notification_id}/acknowledge/:
+    post:
+      operationId: me_notifications_acknowledge_create
+      description: 'Confirms you received the notification''s exact `revision` and
+        returns the receipt; confirming again returns the same receipt. 409: `acknowledgment_not_required`,
+        `revision_mismatch` (it changed: read it again), `notice_superseded` (a newer
+        one replaced it), `acknowledgment_closed` (revoked or waived). Acknowledging
+        records a receipt only: it never changes the request or record it is about.
+        Audited (`notification.acknowledged`). Only your own notifications in the
+        workspace you are acting in, while your role there still grants what the notification
+        is about; anything else answers 404.'
+      summary: Acknowledge a notification
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/me/notifications/{notification_id}/read/:
+    post:
+      operationId: me_notifications_read_create
+      description: Sets or clears the read time; repeating it changes nothing. Only
+        your own notifications in the workspace you are acting in, while your role
+        there still grants what the notification is about; anything else answers 404.
+      summary: Mark a notification read (or unread)
+      parameters:
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/me/notifications/{notification_id}/unread/:
+    post:
+      operationId: me_notifications_unread_create
+      description: Sets or clears the read time; repeating it changes nothing. Only
+        your own notifications in the workspace you are acting in, while your role
+        there still grants what the notification is about; anything else answers 404.
+      summary: Mark a notification read (or unread)
+      parameters:
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/me/notifications/read-all/:
+    post:
+      operationId: me_notifications_read_all_create
+      description: Marks read every unread notification of this workspace created
+        up to `as_of` (the server time of the read the person saw), so one that arrives
+        meanwhile stays unread. Only your own notifications in the workspace you are
+        acting in, while your role there still grants what the notification is about;
+        anything else answers 404.
+      summary: Mark all your notifications read
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadAllInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReadAllInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReadAllInputRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadAll'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
   /api/v1/memberships/{membership_id}/:
     patch:
       operationId: memberships_partial_update
@@ -2234,6 +2615,68 @@ components:
       required:
       - id
       - label
+    AcknowledgeInputRequest:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+          description: The revision the person read (the item's `revision`).
+      required:
+      - revision
+    Acknowledgment:
+      type: object
+      properties:
+        state:
+          $ref: '#/components/schemas/AcknowledgmentStateEnum'
+        revision:
+          type: integer
+          description: The notice revision this confirmation is for.
+        due_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'Null: no deadline is set (D-054).'
+        overdue:
+          type: boolean
+          description: Pending past `due_at` (derived, never stored).
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        receipt_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set once acknowledged.
+        policy_version:
+          type: string
+        reason:
+          type: string
+          description: Why it was superseded, revoked or waived; empty otherwise.
+      required:
+      - acknowledged_at
+      - due_at
+      - overdue
+      - policy_version
+      - reason
+      - receipt_id
+      - revision
+      - state
+    AcknowledgmentStateEnum:
+      enum:
+      - pending
+      - acknowledged
+      - waived
+      - superseded
+      - revoked
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `acknowledged` - Acknowledged
+        * `waived` - Waived
+        * `superseded` - Superseded
+        * `revoked` - Revoked
     Activity:
       type: object
       properties:
@@ -2355,6 +2798,29 @@ components:
       - passkeys_enabled
       - providers
       - session_remember_days
+    BadgeCounts:
+      type: object
+      properties:
+        unread:
+          type: integer
+          description: Unread active notices (the bell; show 99+ above 99).
+        needs_acknowledgment:
+          type: integer
+      required:
+      - needs_acknowledgment
+      - unread
+    Badges:
+      type: object
+      properties:
+        notifications:
+          $ref: '#/components/schemas/BadgeCounts'
+        as_of:
+          type: string
+          format: date-time
+          description: Server time of this read (the watermark for read-all).
+      required:
+      - as_of
+      - notifications
     CheckCount:
       type: object
       properties:
@@ -2905,6 +3371,74 @@ components:
             returns 409.
       required:
       - version
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          description: The rule that built it, e.g. readiness.update_requested.
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+        state:
+          allOf:
+          - $ref: '#/components/schemas/NotificationStateEnum'
+          description: |-
+            The notice's state.
+
+            * `active` - Active
+            * `superseded` - Superseded
+            * `retracted` - Retracted
+            * `expired` - Expired
+        title:
+          type: string
+        body:
+          type: string
+        revision:
+          type: integer
+        occurred_at:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+        read_at:
+          type: string
+          format: date-time
+          nullable: true
+        target:
+          $ref: '#/components/schemas/Target'
+        acknowledgment:
+          allOf:
+          - $ref: '#/components/schemas/Acknowledgment'
+          nullable: true
+          description: Null when no confirmation is asked for.
+      required:
+      - acknowledgment
+      - body
+      - id
+      - kind
+      - occurred_at
+      - priority
+      - read
+      - read_at
+      - revision
+      - state
+      - target
+      - title
+    NotificationStateEnum:
+      enum:
+      - active
+      - superseded
+      - retracted
+      - expired
+      type: string
+      description: |-
+        * `active` - Active
+        * `superseded` - Superseded
+        * `retracted` - Retracted
+        * `expired` - Expired
     NullEnum:
       enum:
       - null
@@ -2969,6 +3503,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Event'
+    PaginatedNotificationList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
     PaginatedVenueOptionList:
       type: object
       required:
@@ -3015,6 +3566,18 @@ components:
           minimum: 1
           description: The version this change is based on; a newer stored version
             returns 409.
+    PriorityEnum:
+      enum:
+      - critical
+      - high
+      - normal
+      - info
+      type: string
+      description: |-
+        * `critical` - Critical
+        * `high` - High
+        * `normal` - Normal
+        * `info` - Info
     ProviderOption:
       type: object
       properties:
@@ -3063,6 +3626,26 @@ components:
       - message
       - request_id
       - retry_after
+    ReadAll:
+      type: object
+      properties:
+        updated:
+          type: integer
+          description: Notifications marked read.
+        as_of:
+          type: string
+          format: date-time
+      required:
+      - as_of
+      - updated
+    ReadAllInputRequest:
+      type: object
+      properties:
+        as_of:
+          type: string
+          format: date-time
+          description: 'The `as_of` of the list or badge read the person saw; notices
+            created later stay unread. Default: now.'
     ReadinessCheckCount:
       type: object
       properties:
@@ -3204,6 +3787,32 @@ components:
       - events
       - events_total
       - suggested_checks
+    Receipt:
+      type: object
+      properties:
+        receipt_id:
+          type: string
+          format: uuid
+        notification_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+        acknowledged_at:
+          type: string
+          format: date-time
+        role:
+          type: string
+          description: The role you acted with.
+        policy_version:
+          type: string
+      required:
+      - acknowledged_at
+      - notification_id
+      - policy_version
+      - receipt_id
+      - revision
+      - role
     Region:
       type: object
       properties:
@@ -3426,6 +4035,17 @@ components:
       - pending_review
       - ready
       - total
+    Target:
+      type: object
+      properties:
+        type:
+          type: string
+          description: 'readiness: a venue readiness record, opened in your workspace.'
+        id:
+          type: string
+      required:
+      - id
+      - type
     TeamAccessScreen:
       type: object
       properties:

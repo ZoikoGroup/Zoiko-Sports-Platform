@@ -62,3 +62,4 @@ Status: ✅ Confirmed · 🟡 Assumed · 📝 Proposed · ♻ Superseded
 | D-051 | [Build module by module from the page designs; backend starts per module on a go-ahead](D-051-module-by-module-order.md) | ✅ Confirmed | P5–P12 (order of work) | 2026-12-10 |
 | D-052 | [The sign-in tile must match; a wrong tile fails like a wrong password](D-052-tile-must-match.md) | ✅ Confirmed | P2 (sign-in) | 2026-12-11 |
 | D-053 | [Team & Access self-service: delegation defaults until C03](D-053-team-access-delegation-defaults.md) | 🟡 Assumed | P12 (P12.16) | 2026-12-15 |
+| D-054 | [Notifications: triggers, recipients and acknowledgment defaults until C07](D-054-notification-defaults.md) | 🟡 Assumed | P7 (P7.1–P7.4) | 2026-12-16 |

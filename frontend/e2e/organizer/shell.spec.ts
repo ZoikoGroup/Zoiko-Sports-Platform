@@ -90,13 +90,16 @@ test.describe('dashboard navigation and controls', () => {
     await expect(page).toHaveURL(/\/organizer\/venues$/)
   })
 
-  test('notifications say they are not connected and close with Escape', async ({ page }) => {
+  test('notifications open the live inbox and close with Escape', async ({ page }) => {
     await signInAsOrganizer(page)
-    const bell = page.getByRole('button', { name: 'Notifications', exact: true })
+    // The demo seed's evidence submissions may already have told the organizer (backend P7).
+    const bell = page.getByRole('button', { name: /^Notifications(, \d+ unread)?$/ })
     await bell.click()
     const panel = page.getByRole('dialog', { name: /Notifications/ })
-    await expect(panel).toContainText("Notifications aren't connected yet.")
-    await expect(panel).not.toContainText('unread')
+    await expect(panel.getByRole('heading', { name: 'Notifications' })).toBeVisible()
+    await expect(panel).not.toContainText("aren't connected")
+    await expect(panel.getByTestId('notification-list')).toBeVisible()
+    await expect(panel.getByRole('button', { name: /^Needs acknowledgment/ })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
     await expect(bell).toBeFocused()

@@ -119,6 +119,43 @@ test.describe('venues & readiness', () => {
     await expect(page.getByTestId('venue-drawer').getByRole('heading', { name: 'Northfield Arena' })).toBeVisible()
   })
 
+  test('the details panel says it is loading its checks, and retries a failed read (P12.13)', async ({ page }) => {
+    await openVenues(page)
+    // The queue row carries counts only; the checks come from the detail endpoint when the panel opens.
+    const DETAIL = /\/api\/v1\/venue-readiness\/[0-9a-f-]{36}\/(\?.*)?$/
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let failNext = false
+    await page.route(DETAIL, async (route) => {
+      if (failNext) {
+        failNext = false
+        return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'The service is busy. Try again.' } }) })
+      }
+      await held
+      return route.continue()
+    })
+
+    await rows(page).getByRole('button', { name: 'Northfield Arena', exact: true }).click()
+    const drawer = page.getByTestId('venue-drawer')
+    await expect(drawer.getByRole('heading', { name: 'Northfield Arena' })).toBeVisible()
+    await expect(drawer.getByTestId('venue-checks-loading')).toHaveText('Loading readiness checks…')
+    await expect(drawer).toHaveAttribute('aria-busy', 'true')
+    release()
+    await expect(drawer.getByTestId('venue-checks-loading')).toHaveCount(0)
+    await expect(drawer.getByTestId('venue-checks').locator('li')).toHaveCount(14)
+    await expect(drawer).toHaveAttribute('aria-busy', 'false')
+
+    // A failed read says why and offers a retry; the retry shows the same checks.
+    await page.keyboard.press('Escape')
+    failNext = true
+    await rows(page).getByRole('button', { name: 'Northfield Arena', exact: true }).click()
+    await expect(drawer.getByRole('alert')).toContainText('Try again')
+    await drawer.getByRole('button', { name: 'Try again' }).click()
+    await expect(drawer.getByTestId('venue-checks').locator('li')).toHaveCount(14)
+    await expect(drawer.getByRole('alert')).toHaveCount(0)
+    await page.unroute(DETAIL)
+  })
+
   test('an organizer asks a venue for an update', async ({ page }) => {
     await openVenues(page)
     const row = rows(page).filter({ hasText: 'Southern Cross Ground' })

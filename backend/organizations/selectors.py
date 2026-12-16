@@ -36,19 +36,48 @@ ACCOUNT_TYPE_ORDER = ("organization", "venue", "club", INDIVIDUAL_ACCOUNT_TYPE)
 INDIVIDUAL_CONTEXT = WorkspaceContext(id=INDIVIDUAL_CONTEXT_ID, account_type=INDIVIDUAL_ACCOUNT_TYPE)
 
 
-def active_memberships(user: Any) -> QuerySet[Membership]:
-    """Memberships that currently grant a workspace (one query with their organization and role)."""
+def _granting_memberships() -> QuerySet[Membership]:
+    """Memberships that grant a workspace right now: active, inside their window, organization active."""
     now = timezone.now()
     return (
-        Membership.objects.select_related("organization", "role")
-        .filter(
-            user=user,
-            status=Membership.Status.ACTIVE,
-            organization__status=Organization.Status.ACTIVE,
-        )
+        Membership.objects.filter(status=Membership.Status.ACTIVE, organization__status=Organization.Status.ACTIVE)
         .filter(Q(valid_from__isnull=True) | Q(valid_from__lte=now))
         .filter(Q(valid_to__isnull=True) | Q(valid_to__gt=now))
     )
+
+
+def active_memberships(user: Any) -> QuerySet[Membership]:
+    """Memberships that currently grant a workspace (one query with their organization and role)."""
+    return _granting_memberships().select_related("organization", "role").filter(user=user)
+
+
+def members_with_roles(organization_public_id: str | UUID, roles: list[str]) -> list[int]:
+    """Internal IDs of the active accounts whose membership of this organization grants a workspace
+    now with one of these roles (consumers deciding who to tell; never exposed in the API)."""
+    try:
+        organization = UUID(str(organization_public_id))
+    except ValueError:
+        return []
+    return sorted(
+        _granting_memberships()
+        .filter(organization__public_id=organization, role_id__in=roles, user__is_active=True)
+        .values_list("user_id", flat=True)
+    )
+
+
+def current_role(user_id: int, organization_public_id: str | UUID) -> str | None:
+    """The role an account acts with in this organization right now, or None (re-checks before sending)."""
+    try:
+        organization = UUID(str(organization_public_id))
+    except ValueError:
+        return None
+    role = (
+        _granting_memberships()
+        .filter(user_id=user_id, user__is_active=True, organization__public_id=organization)
+        .values_list("role_id", flat=True)
+        .first()
+    )
+    return None if role is None else str(role)
 
 
 def _membership_context(membership: Membership) -> WorkspaceContext:

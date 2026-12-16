@@ -2,7 +2,7 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P7 | ⬜ Pending | B | P4 (before P6 under D-051) | C07 (was GI2, GB3, GB6) | Notifications bell |
+| P7 | 🔄 In progress | B | P4 (before P6 under D-051) | C07 (was GI2, GB3, GB6); D-054 | Notifications bell |
 
 **Objective:** a delivered message is never treated as a confirmed one.
 
@@ -32,14 +32,31 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 
 | ID | Work package | Status | Owner | Depends on | PR / commit |
 |---|---|---|---|---|---|
-| P7.1 | Tables: notice, recipient, delivery attempt, acknowledgment | ⬜ Pending | B | P4 | |
-| P7.2 | Sending pipeline: event → notices; access re-checked before sending; inbox; email adapter | ⬜ Pending | B | P7.1, P6.1 | |
-| P7.3 | Read versus acknowledged kept separate; acknowledgment tied to a person and a version | ⬜ Pending | B | P7.1 | |
-| P7.4 | Badge and unread-count endpoints for cheap polling | ⬜ Pending | B | P7.1 | |
+| P7.1 | Tables: notice, recipient, delivery attempt, acknowledgment | 👀 In review | B | P4 | branch `vivekkumar` |
+| P7.2 | Sending pipeline: event → notices; access re-checked before sending; inbox; email adapter | 👀 In review | B | P7.1, P6.1 | branch `vivekkumar` (readiness triggers; fixture triggers with P6.1) |
+| P7.3 | Read versus acknowledged kept separate; acknowledgment tied to a person and a version | 👀 In review | B | P7.1 | branch `vivekkumar` |
+| P7.4 | Badge and unread-count endpoints for cheap polling | 👀 In review | B | P7.1 | branch `vivekkumar` |
 | P7.5 | Reminders, escalation and notification preferences | ⬜ Pending | B | P7.2, P7.3; C07 | |
 
+### What is built (2026-12-16, D-054)
+
+- **Code:** `backend/notifications/`, `backend/platform_core/jobs.py`, `backend/outbox/worker.py`, `backend/organizations/selectors.py`, `backend/access/selectors.py`, `backend/readiness/selectors.py`, `frontend/src/features/notifications/`
+- **Tests:** `backend/notifications/tests/test_notifications.py`, `backend/notifications/tests/test_module.py`, `backend/access/tests/test_permission_matrix.py`, `frontend/e2e/notifications.spec.ts`, `frontend/e2e/organizer/shell.spec.ts`
+- Built ahead of C07 on D-054's defaults; the module's README lists models, rules, endpoints and events.
+- Readiness triggers: evidence submitted (organizer), changes requested and update requests (venue; the
+  update request asks for a receipt). Fixture triggers wait for P6.1, overdue checks for P12.14.
+- The table plan below was simplified: `DeliveryAttempt` is one `EmailDelivery` row per recipient with an attempt
+  counter (the provider ID and webhooks come with C07); the obligation is `Acknowledgment`, whose ID is the receipt.
+- Email: adapter on Django's mail backend, off by default (`NOTIFICATIONS_EMAIL_ENABLED`), run by the
+  worker's frequent jobs (`platform_core/jobs.py`).
+- The bell in the Organizer and Venue top bars: counts polled every 60 seconds while visible, tabs
+  All / Unread / Needs acknowledgment, load more, mark all read (watermark), open → mark read and go to the record,
+  inline "Confirm receipt" with the receipt shown.
+- Doc 04 tests covered: N01, N02, N03, N04, N05 (retry, failure, cancel; no webhooks yet), N07, N09, N10.
+  Still open: N06 (P7.5) and the full N08 accessibility review.
+
 ### P7.1 Tables
-- Planned code: new module `backend/notifications/`.
+- Code: module `backend/notifications/` (see "What is built").
 - `Notice`: source event, source revision, rule and its version, priority, expiry. One per source event and rule.
 - `Recipient`: inbox row and read time.
 - `DeliveryAttempt`: channel, attempt number, state, next retry, provider ID, cleaned error.
@@ -62,7 +79,7 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 - An unregistered venue or club reference has no inbox. It shows as "no eligible recipient", and the acknowledgment denominator never shrinks silently.
 
 ### P7.4 Badges
-- `GET /api/v1/me/notifications/`, `POST …/{id}/read`, `POST …/{id}/acknowledge`, `GET /api/v1/me/badges/`. Unchanged responses come back empty (conditional requests).
+- Built: `GET /api/v1/me/notifications/`, `GET …/{id}/`, `POST …/{id}/read/`, `…/unread/`, `…/read-all/`, `POST …/{id}/acknowledge/`, `GET /api/v1/me/badges/` (weak ETag; unchanged counts answer 304).
 - Mark-all-read uses a watermark, so notices that arrive afterwards stay unread (N07).
 
 ### P7.5 Reminders, escalation and preferences
@@ -88,8 +105,8 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
   - acknowledging never approves or closes the source;
   - a full trace from event to receipt.
 - [ ] FSD T14, T15 and T16 pass.
-- [ ] A recipient revoked after the message is queued receives nothing.
-- [ ] Replaying an event creates no duplicate notices.
+- [x] A recipient revoked after the message is queued receives nothing (email canceled, acknowledgment revoked; 2026-12-16).
+- [x] Replaying an event creates no duplicate notices (2026-12-16).
 
 ## Frontend unlocked
 

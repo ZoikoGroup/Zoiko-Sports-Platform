@@ -24,6 +24,7 @@ piece lives.
 | `boundaries.py`, `checks.py` | The module boundary rule (E001) and deny-by-default endpoints (E002) as `manage.py check` system checks |
 | `tracker.py` | Parses and validates the tracker in `backend/docs` |
 | `maintenance.py` | Housekeeping registry: modules register clean-up tasks; the worker runs them on a schedule |
+| `jobs.py` | Frequent-job registry: short, bounded tasks the outbox worker runs on every loop (e.g. `notifications.send_email`); a failing job is logged and never stops the others |
 | `health.py`, `urls.py` | `/api/v1/health/live/`, `/api/v1/health/ready/` |
 | `app_template/` | Template for new modules (`startapp --template=platform_core/app_template`) |
 
