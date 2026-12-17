@@ -32,13 +32,13 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 
 | ID | Work package | Status | Owner | Depends on | PR / commit |
 |---|---|---|---|---|---|
-| P7.1 | Tables: notice, recipient, delivery attempt, acknowledgment | 👀 In review | B | P4 | branch `vivekkumar` |
-| P7.2 | Sending pipeline: event → notices; access re-checked before sending; inbox; email adapter | 👀 In review | B | P7.1, P6.1 | branch `vivekkumar` (readiness triggers; fixture triggers with P6.1) |
-| P7.3 | Read versus acknowledged kept separate; acknowledgment tied to a person and a version | 👀 In review | B | P7.1 | branch `vivekkumar` |
-| P7.4 | Badge and unread-count endpoints for cheap polling | 👀 In review | B | P7.1 | branch `vivekkumar` |
+| P7.1 | Tables: notice, recipient, delivery attempt, acknowledgment | ✅ Done | B | P4 | PR #12 |
+| P7.2 | Sending pipeline: event → notices; access re-checked before sending; inbox; email adapter | ✅ Done | B | P7.1, P6.1 | PR #12 (readiness triggers; fixture triggers come with P6.1) |
+| P7.3 | Read versus acknowledged kept separate; acknowledgment tied to a person and a version | ✅ Done | B | P7.1 | PR #12 |
+| P7.4 | Badge and unread-count endpoints for cheap polling | ✅ Done | B | P7.1 | PR #12 |
 | P7.5 | Reminders, escalation and notification preferences | ⬜ Pending | B | P7.2, P7.3; C07 | |
 
-### What is built (2026-12-16, D-054)
+### What is built (2026-12-16, D-054; merged in PR #12)
 
 - **Code:** `backend/notifications/`, `backend/platform_core/jobs.py`, `backend/outbox/worker.py`, `backend/organizations/selectors.py`, `backend/access/selectors.py`, `backend/readiness/selectors.py`, `frontend/src/features/notifications/`
 - **Tests:** `backend/notifications/tests/test_notifications.py`, `backend/notifications/tests/test_module.py`, `backend/access/tests/test_permission_matrix.py`, `frontend/e2e/notifications.spec.ts`, `frontend/e2e/organizer/shell.spec.ts`
@@ -56,7 +56,8 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
   Still open: N06 (P7.5) and the full N08 accessibility review.
 
 ### P7.1 Tables
-- Code: module `backend/notifications/` (see "What is built").
+- **Code:** `backend/notifications/models.py`, `backend/notifications/migrations/0001_initial.py`
+- **Tests:** `backend/notifications/tests/test_notifications.py`, `backend/notifications/tests/test_module.py`
 - `Notice`: source event, source revision, rule and its version, priority, expiry. One per source event and rule.
 - `Recipient`: inbox row and read time.
 - `DeliveryAttempt`: channel, attempt number, state, next retry, provider ID, cleaned error.
@@ -68,6 +69,8 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
   - acknowledgment: Pending → Acknowledged / Waived / Superseded / Revoked. Overdue is computed, not stored.
 
 ### P7.2 Sending pipeline
+- **Code:** `backend/notifications/rules.py`, `backend/notifications/services.py`, `backend/notifications/email.py`, `backend/platform_core/jobs.py`, `backend/outbox/worker.py`
+- **Tests:** `backend/notifications/tests/test_notifications.py`, `backend/access/tests/test_permission_matrix.py`
 - Consumes `fixture.schedule_published` (format owned by `scheduling/events.py`). Recipients are the organizations currently participating in the event; each one's access is re-checked just before sending.
 - Doc 04 §05 triggers: fixture published or materially changed; change request submitted; decision recorded; evidence submitted or correction requested; mandatory check failed or overdue; venue update request or response; competition published. Readiness events already exist (`readiness.*`, P12.1).
 - Email goes through an adapter behind a switch that is off by default. The plan recommends django-anymail once the provider is chosen.
@@ -75,10 +78,14 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 - No private checklist notes or personal data in email; no tracking pixels.
 
 ### P7.3 Read versus acknowledged
+- **Code:** `backend/notifications/services.py`, `backend/notifications/api/views.py`, `frontend/src/features/notifications/NotificationBell.tsx`
+- **Tests:** `backend/notifications/tests/test_notifications.py`, `frontend/e2e/notifications.spec.ts`
 - Acknowledging is idempotent and never automatic; a provider's "delivered" status never sets "acknowledged".
 - An unregistered venue or club reference has no inbox. It shows as "no eligible recipient", and the acknowledgment denominator never shrinks silently.
 
 ### P7.4 Badges
+- **Code:** `backend/notifications/selectors.py`, `backend/notifications/api/badge_urls.py`, `frontend/src/features/notifications/useBadges.ts`
+- **Tests:** `backend/notifications/tests/test_notifications.py`, `frontend/e2e/notifications.spec.ts`, `frontend/e2e/organizer/shell.spec.ts`
 - Built: `GET /api/v1/me/notifications/`, `GET …/{id}/`, `POST …/{id}/read/`, `…/unread/`, `…/read-all/`, `POST …/{id}/acknowledge/`, `GET /api/v1/me/badges/` (weak ETag; unchanged counts answer 304).
 - Mark-all-read uses a watermark, so notices that arrive afterwards stay unread (N07).
 
@@ -118,6 +125,12 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 
 (Filled when the phase is accepted.)
 
+- 2026-12-16, P7.1–P7.4 (PR #12): backend `scripts/ci.sh` **480 tests OK** (1 skipped), **97% coverage**
+  (notifications: services 97%, selectors 94%, models 95%, email 93%), OpenAPI zero warnings (43 paths);
+  browser tests for the bell on 3 viewports **47 passed, 1 skipped**; GitHub checks green before merge.
+
 ## Progress log
 
 (One line per merged pull request.)
+
+- 2026-12-16 · P7.1–P7.4 · PR #12 · notifications core: notices from readiness events, inbox, read versus acknowledged, email behind a switch (off), unread badge; the bell in the Organizer and Venue workspaces (D-054).
