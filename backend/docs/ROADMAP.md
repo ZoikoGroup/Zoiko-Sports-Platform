@@ -9,8 +9,8 @@ Status: ⬜ Pending · 🔄 In progress · 👀 In review · ✅ Done · ⛔ Blo
 
 ## Overall
 
-- **Phase 1 (P0 to P12):** 44 of 94 work packages done (47%)
-- **Whole roadmap (P0 to P13):** 44 of 99 work packages done (44%)
+- **Phase 1 (P0 to P12):** 49 of 94 work packages done (52%)
+- **Whole roadmap (P0 to P13):** 49 of 99 work packages done (49%)
 
 ## Phases
 
@@ -23,23 +23,23 @@ Status: ⬜ Pending · 🔄 In progress · 👀 In review · ✅ Done · ⛔ Blo
 | P4 | [Event backbone](roadmap/P04-event-backbone.md) | ✅ Done | 6 / 6 | B | P1 | D-040, D-041, D-044 | Recent Updates; reliable side effects for P5–P12 |
 | P5 | [Competitions and event participation](roadmap/P05-competitions.md) | 🔄 In progress | 2 / 8 | A | P3, P4 | C01, C02 (was GD3, K3) | Competitions & Events page |
 | P6 | [Fixtures, schedule revisions and approvals](roadmap/P06-fixtures-approvals.md) | ⬜ Pending | 0 / 6 | A | P5 (`Competition`, `Event`: built) | C01, C06 (was K4, D08) | Fixtures & Schedule page; venue and club responses |
-| P7 | [Notifications and acknowledgments](roadmap/P07-notifications.md) | 🔄 In progress | 0 / 5 | B | P4 (before P6 under D-051) | C07 (was GI2, GB3, GB6); D-054 | Notifications bell |
+| P7 | [Notifications and acknowledgments](roadmap/P07-notifications.md) | 🔄 In progress | 4 / 5 | B | P4 (before P6 under D-051) | C07 (was GI2, GB3, GB6); D-054 | Notifications bell |
 | P8 | [Work items: the Action Centre engine](roadmap/P08-action-centre.md) | ⬜ Pending | 0 / 5 | B | P6, P7 | C08 (was GB4) | Action Centre page, sidebar badge |
 | P9 | [Overview analytics and search](roadmap/P09-overview-search.md) | ⬜ Pending | 0 / 3 | B | P8 | C08 (KPI definitions, Doc 06) | Overview page, top-bar search |
 | P10 | [Live updates and performance](roadmap/P10-realtime-performance.md) | ⬜ Pending | 0 / 4 | B | P9 | Which events update live | Live page updates |
 | P11 | [Production hardening and release](roadmap/P11-production-readiness.md) | ⬜ Pending | 0 / 8 | A + B | P1–P10 | C04, C09, C10, C11, C12 (was GI5, SLOs, D09) | Controlled live pilot (gates G3/G4) |
-| P12 | [Remaining Phase 1 modules](roadmap/P12-remaining-modules.md) | 🔄 In progress | 4 / 16 | A + B | Per module (D-051) | One per module; D-053 | Remaining sidebar pages and workspaces |
+| P12 | [Remaining Phase 1 modules](roadmap/P12-remaining-modules.md) | 🔄 In progress | 5 / 16 | A + B | Per module (D-051) | One per module; D-053 | Remaining sidebar pages and workspaces |
 | P13 | [Later-phase platform](roadmap/P13-later-platform.md) | ⬜ Pending | 0 / 5 | — | Each module's master specification | Per module | Platform beyond Phase 1 |
 
 ## Recently completed
 
 Newest first, from the phase files' progress logs.
 
+- 2026-12-16 · [P12](roadmap/P12-remaining-modules.md) · P12.13 · PR #12 · scale targets proven at 500 venue-event pairs: 71 bytes a pair, p95 223 ms, the board in 5 queries at any siz…
+- 2026-12-16 · [P7](roadmap/P07-notifications.md) · P7.1–P7.4 · PR #12 · notifications core: notices from readiness events, inbox, read versus acknowledged, email behind a switch (of…
 - 2026-12-15 · [P12](roadmap/P12-remaining-modules.md) · P12.16 · PR #12 · Team & Access first slice: team screen, invitations, role changes, ending access (D-053).
 - 2026-12-15 · [P4](roadmap/P04-event-backbone.md) · P4.6 · PR #12 · activity feed filters by kind and by record;
 - 2026-12-11 · [P12](roadmap/P12-remaining-modules.md) · P12.10, P12.11 · PR #10 · organizer review of readiness checks;
 - 2026-12-09 · [P5](roadmap/P05-competitions.md) · P5.6, P5.8 · PR #9 · competitions and events list, create and details;
 - 2026-11-27 · [P12](roadmap/P12-remaining-modules.md) · P12.1 · PR #7 · venue readiness module, screen endpoint, update requests;
 - 2026-11-26 · [P4](roadmap/P04-event-backbone.md) · P4.1, P4.5 · PR #5 · schema corrections (D-046): database CHECK constraints for values and states, redundant indexes removed, hous…
-- 2026-11-26 · [P4](roadmap/P04-event-backbone.md) · P4.1–P4.5 · PR #5 · outbox, worker, event registry and catalogue, operations commands, activity feed.
-- 2026-11-26 · [P3](roadmap/P03-permissions-audit.md) · P3.1, P3.7 · PR #5 · schema corrections (D-046): database CHECK constraints for values and states, redundant indexes removed, hous…

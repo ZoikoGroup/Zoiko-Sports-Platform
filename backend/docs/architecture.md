@@ -5,10 +5,11 @@ How the backend is organised today, what each part does, and where the 16 close-
 [conventions.md](conventions.md); exact request and response shapes are in
 [`backend/openapi.yaml`](../openapi.yaml).
 
-Checked against the code on branch `vivekkumar` on 2026-12-10 (after P12.11 and P12.12): 10 modules
+Checked against the code on `main` (`27cb9ab`, PR #12 merged) on 2026-12-17: 11 modules
 (`platform_core`, `accounts`, `organizations`, `access`, `audit`, `outbox`, `activity`,
-`competitions`, `readiness`, `workspaces`), 31 API paths in the contract plus 2 health probes,
-15 permissions; test counts are in the latest acceptance evidence ([STATUS.md](STATUS.md)).
+`competitions`, `readiness`, `notifications`, `workspaces`), 43 API paths in the contract plus
+2 health probes, 15 permissions, 34 tables; test counts are in the latest acceptance evidence
+([STATUS.md](STATUS.md)).
 
 ## One app, modules inside it
 
@@ -45,7 +46,7 @@ module's `services`, `selectors` and `events` (D-041). Never its models, API or 
 | `activity` | ✅ | P4 | B | Permission-scoped activity feed | ARCH |
 | `competitions` | 🟡 subset + API | P5 (started for P12.1, D-047; HTTP in P5.6, P5.8) | A | Competitions and events: list, filter, details and create over HTTP; events by local date; venue choices. Next participation, editions, transitions, edits | Docs 01, 14 |
 | `readiness` | 🟡 organizer and venue sides | P12.1, P12.10–P12.13 | A | Venue readiness: checklist set-up, evidence records submitted by the venue, reviews, update requests | Doc 03 |
-| `workspaces` | 🟡 2 pages | P5–P12 | page owner | Screen endpoints, one file per page; owns no tables | Docs 01–13 |
+| `workspaces` | 🟡 3 screens (Organizer Venues, Team & Access; Venue Readiness) | P5–P12 | page owner | Screen endpoints, one file per page; owns no tables | Docs 01–13 |
 | `reference` | ⬜ | P5.1 | A | Sports, countries (ISO 3166), regions (UN M49), time zones (IANA) | Docs 01, 14 (C02) |
 | `scheduling`, `approvals` | ⬜ | P6 | A | Fixtures, immutable revisions, change requests, decisions, venue confirmation and club consultation | Docs 02, 09, 10 |
 | `notifications` | 🟡 P7.1–P7.4 | P7 | B | Notices from events, inbox and read state, acknowledgments with receipts, the bell's counts, email copies (off); next preferences and escalation (P7.5) | Doc 04 (D-054 until C07) |
@@ -190,7 +191,7 @@ HTTP request
   → <module>.services.<cmd>    business rules; access.selectors.can decides (P3)
        one transaction:  change rows  +  audit entry (P3)  +  outbox event (P4)
   → response
-outbox → worker → consumers   activity feed today; notifications, work items, counters, caches later (P7–P10)
+outbox → worker → consumers   activity feed and notifications today; work items, counters, caches later (P8–P10)
 ```
 
 A module never calls another module to "tell" it something. It publishes an event, and the
@@ -290,8 +291,8 @@ nothing is missing for what the page shows today.
 
 | Page | Connected today | Backend changes the page needs | Work package |
 |---|---|---|---|
-| Sign-in, workspace chooser, invitations | ✅ all 14 calls (`frontend/src/api/auth.ts`) | None for Phase 1 as built. Self-service invitations need a new API (operators use `manage.py organizations` today) | P12.3 (P2.7) |
-| Shell (sidebar badge, notification bell, top-bar search) | Reads `overview` (null) on every page | Unread notices and a mark-as-read action (P7.4); the Action Centre open count (P8.4); **server search** over competitions, teams, venues and organizations: the top bar searches only loaded Overview events and page names today (P9.2) | P7, P8, P9 |
+| Sign-in, workspace chooser, invitations | ✅ all 14 calls (`frontend/src/api/auth.ts`) | None for Phase 1 as built. Organizer invitations are self-service on Team & Access (P12.16); venue and club organizations still get their first member from an operator (`manage.py organizations invite`) | P12.3 (P2.7) |
+| Shell (sidebar badge, notification bell, top-bar search) | 🟡 Bell ✅ (`frontend/src/features/notifications/`: `me/badges/` polled every 60 s, inbox, read, read all, acknowledge; Organizer and Venue top bars, P7.4); sidebar badge and search read `overview` (null) | The Action Centre open count (P8.4); **server search** over competitions, teams, venues and organizations: the top bar searches only loaded Overview events and page names today (P9.2) | P8, P9 |
 | Overview | ✗ `overview` | One screen endpoint: header KPIs with % change, upcoming events with start/end/time zone, 12 monthly competition counts, participation totals, alerts, tasks by module, recent updates. **Note:** "end" times and monthly trends need competition and event end dates, which the tables do not have (P5.2, C02) | P9.1, P5.2 |
 | Action Center | ✗ `actionCenter` | Screen endpoint with totals, the action queue (priority, due, module), approval groups, alerts and deadlines; **server paging** ("View all" expands only loaded rows) | P8.4 |
 | Competitions & Events | 🟡 `createCompetition`, `createEvent` (with `competitionOptions`, `venueOptions`) | **Done in P5.8:** items (3) and (5) on the server side: venue choices, the Create Event form, server filters, details, event count and span. **Still needed:** (1) **Directory read model:** the list returns id, name, sport, status, version, created date, event count and first and last event start; the page also needs country, region, city, time zone, start and end dates, organization count, events and history: the P5.7 screen endpoint plus country and dates on `Competition` (C02). (2) **Status values differ:** backend `planned/active/completed/cancelled` and `scheduled/completed/cancelled`; the page uses `draft/scheduled/preparing/active/completed` and `confirmed/planning/draft` (C01 decides; until then map in `organizerApi.ts`). (3) ✅ Create Event (P5.8); reference venues after C01. (4) Create Competition saves only name and sport; country and dates wait for C02. (5) Server filters exist (P5.8); the page's counts (upcoming, awaiting review) come with the screen endpoint. (6) **Per-competition history:** the activity feed filters by record and returns the target (P4.6), but does not yet subscribe to competition and event events | P5.1, P5.2, P5.7 |
@@ -319,7 +320,7 @@ specified · ❓ not specified or waiting on a company decision. The numbers in 
 illustrative; a page shows server counts only.
 
 **Shell (every design):** top-bar search (P9.3), region selector (exists, conventions), bell with
-an unread count (P7.4), Action Center badge (P8.4), user name and role label ✅ (session). The
+an unread count ✅ (P7.4, 2026-12-16), Action Center badge (P8.4), user name and role label ✅ (session). The
 **sidebar** in all six designs is the CTO guide's order: Core Workspace (Overview, Action Center),
 Competition Operations (4), Management & Oversight (Participating Organizations, Reports &
 Analytics, Team & Access), Content & Resources (Sports Hub, Media & Content), Account & Support
