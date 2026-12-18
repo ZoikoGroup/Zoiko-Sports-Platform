@@ -35,7 +35,7 @@ CHECK constraints guard status, region, country and sport values (D-046). Both m
 | `POST /api/v1/competitions/` | `competition.create` | Creates a competition (`name`, `sport` code) owned by the acting organizer; needs an `Idempotency-Key`; 201 with the competition |
 | `GET /api/v1/competitions/{id}/` | `competition.view` | One competition, same fields; another organization's is 404 |
 | `GET /api/v1/events/?from=&to=` | `competition.view` | The organization's events across competitions by local start date (both included, at most 92 days); filters `competition`, `region`, `status`; soonest first |
-| `GET /api/v1/events/venue-options/` | `event.create` | Active venue organizations (`id`, `name`, `country`) that can host an event; `q` searches the name. Any active venue until C01 (D-047) |
+| `GET /api/v1/events/venue-options/` | `event.create` | Active venue organizations (`id`, `name`, `country`) that can host an event; `q` searches the name. Any active venue until P5.2 adds reference venues (D-055) |
 | `GET /api/v1/competitions/{id}/events/` | `competition.view` | The competition's events, soonest first, cursor pages; another organization's competition is 404 |
 | `POST /api/v1/competitions/{id}/events/` | `event.create` | Schedules an event at a venue organization (`name`, `venue_id`, `city`, `country`, `region`, `time_zone`, `starts_at` with its offset); needs an `Idempotency-Key`; 409 `competition_closed` for a completed or cancelled competition |
 
@@ -62,9 +62,9 @@ Code: `api/views.py`, `api/serializers.py`, `api/urls.py`, `api/event_urls.py` (
 
 ## Known gaps
 
-- Editing and cancelling, competition dates and country (C02), event participation
-  (invited clubs), lifecycle transitions as data and the participation gate: the rest of P5, after C01
-  and C02.
+- Editing and cancelling, competition dates and country, event participation (invited clubs),
+  lifecycle transitions as data, actual start and end, and the participation gate: the rest of P5,
+  decided by D-055 and D-057 (steps 3 and 4 of D-063).
 - The Competitions & Events page: "Create Competition" and "Create Event" are connected (P5.6, P5.8;
-  the competition's country and dates wait for C02). Its directory needs the P5.7 screen endpoint.
+  the competition's country and dates come with P5.2, D-055). Its directory needs the P5.7 screen endpoint.
 - The Event-Day page does not read `GET /api/v1/events/` yet (next step after P5.8).

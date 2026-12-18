@@ -2,13 +2,13 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P8 | ⬜ Pending | B | P6, P7 | C08 (was GB4) | Action Centre page, sidebar badge |
+| P8 | ⬜ Pending | B | P6, P7 | C08 (answered: D-057) | Action Centre page, sidebar badge |
 
 **Objective:** one definition of "what needs my attention", shared by every page.
 
 **Layer:** L5. **Track:** platform (B). The engine (P8.1, P8.3) is generic and can start while P6/P7 finish; each source plugs in as it lands.
 
-**Entry criteria:** P6 and P7 merged (for the approval and acknowledgment sources). Under D-051 P8 is step 6, with P12.14 (overdue readiness); P5 participation sources plug in at step 8.
+**Entry criteria:** P6 and P7 merged (for the approval and acknowledgment sources). Under D-063 P8 is step 8, with P12.14 (overdue readiness), after fixtures (step 6) and the notification policy (step 7).
 
 **Specified by:**
 - Doc 05, Action Center & Priority Rules:
@@ -18,13 +18,12 @@
 
 Older source: FSD O-01 and §13 ("totals must equal the lists").
 
-**Company decisions needed:**
-- **C08 (Product):**
-  - the priority rules (Critical / High / Normal / Info);
-  - the due-time sources;
-  - the escalation defaults;
-  - whether manual priority override is allowed (proposed: off in the pilot).
-- The design's sponsorship, media and registration item types stay out: they are outside Phase 1.
+**Company decisions (answered 2026-12-15, recorded 2026-12-18):**
+- **C08 → D-057:** Doc 05 rules as written. Critical only for an explicit approved critical exception; High = failed shared mandatory check, overdue mandatory obligation, outstanding material fixture acknowledgment, or a blocking dependency due within 6 h; Normal = other actionable obligations; Info = notifications only. Highest rule wins.
+- Sort: priority, overdue first, earliest due (none last), created time, stable ID. Deadlines only from the source, never invented.
+- Reminders: due − 2 h where feasible, once at due, once at + 2 h; receipt obligations follow D-059. An unassigned or revoked assignee routes at once to the duty owner (D-057 duty roster).
+- **No manual priority override** in the pilot; corrections are authorized and audited.
+- The design's sponsorship, media and registration item types stay out (D-061).
 
 ## Work packages (in order)
 
@@ -34,7 +33,7 @@ Older source: FSD O-01 and §13 ("totals must equal the lists").
 | P8.2 | Plug-in sources listening to events: approvals, invitations, acknowledgments | ⬜ Pending | B | P8.1, P6, P7 | |
 | P8.3 | Summary totals computed with the same filter as the lists | ⬜ Pending | B | P8.1 | |
 | P8.4 | Screen data: Action Centre endpoint; Overview, Needs Attention and badge sections | ⬜ Pending | B | P8.2, P8.3 | |
-| P8.5 | Priority and escalation rules, deadline worker, reassignment | ⬜ Pending | B | P8.1; C08 | |
+| P8.5 | Priority and escalation rules, deadline worker, reassignment | ⬜ Pending | B | P8.1; D-057 | |
 
 ### P8.1 Work-item store
 - Planned code: new module `backend/workitems/`. Indexes on (assignee, status, due) and (organization, kind).

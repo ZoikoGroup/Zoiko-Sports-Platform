@@ -86,6 +86,7 @@ fragment, which browsers never send to servers.
 
 ## Known gaps
 
-- Team & Access follows D-053 until C03: no access requests or reviews, no competition or event scope,
-  no temporary grants; roles that manage access are given only by operators.
+- Team & Access follows D-053 until step 2 of D-063 builds D-058: no access requests or reviews, no
+  competition or event scope, no temporary grants; roles that manage access are given only by
+  operators. Invitations still last 7 days (D-026); D-058 sets 72 hours.
 - Organizations have no `version` column yet: added with the first API that edits them (D-046).

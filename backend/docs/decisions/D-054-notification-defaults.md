@@ -53,3 +53,5 @@ acknowledgment):
 - The bell in the Organizer and Venue workspaces is live.
 - C07 replaces these defaults with the approved triggers, recipients, due times and provider, under a
   new policy version. Earlier receipts keep `D-054.1`.
+
+**Update (2026-12-18):** C07 is answered in D-059. These defaults stay for the built triggers (D-054.1); D-059's policy arrives as version 2 with P6, P12.14 and P7.5.
