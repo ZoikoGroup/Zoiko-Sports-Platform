@@ -13,7 +13,7 @@ import { Dialog } from '../components/Dialog'
 import { DialogFrame, Field } from '../components/FormDialog'
 import { useSubmission } from '../components/useSubmission'
 import { formatAgo, formatRelativeDay, initials } from '../format'
-import { dueText, EMAIL, MEMBER_STATUS_LABELS, regionText, REQUEST_TITLES } from './team'
+import { dueText, EMAIL, MEMBER_STATUS_LABELS, regionText, REQUEST_TITLES, roleNames } from './team'
 
 const NAME_MAX = 120
 const MESSAGE_MAX = 500
@@ -328,7 +328,7 @@ export function MemberDrawer({ member, canManage, canInvite, roles, onClose, onC
             </div>
             <div>
               <dt>Role</dt>
-              <dd>{m.role.name}</dd>
+              <dd>{roleNames(m)}</dd>
             </div>
             <div>
               <dt>Permission group</dt>

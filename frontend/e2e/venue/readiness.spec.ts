@@ -29,8 +29,8 @@ def person(email, name, organization, role):
     user.save()
     grant_membership(user=user, organization=organization, role=role)
     return user
-person("${people.venue}", "Lakshmi Venue", ground, "venue_manager")
-director = person("${people.director}", "Arjun Director", league, "competition_director")
+person("${people.venue}", "Lakshmi Venue", ground, ("venue_lead", "readiness_reviewer"))
+director = person("${people.director}", "Arjun Director", league, ("comp_manager", "schedule_reviewer", "event_lead", "readiness_reviewer"))
 cup = ensure_competition(organization=league, name="Venue Cup ${stamp}", sport="cricket")
 match = schedule_event(competition=cup, name="Venue Cup: Match 1", venue=ground, city="Hyderabad", country="IN",
                        region="asia", time_zone="Asia/Kolkata", starts_at=timezone.now() + timedelta(days=4))

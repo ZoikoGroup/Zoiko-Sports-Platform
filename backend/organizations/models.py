@@ -5,9 +5,10 @@ accounts 0003 renamed the tables; rows and primary keys are unchanged).
 
 - Organization: a legally distinct party (organizer, venue operator or club).
   New organizations start PENDING and grant nothing until Zoiko verifies them.
-- Membership: a person's role (from the access catalogue) in one organization. Only an ACTIVE membership in
+- Membership: a person's place in one organization. Only an ACTIVE membership in
   an ACTIVE organization, inside its validity window, yields a workspace context.
   Membership never implies access to an event (that is event participation).
+- MembershipRole: the roles (from the access catalogue) a member holds; one or more (D-058).
 - Invitation: the only way to join an organization. The emailed token is stored
   as a SHA-256 hash; it is single-use and expires.
 """
@@ -110,6 +111,30 @@ class Membership(PlatformModel):
 
     def __str__(self) -> str:
         return f"{self.user} @ {self.organization} ({self.role_id})"
+
+
+class MembershipRole(models.Model):
+    """One role a member holds (P12.3, D-058): a member gets the union of their roles' permissions.
+
+    `Membership.role` stays the primary role (display, audit, event payloads) and is always one
+    of these rows; the services write both in the same transaction.
+    """
+
+    # No separate index on membership: unique_membership_role (membership, role) already starts with it.
+    membership = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="roles", db_index=False)
+    role = models.ForeignKey(
+        "access.Role",
+        to_field="code",
+        db_column="role",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["membership", "role"], name="unique_membership_role")]
+
+    def __str__(self) -> str:
+        return f"{self.membership_id} → {self.role_id}"
 
 
 class Invitation(PlatformModel):

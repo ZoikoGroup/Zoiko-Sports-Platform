@@ -3,9 +3,9 @@
 // withdrawing, changing roles and ending access, the competition filter (P5.6) and Recent Access
 // Activity (the activity feed, P4.4). Access requests and reviews wait for P12.3 (C03).
 //
-// The e2e backend runs seed_demo: organizer@zoikosports.test is a Competition director of
-// "Riverside Invitational" (sees the team, changes nothing); access@zoikosports.test is its
-// Organization access manager (invites, changes roles, ends access).
+// The e2e backend runs seed_demo: organizer@zoikosports.test holds the organizer lead roles of
+// "Riverside Invitational" (sees the team, changes nothing); access@zoikosports.test is its owner and
+// access administrator (invites, changes roles, ends access). Roles: Doc 08 (D-058).
 import { expect, test, type Page } from '@playwright/test'
 import { invitationLinkFromEmail } from '../mail'
 import { manage } from '../manage'
@@ -63,10 +63,10 @@ test.describe('team & access', () => {
 
     // The seeded members of Riverside Invitational, with their roles as permission groups.
     const organizer = await findRow(page, 'Olivia Organizer')
-    await expect(organizer).toContainText('Competition director')
+    await expect(organizer).toContainText('Competition manager')
     await expect(organizer).toContainText('Active')
     await page.getByTestId('ta-directory').getByRole('searchbox').fill('')
-    await expect(page.getByTestId('ta-group').filter({ hasText: 'Organization access manager' })).toBeVisible()
+    await expect(page.getByTestId('ta-group').filter({ hasText: 'Access administrator' })).toBeVisible()
     await expect(page.getByTestId('ta-pending')).toContainText('Nothing is waiting for a decision.')
 
     const directory = page.getByTestId('ta-directory')
@@ -74,8 +74,8 @@ test.describe('team & access', () => {
     await expect(directory.getByRole('combobox', { name: 'Role' })).toBeEnabled()
     await expect(directory.getByRole('combobox', { name: 'Permission group' })).toBeEnabled()
 
-    // A Competition director sees the team but changes nothing.
-    await expect(page.getByTestId('ta-you')).toContainText('You act as Competition director for Riverside Invitational.')
+    // A competition manager sees the team but changes nothing.
+    await expect(page.getByTestId('ta-you')).toContainText('You act as Competition manager for Riverside Invitational.')
     await expect(page.getByTestId('ta-you')).toContainText('Your role can see the team.')
     await (await findRow(page, 'Avery Access')).getByRole('button', { name: 'Details for Avery Access' }).click()
     const drawer = page.getByTestId('ta-drawer')
@@ -94,7 +94,7 @@ test.describe('team & access', () => {
     await openTeam(page)
     await page.getByRole('button', { name: 'Invite Team Member' }).click()
     const dialog = page.getByRole('dialog', { name: 'Invite Team Member' })
-    await expect(dialog.getByTestId('ta-role-notice')).toContainText("Your role, Competition director, can't invite people to Riverside Invitational.")
+    await expect(dialog.getByTestId('ta-role-notice')).toContainText("Your role, Competition manager, can't invite people to Riverside Invitational.")
     await expect(dialog.getByLabel('Email address')).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Close' }).first().click()
     await expect(dialog).toBeHidden()
@@ -112,14 +112,14 @@ test.describe('team & access', () => {
 
     // The server's roles; a role that manages access is never offered (D-053).
     const role = dialog.getByLabel('Role')
-    await expect(role.locator('option')).toHaveText(['Choose a role', 'Competition director', 'Officials coordinator', 'Organizer coordinator'])
+    await expect(role.locator('option')).toHaveText(['Choose a role', 'Competition manager', 'Event lead', 'Event participant', 'Organization viewer', 'Readiness reviewer', 'Schedule reviewer'])
     await expect(dialog.getByTestId('ta-invite-scope')).toContainText('the role covers every competition of the organization')
 
     const name = unique('Ines Invitee')
     const email = `${unique('invitee')}@example.com`
     await dialog.getByLabel('Email address').fill(email)
     await dialog.getByLabel('Name (optional)').fill(name)
-    await role.selectOption({ label: 'Organizer coordinator' })
+    await role.selectOption({ label: 'Competition manager' })
     await dialog.getByLabel('Message (optional)').fill('Welcome to the operations team.')
     await dialog.getByRole('button', { name: 'Send Invitation' }).click()
     await expect(dialog).toBeHidden()
@@ -127,7 +127,7 @@ test.describe('team & access', () => {
     // The email carries the single-use link and the note; the directory shows the invitation.
     const link = await invitationLinkFromEmail(email)
     const row = await findRow(page, name)
-    await expect(row).toContainText('Organizer coordinator')
+    await expect(row).toContainText('Competition manager')
     await expect(row).toContainText('Invited')
 
     await row.getByRole('button', { name: `Details for ${name}` }).click()
@@ -145,18 +145,18 @@ test.describe('team & access', () => {
 
   test("an access manager changes a member's role and ends their access", async ({ page }) => {
     const name = unique('Maya Member')
-    makeMember(`${unique('member')}@example.com`, name, 'organizer_coordinator')
+    makeMember(`${unique('member')}@example.com`, name, 'comp_manager')
     await signInAsAccessManager(page)
     await openTeam(page)
 
     const row = await findRow(page, name)
-    await expect(row).toContainText('Organizer coordinator')
+    await expect(row).toContainText('Competition manager')
     await row.getByRole('button', { name: `Details for ${name}` }).click()
     const drawer = page.getByTestId('ta-drawer')
-    await drawer.getByLabel('Change role').selectOption({ label: 'Officials coordinator' })
+    await drawer.getByLabel('Change role').selectOption({ label: 'Event participant' })
     await drawer.getByRole('button', { name: 'Save role' }).click()
     await expect(drawer).toBeHidden()
-    await expect(row).toContainText('Officials coordinator')
+    await expect(row).toContainText('Event participant')
 
     await row.getByRole('button', { name: `Details for ${name}` }).click()
     await drawer.getByRole('button', { name: 'Remove access' }).click()
@@ -195,7 +195,7 @@ test.describe('team & access', () => {
           next: null,
           previous: null,
           results: [
-            { id: 'a1', occurred_at: recent, kind: 'invitation.accepted', summary: 'Test Person joined Riverside Invitational as Organizer coordinator.' },
+            { id: 'a1', occurred_at: recent, kind: 'invitation.accepted', summary: 'Test Person joined Riverside Invitational as Competition manager.' },
           ],
         },
       }),
@@ -205,7 +205,7 @@ test.describe('team & access', () => {
     await page.getByTestId('ta-access-activity').getByRole('button').click()
     const dialog = page.getByRole('dialog', { name: 'Recent Access Activity' })
     await expect(dialog.getByTestId('ta-activity-list').locator('li')).toHaveCount(1)
-    await expect(dialog).toContainText('Test Person joined Riverside Invitational as Organizer coordinator.')
+    await expect(dialog).toContainText('Test Person joined Riverside Invitational as Competition manager.')
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
   })

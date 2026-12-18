@@ -36,7 +36,7 @@ class AuthTestCase(TestCase):
     def make_user(self, email, *orgs, **extra):
         user = User.objects.create_user(email, PASSWORD, full_name="Test User", **extra)
         for org in orgs:
-            Membership.objects.create(user=user, organization=org, role_id="organization_access_manager")
+            Membership.objects.create(user=user, organization=org, role_id="access_admin")
         return user
 
     def csrf(self):
@@ -188,7 +188,7 @@ class RegistrationTests(AuthTestCase):
     def test_registration_requests_nothing_and_grants_no_membership(self):
         # Extra fields such as a chosen workspace or role are ignored: joining takes an invitation.
         payload = {"full_name": "Pat Doe", "email": "pat@example.com", "password": PASSWORD}
-        response = self.post("register", {**payload, "account_type": "organization", "role": "competition_director"})
+        response = self.post("register", {**payload, "account_type": "organization", "role": "comp_manager"})
         self.assertEqual(response.status_code, 202)
         user = User.objects.get(email="pat@example.com")
         self.assertFalse(Membership.objects.filter(user=user).exists())

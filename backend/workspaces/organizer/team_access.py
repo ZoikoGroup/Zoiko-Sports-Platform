@@ -50,7 +50,8 @@ class TeamMemberSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=["member", "invitation"], help_text="Same values as TeamEntry.kind.")
     name = serializers.CharField(help_text="Empty for an invitation sent without a name.")
     email = serializers.CharField()
-    role = TeamRoleSerializer()
+    role = TeamRoleSerializer(help_text="The primary role.")
+    roles = TeamRoleSerializer(many=True, help_text="Every role held, primary first (D-058).")
     status = serializers.ChoiceField(choices=MEMBER_STATUSES)
     expires_at = serializers.DateTimeField(
         allow_null=True, help_text="A member's access end (null: none), or when an invitation expires."
@@ -62,7 +63,7 @@ class TeamMemberSerializer(serializers.Serializer):
     manageable = serializers.BooleanField(
         help_text=(
             "The signed-in member may change this row: their role grants membership.manage (invitation.manage "
-            "for invitations), it is not their own, and the member's role does not manage access (D-053)."
+            "for invitations), it is not their own, and none of the member's roles manages access (D-053)."
         )
     )
 
@@ -71,7 +72,7 @@ class TeamGroupSerializer(serializers.Serializer):
     id = serializers.CharField(help_text="The role's code.")
     name = serializers.CharField()
     description = serializers.CharField()
-    members = serializers.IntegerField(help_text="Active members with this role.")
+    members = serializers.IntegerField(help_text="Active members holding this role (a member may hold several).")
 
 
 class TeamAccessScreenSerializer(serializers.Serializer):
@@ -118,10 +119,10 @@ class TeamAccessScreenView(APIView):
         def manageable(entry: organizations.TeamEntry) -> bool:
             if entry.kind == "invitation":
                 return may_invite
-            return may_manage and not entry.is_viewer and not manages_access(entry.role)
+            return may_manage and not entry.is_viewer and not manages_access([code for code, _ in entry.roles])
 
         members = [entry for entry in entries if entry.kind == "member"]
-        active = Counter(entry.role for entry in members if entry.status == "active")
+        active = Counter(code for entry in members if entry.status == "active" for code, _ in entry.roles)
         offered = {role.code: role for role in assignable_roles(organization.kind)}
         held = sorted(set(active) - offered.keys())
         held_names = role_names(held)
@@ -145,6 +146,7 @@ class TeamAccessScreenView(APIView):
                 {
                     **vars(entry),
                     "role": {"code": entry.role, "name": entry.role_name},
+                    "roles": [{"code": code, "name": name} for code, name in entry.roles],
                     "is_you": entry.is_viewer,
                     "manageable": manageable(entry),
                 }

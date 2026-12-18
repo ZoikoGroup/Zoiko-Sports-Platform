@@ -125,7 +125,7 @@ class AuditedFlowTests(TestCase):
         self.assertEqual({e.outcome for e in failed}, {"failed"})
         activated = AuditEntry.objects.get(id__gt=self.start, action="workspace.context_activated")
         riverside = self.golden.organizations["riverside"]
-        self.assertEqual((activated.organization_id, activated.role), (riverside.public_id, "competition_director"))
+        self.assertEqual((activated.organization_id, activated.role), (riverside.public_id, "comp_manager"))
         sign_out = AuditEntry.objects.get(id__gt=self.start, action="auth.sign_out")
         self.assertEqual(sign_out.organization_id, riverside.public_id)
 
@@ -146,15 +146,15 @@ class AuditedFlowTests(TestCase):
     def test_invitation_lifecycle_including_refusals(self):
         club_a = self.golden.organizations["club_a"]
         invitation, token = org_services.create_invitation(
-            organization=club_a, email="newbie@golden.test", role="club_coordinator"
+            organization=club_a, email="newbie@golden.test", role="team_coordinator"
         )
-        org_services.create_invitation(organization=club_a, email="newbie@golden.test", role="club_coordinator")
+        org_services.create_invitation(organization=club_a, email="newbie@golden.test", role="team_coordinator")
         newbie = User.objects.create_user("newbie@golden.test", PASSWORD)
         other = self.golden.users["club_b"]
         with self.assertRaises(ApiError):
             org_services.accept_invitation(token=token, user=newbie)  # replaced: invalid
         _, fresh = org_services.create_invitation(
-            organization=club_a, email="newbie@golden.test", role="club_coordinator"
+            organization=club_a, email="newbie@golden.test", role="team_coordinator"
         )
         with self.assertRaises(ApiError):
             org_services.accept_invitation(token=fresh, user=other)  # wrong account

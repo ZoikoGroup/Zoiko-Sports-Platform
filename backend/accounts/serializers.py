@@ -86,12 +86,22 @@ class ContextOrganizationSerializer(serializers.Serializer):
     kind = serializers.CharField(help_text="organizer, venue or club.")
 
 
+class ContextRoleSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    name = serializers.CharField()
+
+
 class WorkspaceContextSerializer(serializers.Serializer):
     id = serializers.CharField(help_text="`individual`, or the organization's ID.")
     account_type = serializers.ChoiceField(choices=AccountType.choices)
     organization = ContextOrganizationSerializer(allow_null=True)
-    role = serializers.CharField(allow_null=True, help_text="Role code from the catalogue, e.g. venue_manager.")
-    role_name = serializers.CharField(allow_null=True, help_text="The role's display name, e.g. Venue manager.")
+    role = serializers.CharField(
+        allow_null=True, help_text="The primary role's code from the catalogue, e.g. venue_lead."
+    )
+    role_name = serializers.CharField(allow_null=True, help_text="The primary role's display name, e.g. Venue lead.")
+    roles = ContextRoleSerializer(
+        many=True, help_text="Every role held in this context, primary first (D-058); empty for Individual."
+    )
 
 
 CONTEXT_STATUSES = [
@@ -116,7 +126,9 @@ class SessionSerializer(serializers.Serializer):
     permissions = serializers.ListField(
         child=serializers.CharField(),
         required=False,
-        help_text="Permission codes the active context's role grants (empty without an organization context).",
+        help_text=(
+            "Permission codes the active context's roles grant together (empty without an organization context)."
+        ),
     )
 
 

@@ -47,12 +47,20 @@ MEMBERSHIP_GRANTED = EventType(
     "membership.granted",
     1,
     fields=("membership_id", "organization_id", "user_id", "role"),
-    description="A person was made an active member directly (operator or demo set-up), not by invitation.",
+    optional=("roles",),
+    description=(
+        "A person was made an active member directly (operator or demo set-up), not by invitation. "
+        "`role` is the primary role; `roles` lists every role held (D-058)."
+    ),
 )
 
 MEMBERSHIP_ROLE_CHANGED = EventType(
     "membership.role_changed",
     1,
     fields=("membership_id", "organization_id", "user_id", "role", "previous_role"),
-    description="A member was given another role in the organization (Team & Access).",
+    optional=("roles", "previous_roles"),
+    description=(
+        "A member's roles in the organization changed (Team & Access, operators). `role` is the primary "
+        "role; `roles` and `previous_roles` list every role held after and before (D-058)."
+    ),
 )

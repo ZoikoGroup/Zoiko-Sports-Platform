@@ -22,7 +22,7 @@ def make_organization(name: str, kind: str, status: str = Organization.Status.AC
 
 
 # A catalogue role every kind of organization may have (access migration 0002).
-ANY_KIND_ROLE = "organization_access_manager"
+ANY_KIND_ROLE = "access_admin"
 
 
 def make_user(email: str, *organizations: Organization, role: str = ANY_KIND_ROLE, **extra):

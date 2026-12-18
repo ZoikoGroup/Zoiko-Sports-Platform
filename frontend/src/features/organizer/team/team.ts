@@ -39,13 +39,17 @@ export interface DirectoryFilters {
 
 export const NO_FILTERS: DirectoryFilters = { query: '', role: null, competition: null, group: null, status: null }
 
+/** Every role a member holds, primary first: "Venue lead, Readiness reviewer". */
+export const roleNames = (m: Pick<TeamMember, 'roles'>): string => m.roles.map((r) => r.name).join(', ')
+
 /** Members matching the filters. A member whose grants cover every competition matches any competition. */
 export function filterMembers(members: TeamMember[], f: DirectoryFilters): TeamMember[] {
   const query = f.query.trim().toLowerCase()
   return members.filter(
     (m) =>
-      (!query || [m.name, m.email, m.title ?? '', m.role.name, m.group?.name ?? ''].some((text) => text.toLowerCase().includes(query))) &&
-      (!f.role || m.role.code === f.role) &&
+      (!query ||
+        [m.name, m.email, m.title ?? '', ...m.roles.map((r) => r.name), m.group?.name ?? ''].some((text) => text.toLowerCase().includes(query))) &&
+      (!f.role || m.roles.some((r) => r.code === f.role)) &&
       (!f.group || m.group?.id === f.group) &&
       (!f.status || m.status === f.status) &&
       (!f.competition || m.competitions.length === 0 || m.competitions.some((c) => c.id === f.competition)),

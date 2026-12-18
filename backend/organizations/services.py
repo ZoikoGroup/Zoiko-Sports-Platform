@@ -18,6 +18,7 @@
 
 import logging
 import re
+from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any
 
@@ -33,7 +34,7 @@ from platform_core.concurrency import RecordGone, VersionConflict
 from platform_core.errors import ApiError
 
 from . import emails, events
-from .models import Invitation, Membership, Organization
+from .models import Invitation, Membership, MembershipRole, Organization
 from .tokens import hash_token, new_token
 
 logger = logging.getLogger(__name__)
@@ -182,31 +183,69 @@ def reinstate_organization(organization: Organization, *, actor: Any = None) -> 
 # --- Memberships --------------------------------------------------------------
 
 
-def grant_membership(*, user: Any, organization: Organization, role: str, actor: Any = None) -> Membership:
-    """Make `user` an active member with `role` (operators, demo data and fixtures)."""
-    code = role_for(organization, role)
+def roles_for(organization: Organization, roles: str | Sequence[str]) -> list[str]:
+    """The role codes, primary first and without repeats, if the catalogue offers each for this
+    organization's kind; else a validation error. A member may hold several roles (D-058)."""
+    requested = [roles] if isinstance(roles, str) else list(roles)
+    codes = list(dict.fromkeys(role_for(organization, role) for role in requested))
+    if not codes:
+        raise _validation_error("roles", "Choose at least one role.")
+    return codes
+
+
+def roles_of(membership: Membership) -> list[str]:
+    """Every role the member holds, primary first."""
+    others = membership.roles.exclude(role_id=membership.role_id).order_by("pk").values_list("role_id", flat=True)
+    return [str(membership.role_id), *(str(code) for code in others)]
+
+
+def _set_roles(membership: Membership, codes: list[str]) -> None:
+    """Inside the caller's transaction: the member holds exactly `codes`, the first one primary.
+
+    Saves the primary role; the caller saves the membership's other changed fields.
+    """
+    membership.role_id = codes[0]  # the role's code (to_field="code")
+    if membership._state.adding:
+        membership.save()
+    else:
+        membership.save(update_fields=["role", "updated_at"])
+    membership.roles.exclude(role_id__in=codes).delete()
+    held = {str(code) for code in membership.roles.values_list("role_id", flat=True)}
+    MembershipRole.objects.bulk_create(
+        MembershipRole(membership=membership, role_id=code) for code in codes if code not in held
+    )
+
+
+def grant_membership(
+    *, user: Any, organization: Organization, role: str | Sequence[str], actor: Any = None
+) -> Membership:
+    """Make `user` an active member holding exactly `role` (a code, or several codes with the
+    primary first) (operators, demo data and fixtures)."""
+    codes = roles_for(organization, role)
     with transaction.atomic():
         membership = Membership.objects.select_for_update().filter(user=user, organization=organization).first()
         if (
             membership is not None
-            and membership.role_id == code
+            and roles_of(membership) == codes
             and membership.status == Membership.Status.ACTIVE
             and membership.valid_from is None
             and membership.valid_to is None
         ):
             return membership
         if membership is None:
-            membership = Membership.objects.create(user=user, organization=organization, role_id=code)
+            membership = Membership(user=user, organization=organization)
+            _set_roles(membership, codes)
         else:
-            membership.role_id, membership.status = code, Membership.Status.ACTIVE
+            _set_roles(membership, codes)
+            membership.status = Membership.Status.ACTIVE
             membership.valid_from = membership.valid_to = None
             membership.version += 1
-            membership.save(update_fields=["role", "status", "valid_from", "valid_to", "version", "updated_at"])
+            membership.save(update_fields=["status", "valid_from", "valid_to", "version", "updated_at"])
         record(
             "membership.granted",
             actor=actor,
             target=("membership", membership.public_id),
-            details={"organization": str(organization.public_id), "role": code},
+            details={"organization": str(organization.public_id), "role": codes[0], "roles": codes},
         )
         publish(
             events.MEMBERSHIP_GRANTED,
@@ -214,12 +253,60 @@ def grant_membership(*, user: Any, organization: Organization, role: str, actor:
                 "membership_id": str(membership.public_id),
                 "organization_id": str(organization.public_id),
                 "user_id": str(user.public_id),
-                "role": code,
+                "role": codes[0],
+                "roles": codes,
             },
             aggregate=("membership", membership.public_id),
             organization_id=organization.public_id,
         )
     return membership
+
+
+def add_member_role(*, user: Any, organization: Organization, role: str, actor: Any = None) -> Membership:
+    """Give an active member one more role, keeping the others (operators, e.g. naming an owner)."""
+    code = role_for(organization, role)
+    with transaction.atomic():
+        membership = (
+            Membership.objects.select_for_update()
+            .filter(user=user, organization=organization, status=Membership.Status.ACTIVE)
+            .first()
+        )
+        if membership is None:
+            raise _validation_error("email", f"That account is not an active member of {organization.name}.")
+        previous = roles_of(membership)
+        if code in previous:
+            return membership
+        _set_roles(membership, [*previous, code])
+        membership.version += 1
+        membership.save(update_fields=["version", "updated_at"])
+        _record_roles_changed(membership, organization, previous, [*previous, code], actor)
+    logger.info("Membership role added membership=%s role=%s", membership.public_id, code)
+    return membership
+
+
+def _record_roles_changed(
+    membership: Membership, organization: Organization, previous: list[str], codes: list[str], actor: Any
+) -> None:
+    record(
+        "membership.role_changed",
+        actor=actor,
+        target=("membership", membership.public_id),
+        details={"role": codes[0], "previous_role": previous[0], "roles": codes, "previous_roles": previous},
+    )
+    publish(
+        events.MEMBERSHIP_ROLE_CHANGED,
+        {
+            "membership_id": str(membership.public_id),
+            "organization_id": str(organization.public_id),
+            "user_id": str(membership.user.public_id),
+            "role": codes[0],
+            "previous_role": previous[0],
+            "roles": codes,
+            "previous_roles": previous,
+        },
+        aggregate=("membership", membership.public_id),
+        organization_id=organization.public_id,
+    )
 
 
 def set_membership_status(
@@ -446,15 +533,16 @@ def _accept(token: str, user: Any, seen: dict[str, Any]) -> Membership:
                 "already_member", f"You're already a member of {organization.name}.", status.HTTP_409_CONFLICT
             )
         if membership is None:
-            membership = Membership.objects.create(user=user, organization=organization, role_id=invitation.role_id)
+            membership = Membership(user=user, organization=organization)
+            _set_roles(membership, [invitation.role_id])
         else:
-            # A removed or suspended member re-invited by the organization comes back with the new role.
-            membership.role_id = invitation.role_id
+            # A removed or suspended member re-invited by the organization comes back with the new role only.
+            _set_roles(membership, [invitation.role_id])
             membership.status = Membership.Status.ACTIVE
             membership.valid_from = None
             membership.valid_to = None
             membership.version += 1
-            membership.save(update_fields=["role", "status", "valid_from", "valid_to", "version", "updated_at"])
+            membership.save(update_fields=["status", "valid_from", "valid_to", "version", "updated_at"])
 
         invitation.status = Invitation.Status.ACCEPTED
         invitation.accepted_by = user
@@ -500,9 +588,10 @@ def _accept(token: str, user: Any, seen: dict[str, Any]) -> Membership:
 ACCESS_PERMISSIONS = frozenset({"membership.manage", "invitation.manage"})
 
 
-def manages_access(role_code: str) -> bool:
-    """Does this role decide who has access? (Such roles stay with operators, D-053.)"""
-    return bool(ACCESS_PERMISSIONS & role_permissions(role_code))
+def manages_access(role_code: str | Sequence[str]) -> bool:
+    """Does this role (or any of these roles) decide who has access? (Such roles stay with operators, D-053.)"""
+    codes = [role_code] if isinstance(role_code, str) else role_code
+    return any(ACCESS_PERMISSIONS & role_permissions(code) for code in codes)
 
 
 def delegable_roles(organization: Organization) -> list[Any]:
@@ -510,11 +599,11 @@ def delegable_roles(organization: Organization) -> list[Any]:
     return [role for role in assignable_roles(organization.kind) if not manages_access(role.code)]
 
 
-def _delegable(organization: Organization, role: str) -> str:
-    code = role_for(organization, role)
-    if manages_access(code):
+def _delegable(organization: Organization, role: str | Sequence[str]) -> list[str]:
+    codes = roles_for(organization, role)
+    if manages_access(codes):
         raise _validation_error("role", "Only Zoiko can give a role that manages access. Choose another role.")
-    return code
+    return codes
 
 
 def invite_member(
@@ -522,7 +611,7 @@ def invite_member(
 ) -> Invitation:
     """Invite someone to the acting organization (needs invitation.manage, checked by the view)."""
     email = normalize_email(email)
-    code = _delegable(organization, role)
+    code = _delegable(organization, role)[0]
     if Membership.objects.filter(
         organization=organization, user__email__iexact=email, status=Membership.Status.ACTIVE
     ).exists():
@@ -558,7 +647,7 @@ def _team_membership(organization: Organization, membership_id: Any, actor: Any,
         raise RecordGone()
     if membership.user_id == getattr(actor, "pk", None):
         raise ApiError("own_access", "You can't change your own access.", status.HTTP_403_FORBIDDEN)
-    if manages_access(membership.role_id):
+    if manages_access(roles_of(membership)):
         raise ApiError(
             "protected_member",
             "This member manages access; only Zoiko can change their role or remove them.",
@@ -570,37 +659,21 @@ def _team_membership(organization: Organization, membership_id: Any, actor: Any,
 
 
 def change_member_role(
-    *, organization: Organization, membership_id: Any, role: str, version: int, actor: Any
+    *, organization: Organization, membership_id: Any, role: str | Sequence[str], version: int, actor: Any
 ) -> Membership:
-    """Give a member another role (needs membership.manage, checked by the view)."""
-    code = _delegable(organization, role)
+    """Give a member other roles: one code, or several with the primary first; the member then
+    holds exactly these (needs membership.manage, checked by the view)."""
+    codes = _delegable(organization, role)
     with transaction.atomic():
         membership = _team_membership(organization, membership_id, actor, version)
-        previous = membership.role_id
-        if previous == code:
+        previous = roles_of(membership)
+        if previous == codes:
             return membership
-        membership.role_id = code
+        _set_roles(membership, codes)
         membership.version += 1
-        membership.save(update_fields=["role", "version", "updated_at"])
-        record(
-            "membership.role_changed",
-            actor=actor,
-            target=("membership", membership.public_id),
-            details={"role": code, "previous_role": previous},
-        )
-        publish(
-            events.MEMBERSHIP_ROLE_CHANGED,
-            {
-                "membership_id": str(membership.public_id),
-                "organization_id": str(organization.public_id),
-                "user_id": str(membership.user.public_id),
-                "role": code,
-                "previous_role": previous,
-            },
-            aggregate=("membership", membership.public_id),
-            organization_id=organization.public_id,
-        )
-    logger.info("Membership role changed membership=%s role=%s", membership.public_id, code)
+        membership.save(update_fields=["version", "updated_at"])
+        _record_roles_changed(membership, organization, previous, codes, actor)
+    logger.info("Membership role changed membership=%s roles=%s", membership.public_id, ",".join(codes))
     return membership
 
 

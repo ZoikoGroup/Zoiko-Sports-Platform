@@ -8,7 +8,7 @@ How the backend is organised today, what each part does, and where the 16 close-
 Checked against the code on `main` (`27cb9ab`, PR #12 merged) on 2026-12-17: 11 modules
 (`platform_core`, `accounts`, `organizations`, `access`, `audit`, `outbox`, `activity`,
 `competitions`, `readiness`, `notifications`, `workspaces`), 43 API paths in the contract plus
-2 health probes, 15 permissions, 34 tables; test counts are in the latest acceptance evidence
+2 health probes, 15 permissions, 35 tables; test counts are in the latest acceptance evidence
 ([STATUS.md](STATUS.md)).
 
 ## One app, modules inside it
@@ -100,8 +100,8 @@ integer keys stay internal (D-018). Fixed value sets have CHECK constraints (D-0
 | Module | Tables | Key rules |
 |---|---|---|
 | `accounts` | `User` (email login, full name, Individual profile flag) | Email unique; Argon2id passwords (D-029) |
-| `organizations` | `Organization` (kind organizer / venue / club; status pending / active / suspended), `Membership` (user, organization, role; active / suspended / revoked, validity window, version), `Invitation` (invitee name, hashed token, role, expiry; pending / accepted / revoked) | New organizations start pending (D-025); invitations expire after 7 days (D-026; 72 hours from step 2, D-058); one pending invitation per email and organization |
-| `access` | `Permission`, `Role`, `RolePermission`, `ParticipationProfile`, `SharedField` | 7 seed roles and 15 permissions (D-039; Doc 08's 11 roles from step 2, D-058, `readiness/migrations/0002_permissions.py` to `0005_venue_permissions.py`, `competitions/migrations/0002_permissions.py`); profiles club / venue / officials are ready for P5.5 |
+| `organizations` | `Organization` (kind organizer / venue / club; status pending / active / suspended), `Membership` (user, organization, primary role; active / suspended / revoked, validity window, version), `MembershipRole` (membership, role: every role held, D-058), `Invitation` (invitee name, hashed token, role, expiry; pending / accepted / revoked) | New organizations start pending (D-025); invitations expire after 7 days (D-026; 72 hours from step 2, D-058); one pending invitation per email and organization |
+| `access` | `Permission`, `Role`, `RolePermission`, `ParticipationProfile`, `SharedField` | Doc 08's 11 roles (D-058, `access/migrations/0004_doc08_roles.py`; the 7 seed roles of D-039 kept unassignable) and 15 permissions (`readiness/migrations/0002_permissions.py` to `0005_venue_permissions.py`, `competitions/migrations/0002_permissions.py`); profiles club / venue / officials are ready for P5.5 |
 | `audit` | `AuditEntry` (time, action, outcome, actor, organization, role, target, versions, request ID, details) | Append-only: a database trigger refuses updates and deletes (`audit/migrations/0002_append_only.py`); identifiers only, no personal data (D-042) |
 | `outbox` | `OutboxEvent` (type, version, aggregate, organization, payload, time, request ID), `Delivery` (per consumer: pending / done / dead, attempts, next try, last error) | Written in the same transaction as the change; worker retries and dead-letters (D-040) |
 | `activity` | `ActivityEntry` (event, organization, kind, summary, target) | One row per event; replays create no duplicates; kind is an event name and a target is type plus identifier or nothing (D-046) |
@@ -157,6 +157,10 @@ cascade; user cascade, null for "no eligible recipient"), `notifications_acknowl
 `notifications_emaildelivery` (recipient cascade, one each). That is 8 more CHECK constraints, 8 more
 unique constraints (1 partial) and 4 more foreign keys, each indexed. The totals are now 34 tables,
 49 CHECK constraints, 45 unique constraints or indexes and 38 foreign keys.
+
+Added in step 2 (P12.3, D-058): `organizations_membershiprole` (membership cascade, role protect),
+1 unique constraint and 2 foreign keys. Totals: 35 tables, 46 unique constraints or indexes and
+40 foreign keys.
 
 Tables the documents add, by phase: reference data (P5.1); edition and event participation
 (P5.2); fixture, revision, change request, decision, venue confirmation and consultation

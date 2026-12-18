@@ -1,7 +1,8 @@
 """Tables of the access module: the role and permission catalogue, stored as data (P3.1).
 
 - Permission: one action code such as "activity.view" (`<resource>.<verb>`).
-- Role: what a member of an organization is (competition_director, venue_manager…).
+- Role: what a member of an organization is (comp_manager, venue_lead…; a
+  member may hold several, see organizations.MembershipRole).
   `organization_kinds` limits which kinds of organization may assign it (empty =
   any kind). Roles no longer offered stay for existing members with
   `is_assignable = False`.
@@ -13,8 +14,8 @@
 - SharedField: a field of another organization's record that a participation
   profile may see (field-level visibility). Nothing is shared unless listed.
 
-The seed catalogue (migration 0002) is an assumption until the company signs off
-the role catalogue (GP1; decision D-039).
+The catalogue is Doc 08's 11 roles (migration 0004, decision D-058); the 7 seed
+roles of D-039 stay, unassignable and without permissions (migration 0005).
 """
 
 from django.contrib.postgres.fields import ArrayField

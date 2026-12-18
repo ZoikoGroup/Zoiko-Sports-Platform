@@ -18,12 +18,13 @@ The demo seed (`backend/accounts/management/commands/seed_demo.py`, password fro
 
 | Account | Memberships |
 |---|---|
-| `demo@zoikosports.test` | Riverside (competition_director), Northfield (venue_manager), Club A (club_coordinator), plus Individual |
-| `organizer@zoikosports.test` | Riverside (competition_director) |
-| `venue@zoikosports.test` | Northfield (venue_manager) |
-| `club@zoikosports.test` | Club A (club_coordinator) |
-| `clubb@zoikosports.test` | Club B (club_coordinator) |
-| `clubc@zoikosports.test` | Club C (club_coordinator), never invited to anything |
+| `demo@zoikosports.test` | Riverside (comp_manager, schedule_reviewer, event_lead, readiness_reviewer), Northfield (venue_lead, readiness_reviewer), Club A (team_coordinator), plus Individual |
+| `organizer@zoikosports.test` | Riverside (comp_manager, schedule_reviewer, event_lead, readiness_reviewer) |
+| `venue@zoikosports.test` | Northfield (venue_lead, readiness_reviewer) |
+| `club@zoikosports.test` | Club A (team_coordinator) |
+| `clubb@zoikosports.test` | Club B (team_coordinator) |
+| `clubc@zoikosports.test` | Club C (team_coordinator), never invited to anything |
+| `access@zoikosports.test` | Riverside (access_admin, org_owner) |
 | `individual@zoikosports.test` | Individual only |
 
 ## The story each phase adds to

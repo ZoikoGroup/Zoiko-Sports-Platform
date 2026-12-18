@@ -47,9 +47,12 @@ class WorkspaceContext:
     organization_name: str = ""
     # organizer, venue or club; empty for the Individual workspace.
     organization_kind: str = ""
-    # Role code (access.Role) and its display name; empty for the Individual workspace.
+    # The primary role's code (access.Role) and display name; empty for the Individual workspace.
     role: str = ""
     role_name: str = ""
+    # Every role the member holds, primary first (D-058): permissions are their union.
+    roles: tuple[str, ...] = ()
+    role_names: tuple[str, ...] = ()
 
     @property
     def is_individual(self) -> bool:

@@ -41,25 +41,36 @@ _memo: ContextVar[tuple[str, dict[str, frozenset[str]]] | None] = ContextVar("ac
 
 def role_permissions(role_code: str) -> frozenset[str]:
     """Permission codes granted by a role (empty for unknown roles)."""
-    if not role_code:
-        return frozenset()
+    return _permissions_by_role([role_code]).get(role_code, frozenset()) if role_code else frozenset()
+
+
+def permissions_for_roles(role_codes: Iterable[str]) -> frozenset[str]:
+    """The union of the permissions these roles grant (a member may hold several, D-058)."""
+    return frozenset().union(*_permissions_by_role([c for c in role_codes if c]).values())
+
+
+def _permissions_by_role(role_codes: list[str]) -> dict[str, frozenset[str]]:
+    """Each role's permission codes: one query for the roles this request has not read yet."""
     request_id = get_request_id()
     memo = _memo.get()
-    if request_id is not None and memo is not None and memo[0] == request_id and role_code in memo[1]:
-        return memo[1][role_code]
-    codes = frozenset(RolePermission.objects.filter(role__code=role_code).values_list("permission__code", flat=True))
-    if request_id is not None:
-        cache = memo[1] if memo is not None and memo[0] == request_id else {}
-        cache[role_code] = codes
-        _memo.set((request_id, cache))
-    return codes
+    cache = memo[1] if request_id is not None and memo is not None and memo[0] == request_id else {}
+    missing = [code for code in dict.fromkeys(role_codes) if code not in cache]
+    if missing:
+        found: dict[str, set[str]] = {code: set() for code in missing}
+        rows = RolePermission.objects.filter(role__code__in=missing).values_list("role__code", "permission__code")
+        for role_code, permission_code in rows:
+            found[role_code].add(permission_code)
+        cache = {**cache, **{code: frozenset(codes) for code, codes in found.items()}}
+        if request_id is not None:
+            _memo.set((request_id, cache))
+    return {code: cache[code] for code in role_codes if code in cache}
 
 
 def permissions_for(context: WorkspaceContext | None) -> frozenset[str]:
-    """What the context's role may do on its own organization's records."""
+    """What the context's roles may do on its own organization's records."""
     if context is None or context.is_individual:
         return frozenset()
-    return role_permissions(context.role)
+    return permissions_for_roles(context.roles or (context.role,))
 
 
 def participation_profile(context: WorkspaceContext, resource: Resource) -> str | None:

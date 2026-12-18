@@ -37,16 +37,16 @@ class FeedConsumerTests(TestCase):
 
     def test_every_organization_event_becomes_a_readable_line(self):
         club_a = self.golden.organizations["club_a"]
-        org_services.create_invitation(organization=club_a, email="newbie@golden.test", role="club_coordinator")
+        org_services.create_invitation(organization=club_a, email="newbie@golden.test", role="team_coordinator")
         _, token = org_services.create_invitation(
-            organization=club_a, email="newbie@golden.test", role="club_coordinator"
+            organization=club_a, email="newbie@golden.test", role="team_coordinator"
         )
         newbie = User.objects.create_user("newbie@golden.test", PASSWORD, full_name="Nia Newbie")
         org_services.accept_invitation(token=token, user=newbie)
         org_services.set_membership_status(user=newbie, organization=club_a, status_value="suspended")
         org_services.set_membership_status(user=newbie, organization=club_a, status_value="active")
         org_services.set_membership_status(user=newbie, organization=club_a, status_value="revoked")
-        org_services.grant_membership(user=newbie, organization=club_a, role="organization_access_manager")
+        org_services.grant_membership(user=newbie, organization=club_a, role="access_admin")
         league = org_services.create_organization(name="Harbor League", kind="organizer")
         org_services.verify_organization(league)
         org_services.suspend_organization(league)
@@ -56,14 +56,14 @@ class FeedConsumerTests(TestCase):
         self.assertEqual(
             summaries(club_a),
             [
-                "An invitation to join Club A as Club coordinator was sent.",
+                "An invitation to join Club A as Team coordinator was sent.",
                 "An invitation to join Club A was withdrawn.",
-                "An invitation to join Club A as Club coordinator was sent.",
-                "Nia Newbie joined Club A as Club coordinator.",
+                "An invitation to join Club A as Team coordinator was sent.",
+                "Nia Newbie joined Club A as Team coordinator.",
                 "Nia Newbie's access to Club A was suspended.",
                 "Nia Newbie's access to Club A was restored.",
                 "Nia Newbie was removed from Club A.",
-                "Nia Newbie was added to Club A as Organization access manager.",
+                "Nia Newbie was added to Club A as Access administrator.",
             ],
         )
         self.assertEqual(
@@ -76,7 +76,7 @@ class FeedConsumerTests(TestCase):
     def test_a_replayed_event_never_creates_a_second_entry(self):
         club_b = self.golden.organizations["club_b"]
         invitation, _ = org_services.create_invitation(
-            organization=club_b, email="x@golden.test", role="club_coordinator"
+            organization=club_b, email="x@golden.test", role="team_coordinator"
         )
         deliver_due()
         event = OutboxEvent.objects.get(aggregate_id=str(invitation.public_id))
@@ -93,7 +93,7 @@ class FeedConsumerTests(TestCase):
                 "membership_id": "m",
                 "organization_id": str(self.golden.organizations["club_c"].public_id),
                 "user_id": "not-a-uuid",
-                "role": "club_coordinator",
+                "role": "team_coordinator",
             },
             aggregate_type="membership",
             aggregate_id="m",
@@ -104,7 +104,7 @@ class FeedConsumerTests(TestCase):
         )
         services.handle(event)
         self.assertEqual(
-            ActivityEntry.objects.get(event_id=event.id).summary, "A member was added to Club C as Club coordinator."
+            ActivityEntry.objects.get(event_id=event.id).summary, "A member was added to Club C as Team coordinator."
         )
         unscoped = DeliveredEvent(**{**event.__dict__, "id": uuid4(), "organization_id": None})
         services.handle(unscoped)
@@ -142,15 +142,15 @@ class FeedApiTests(TestCase):
     def test_end_to_end_invitation_to_feed(self):
         club_a = self.golden.organizations["club_a"]
         _, token = org_services.create_invitation(
-            organization=club_a, email="ravi@golden.test", role="club_coordinator"
+            organization=club_a, email="ravi@golden.test", role="team_coordinator"
         )
         ravi = User.objects.create_user("ravi@golden.test", PASSWORD, full_name="Ravi Runner")
         org_services.accept_invitation(token=token, user=ravi)
         before = self.golden.client("club_a").get("/api/v1/activity/").json()["results"]
-        self.assertNotIn("Ravi Runner joined Club A as Club coordinator.", [e["summary"] for e in before])
+        self.assertNotIn("Ravi Runner joined Club A as Team coordinator.", [e["summary"] for e in before])
         deliver_due()  # the worker's job
         after = self.golden.client("club_a").get("/api/v1/activity/").json()["results"]
-        self.assertEqual(after[0]["summary"], "Ravi Runner joined Club A as Club coordinator.")
+        self.assertEqual(after[0]["summary"], "Ravi Runner joined Club A as Team coordinator.")
         club_c = self.golden.client("club_c").get("/api/v1/activity/").json()["results"]
         self.assertNotIn("Ravi Runner", " ".join(e["summary"] for e in club_c))
 
@@ -166,7 +166,7 @@ class FeedFilterTests(TestCase):
         cls.golden = build_golden()
         club_a = cls.golden.organizations["club_a"]
         cls.invitation, token = org_services.create_invitation(
-            organization=club_a, email="fay@golden.test", role="club_coordinator"
+            organization=club_a, email="fay@golden.test", role="team_coordinator"
         )
         fay = User.objects.create_user("fay@golden.test", PASSWORD, full_name="Fay Filter")
         org_services.accept_invitation(token=token, user=fay)

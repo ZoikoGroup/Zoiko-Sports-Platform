@@ -217,6 +217,7 @@ interface TeamAccessResponse {
     name: string
     email: string
     role: TeamRole
+    roles?: TeamRole[]
     status: MemberStatus
     expires_at: string | null
     version: number | null
@@ -246,6 +247,7 @@ function toTeamAccessData(response: TeamAccessResponse): TeamAccessData {
       email: m.email,
       title: null,
       role: m.role,
+      roles: m.roles?.length ? m.roles : [m.role],
       group: { id: m.role.code, name: m.role.name },
       regions: [],
       competitions: [],

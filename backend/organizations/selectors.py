@@ -15,12 +15,13 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from django.contrib.postgres.aggregates import ArrayAgg
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from platform_core.workspace import INDIVIDUAL_CONTEXT_ID, WorkspaceContext
 
-from .models import Invitation, Membership, Organization
+from .models import Invitation, Membership, MembershipRole, Organization
 from .tokens import hash_token
 
 # Organization kind -> workspace (accounts.models.AccountType values).
@@ -46,42 +47,75 @@ def _granting_memberships() -> QuerySet[Membership]:
     )
 
 
+def _with_roles(memberships: QuerySet[Membership]) -> QuerySet[Membership]:
+    """Memberships with their primary role and every role they hold, in the same query."""
+    return memberships.select_related("role").annotate(
+        held_codes=ArrayAgg("roles__role_id", ordering="roles__id"),
+        held_names=ArrayAgg("roles__role__name", ordering="roles__id"),
+    )
+
+
+def held_roles(membership: Membership) -> list[tuple[str, str]]:
+    """(code, name) of every role the member holds, primary first (D-058).
+
+    Reads the annotation of _with_roles() when present, else queries the rows.
+    """
+    codes: list[Any] | None = getattr(membership, "held_codes", None)
+    names: list[Any] = getattr(membership, "held_names", [])
+    if codes is not None:
+        pairs = list(zip(codes, names, strict=True))
+    else:
+        pairs = list(membership.roles.order_by("pk").values_list("role_id", "role__name"))
+    primary = str(membership.role_id)
+    held = [(primary, membership.role.name)]
+    held += [(str(code), str(name)) for code, name in pairs if code is not None and str(code) != primary]
+    return held
+
+
 def active_memberships(user: Any) -> QuerySet[Membership]:
-    """Memberships that currently grant a workspace (one query with their organization and role)."""
-    return _granting_memberships().select_related("organization", "role").filter(user=user)
+    """Memberships that currently grant a workspace (one query with their organization and roles)."""
+    return _with_roles(_granting_memberships().select_related("organization").filter(user=user))
 
 
 def members_with_roles(organization_public_id: str | UUID, roles: list[str]) -> list[int]:
     """Internal IDs of the active accounts whose membership of this organization grants a workspace
-    now with one of these roles (consumers deciding who to tell; never exposed in the API)."""
+    now and holds one of these roles (consumers deciding who to tell; never exposed in the API)."""
     try:
         organization = UUID(str(organization_public_id))
     except ValueError:
         return []
+    # One row per matching role: a member holding several of them is counted once.
     return sorted(
-        _granting_memberships()
-        .filter(organization__public_id=organization, role_id__in=roles, user__is_active=True)
-        .values_list("user_id", flat=True)
+        set(
+            _granting_memberships()
+            .filter(organization__public_id=organization, roles__role_id__in=roles, user__is_active=True)
+            .values_list("user_id", flat=True)
+        )
     )
 
 
-def current_role(user_id: int, organization_public_id: str | UUID) -> str | None:
-    """The role an account acts with in this organization right now, or None (re-checks before sending)."""
+def current_roles(user_id: int, organization_public_id: str | UUID) -> tuple[str, ...]:
+    """The roles an account acts with in this organization right now; empty without access
+    (consumers re-check before sending)."""
     try:
         organization = UUID(str(organization_public_id))
     except ValueError:
-        return None
-    role = (
-        _granting_memberships()
-        .filter(user_id=user_id, user__is_active=True, organization__public_id=organization)
+        return ()
+    codes = (
+        MembershipRole.objects.filter(
+            membership__in=_granting_memberships().filter(
+                user_id=user_id, user__is_active=True, organization__public_id=organization
+            )
+        )
+        .order_by("pk")
         .values_list("role_id", flat=True)
-        .first()
     )
-    return None if role is None else str(role)
+    return tuple(str(code) for code in codes)
 
 
 def _membership_context(membership: Membership) -> WorkspaceContext:
     organization = membership.organization
+    held = held_roles(membership)
     return WorkspaceContext(
         id=str(organization.public_id),
         account_type=KIND_TO_ACCOUNT_TYPE[Organization.Kind(organization.kind)],
@@ -91,6 +125,8 @@ def _membership_context(membership: Membership) -> WorkspaceContext:
         organization_kind=organization.kind,
         role=membership.role_id,
         role_name=membership.role.name,
+        roles=tuple(code for code, _ in held),
+        role_names=tuple(name for _, name in held),
     )
 
 
@@ -180,12 +216,13 @@ class TeamEntry:
     kind: str  # "member" or "invitation"
     name: str
     email: str
-    role: str
+    role: str  # the primary role
     role_name: str
     status: str  # "active", "suspended" or "invited"
     expires_at: datetime | None  # a member's access end, or when an invitation expires
     version: int | None  # a member's version (edits state it); None for invitations
     is_viewer: bool  # the signed-in person's own membership
+    roles: tuple[tuple[str, str], ...] = ()  # (code, name) of every role held, primary first
 
 
 def member_entry(membership: Membership, viewer: Any = None) -> TeamEntry:
@@ -200,6 +237,7 @@ def member_entry(membership: Membership, viewer: Any = None) -> TeamEntry:
         expires_at=membership.valid_to,
         version=membership.version,
         is_viewer=membership.user_id == getattr(viewer, "pk", None),
+        roles=tuple(held_roles(membership)),
     )
 
 
@@ -215,6 +253,7 @@ def invitation_entry(invitation: Invitation) -> TeamEntry:
         expires_at=invitation.expires_at,
         version=None,
         is_viewer=False,
+        roles=((invitation.role_id, invitation.role.name),),
     )
 
 
@@ -223,10 +262,10 @@ def team(organization: Organization, viewer: Any = None) -> list[TeamEntry]:
 
     Removed members and invitations that were used, withdrawn or have expired are left out.
     """
-    members = (
+    members = _with_roles(
         Membership.objects.filter(organization=organization)
         .exclude(status=Membership.Status.REVOKED)
-        .select_related("user", "role")
+        .select_related("user")
         .order_by("user__full_name", "user__email", "id")
     )
     invitations = (

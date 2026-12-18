@@ -382,7 +382,7 @@ class UpdateRequestApiTests(TestCase):
     def test_a_role_that_loses_the_permission_on_a_visible_record_gets_403(self):
         from access.services import revoke_permission
 
-        revoke_permission("competition_director", "readiness.request_update")
+        revoke_permission("comp_manager", "readiness.request_update")
         response = self.post("director", {"message": "x"})
         self.assertEqual((response.status_code, response.json()["error"]["code"]), (403, "permission_denied"))
 
@@ -436,12 +436,12 @@ class CheckReviewApiTests(TestCase):
         check = self.submitted(SHARED[2])
         for note in ("", "   ", "x" * 301):
             with self.subTest(length=len(note)):
-                response = self.post("coordinator", check.public_id, {"accepted": False, "note": note})
+                response = self.post("reviewer", check.public_id, {"accepted": False, "note": note})
                 self.assertEqual(response.status_code, 400, response.content)
                 self.assertIn("note", response.json()["error"]["fields"])
-        self.assertEqual(self.post("coordinator", check.public_id, {}).status_code, 400)
+        self.assertEqual(self.post("reviewer", check.public_id, {}).status_code, 400)
 
-        response = self.post("coordinator", check.public_id, {"accepted": False, "note": " The report is unsigned. "})
+        response = self.post("reviewer", check.public_id, {"accepted": False, "note": " The report is unsigned. "})
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(
             (response.json()["state"], response.json()["note"]), ("changes_requested", "The report is unsigned.")
@@ -514,13 +514,12 @@ class CheckReviewApiTests(TestCase):
         self.assertEqual(self.post("director", check.public_id, {"accepted": True}).status_code, 404)
 
     def test_a_role_without_review_gets_403_on_a_visible_check(self):
-        from access.services import revoke_permission
-
+        # The competition manager sees the venue's readiness but does not review it: that is
+        # READINESS_REVIEWER's (D-058), which the director also holds.
         check = self.submitted(SHARED[8])
-        revoke_permission("competition_director", "readiness.review")
-        response = self.post("director", check.public_id, {"accepted": True})
+        response = self.post("coordinator", check.public_id, {"accepted": True})
         self.assertEqual((response.status_code, response.json()["error"]["code"]), (403, "permission_denied"))
-        self.assertEqual(self.post("coordinator", check.public_id, {"accepted": True}).status_code, 200)
+        self.assertEqual(self.post("director", check.public_id, {"accepted": True}).status_code, 200)
 
 
 class ReadinessSetupApiTests(TestCase):

@@ -732,7 +732,10 @@ export interface TeamMember {
   email: string
   /** What they do, in the organization's words ("Venue and logistics"); optional. */
   title: string | null
+  /** The primary role. */
   role: TeamRole
+  /** Every role held, primary first (a member may hold several, D-058). */
+  roles: TeamRole[]
   /** The permission group the role belongs to; null when it has none. */
   group: { id: string; name: string } | null
   /** Regions their grants cover; empty means every region. */
