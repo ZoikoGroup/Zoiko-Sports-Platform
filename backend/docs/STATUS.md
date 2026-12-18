@@ -135,23 +135,23 @@ becomes fully live.
 
 **Steps**
 
-| # | Step | Work packages | → page | Decisions | Also needs |
-|---|---|---|---|---|---|
-| 1 | Scope clean-up and contract baseline | Remove the D-061 routes and actions (server blocks them too); first slice of P11.7 (pinned OpenAPI, compatibility check); Event-Day event list on `GET /api/v1/events/` | Sidebar matches Phase 1 | D-060, D-061 | — |
-| 2 | Roles and identity | P12.3: Doc 08's 11 roles with the role migration, 72-hour invitations (resend revokes), Individual account-only, separation of duties, step-up for privileged grants, scoped grants; fixes S8 | **Team & Access** (full) | D-058, D-062 | — |
-| 3 | Reference data and the competition model | P5.1 (24 sports, ISO/M49, US/CA), P5.2 (no Edition; actual start and end; reference venues, clubs and teams), P5.3 lifecycles and event-lead commands, P5.4 edits and cancellation, P5.7 screen endpoint | **Competitions & Events** | D-055, D-057 | — |
-| 4 | Participation and linking | P5.4 participation, P5.5 participation as the second gate; the three-party link workflow | **Participating Organizations** | D-058 | — |
-| 5 | Readiness to Doc 03 | P12.15 (6 states and a result, not applicable, request lifecycle), P12.12 versioned templates and the 4 pilot checks, P12.9 queue hygiene (terminal + 24 h) | **Venues & Readiness** (full) | D-056 | — |
-| 6 | Fixtures & Schedule | P6.1–P6.5 fixtures, revisions, approvals, conflict checks (15-min buffer), publication guard; P6.6 venue confirmation and club consultation | **Fixtures & Schedule** | D-056 | — |
-| 7 | Notification policy | P7.5: the D-059 trigger table, receipt deadlines and reminders, preferences; SES adapter with sending off | Bell (full) | D-059 | IT: SES domain before sending is switched on |
-| 8 | Action Center | P8.1–P8.5 work items, sources, priorities, sort, escalation; P12.14 overdue readiness | **Action Center**, sidebar badge | D-057 | — |
-| 9 | Overview and search | P9.1–P9.3 counters K01–K05, Overview screen endpoint, global search | **Overview**, top-bar search | D-057 | — |
-| 10 | Event-Day Coordination | P12.2 sessions, milestones, exceptions, duty roster, response targets | **Event-Day Coordination** | D-057 | — |
-| 11 | Venue and Club workspaces | P12.5 on top of P6.6 | Venue and Club workspaces | D-056, D-058 | — |
-| 12 | Reports and Settings | P12.4 R01–R03 and CSV exports, P12.7 essential Settings | **Reports**, **Settings** | D-057, D-061 | — |
-| 13 | Staff console, files and retention | P12.6 staff realm with MFA (fixes S4), P12.8 S3 + GuardDuty evidence files (switch off), P11.9 retention, holds and purge (no live deletion) | Staff console; evidence upload | D-058, D-060 | Legal: signed retention periods; IT/Security: AWS region and contracts |
-| 14 | Live updates and performance | P10 shared cache, conditional requests, server push (≤ 10 s), performance pass (fixes S2) | All pages live | D-060 | — |
-| 15 | Production readiness and the pilot | P11.1 security review and pen test, P11.2 load tests, P11.3–P11.6 AWS us-west-2, recovery, monitoring, database roles (S3, S5, S6), P11.7 contract freeze, P11.8 rehearsal and GO / NO-GO | Pilot | D-060 | AWS account and budget; pen-test provider; real pilot parties (C09) |
+| # | Step | Owner | Work packages | → page | Decisions | Also needs |
+|---|---|---|---|---|---|---|
+| 1 | Scope clean-up and contract baseline | B | Remove the D-061 routes and actions (server blocks them too); first slice of P11.7 (pinned OpenAPI, compatibility check); Event-Day event list on `GET /api/v1/events/` | Sidebar matches Phase 1 | D-060, D-061 | — |
+| 2 | Roles and identity | B | P12.3: Doc 08's 11 roles with the role migration, 72-hour invitations (resend revokes), Individual account-only, separation of duties, step-up for privileged grants, scoped grants; fixes S8 | **Team & Access** (full) | D-058, D-062 | — |
+| 3 | Reference data and the competition model | A | P5.1 (24 sports, ISO/M49, US/CA), P5.2 (no Edition; actual start and end; reference venues, clubs and teams), P5.3 lifecycles and event-lead commands, P5.4 edits and cancellation, P5.7 screen endpoint | **Competitions & Events** | D-055, D-057 | — |
+| 4 | Participation and linking | A | P5.4 participation, P5.5 participation as the second gate; the three-party link workflow | **Participating Organizations** | D-058 | — |
+| 5 | Readiness to Doc 03 | A | P12.15 (6 states and a result, not applicable, request lifecycle), P12.12 versioned templates and the 4 pilot checks, P12.9 queue hygiene (terminal + 24 h) | **Venues & Readiness** (full) | D-056 | — |
+| 6 | Fixtures & Schedule | A | P6.1–P6.5 fixtures, revisions, approvals, conflict checks (15-min buffer), publication guard; P6.6 venue confirmation and club consultation | **Fixtures & Schedule** | D-056 | — |
+| 7 | Notification policy | B | P7.5: the D-059 trigger table, receipt deadlines and reminders, preferences; SES adapter with sending off | Bell (full) | D-059 | IT: SES domain before sending is switched on |
+| 8 | Action Center | B | P8.1–P8.5 work items, sources, priorities, sort, escalation; P12.14 overdue readiness | **Action Center**, sidebar badge | D-057 | — |
+| 9 | Overview and search | B | P9.1–P9.3 counters K01–K05, Overview screen endpoint, global search | **Overview**, top-bar search | D-057 | — |
+| 10 | Event-Day Coordination | A | P12.2 sessions, milestones, exceptions, duty roster, response targets | **Event-Day Coordination** | D-057 | — |
+| 11 | Venue and Club workspaces | A | P12.5 on top of P6.6 | Venue and Club workspaces | D-056, D-058 | — |
+| 12 | Reports and Settings | B | P12.4 R01–R03 and CSV exports, P12.7 essential Settings | **Reports**, **Settings** | D-057, D-061 | — |
+| 13 | Staff console, files and retention | B (P12.8: A) | P12.6 staff realm with MFA (fixes S4), P12.8 S3 + GuardDuty evidence files (switch off), P11.9 retention, holds and purge (no live deletion) | Staff console; evidence upload | D-058, D-060 | Legal: signed retention periods; IT/Security: AWS region and contracts |
+| 14 | Live updates and performance | B | P10 shared cache, conditional requests, server push (≤ 10 s), performance pass (fixes S2) | All pages live | D-060 | — |
+| 15 | Production readiness and the pilot | A + B | P11.1 security review and pen test, P11.2 load tests, P11.3–P11.6 AWS us-west-2, recovery, monitoring, database roles (S3, S5, S6), P11.7 contract freeze, P11.8 rehearsal and GO / NO-GO | Pilot | D-060 | AWS account and budget; pen-test provider; real pilot parties (C09) |
 
 Steps 1–12 need nothing from outside engineering. Steps 13–15 can be built on synthetic data,
 with the switches off, while the owners supply their evidence.
@@ -164,14 +164,50 @@ Media are deferred to a later phase.
 
 ## Who is doing what
 
-One backend developer owns both tracks of D-034 (domain A and platform B) and follows the
-single sequence above. Add a line here if a second developer joins.
+Two backend developers split the D-063 order by the tracks of D-034 (updated 2026-12-18), so
+both work at once without waiting on each other. The "Owner" column of the steps table and of
+every phase file shows the split.
 
-- **Backend developer (A + B):** Done: Stage 1 (PR #12) and the Vite fix (PR #13), decisions
-  recorded (D-055 to D-063, 2026-12-18) · Now: waiting for the project lead to approve D-063 and
-  give the go-ahead · Next: step 1 (scope clean-up and contract baseline), then step 2 (roles) ·
-  Blocked: nothing for steps 1–12
+- **Developer A** (branch `vivekkumar`): the domain chain on the existing code: competitions →
+  participation → readiness → fixtures → event day → venue and club workspaces → evidence files;
+  the security half of P11.
+- **Developer B** (second developer; own branch, name to add): roles, the scope clean-up and
+  self-contained platform modules: notifications policy, Action Center, Overview and search,
+  Settings, Reports, staff console, retention, live updates; the infrastructure half of P11.
 
+| Wave | Developer A | Developer B |
+|---|---|---|
+| 1 | Step 3: P5.1, P5.2, P5.3, P5.4 edits, P5.7 | Step 1 (scope clean-up, first slice of P11.7, Event-Day event list), then step 2 (P12.3 roles) |
+| 2 | Step 4: P5.4 participation, P5.5; then step 5: P12.15, P12.12, P12.9 | Step 7: P7.5; then step 8: P8.1–P8.5, P12.14 (readiness and invitation sources first) |
+| 3 | Step 6: P6.1–P6.6 | Step 9: P9.1–P9.3; then P12.7 Settings |
+| 4 | Step 10: P12.2; then step 11: P12.5 | Fixture triggers into P7.5, P8 and P9; P12.4 Reports; P12.6 staff console; P11.9 retention |
+| 5 | P12.8 evidence files | Step 14: P10.1–P10.4 |
+| 6 | P11.1 security review, P11.7 contract freeze, P11.8 rehearsal (with B) | P11.2 load tests, P11.3 recovery, P11.4 monitoring, P11.5 environments, P11.6 database roles, P11.8 (with A) |
+
+**Hand-offs**
+
+| When | From → to | What |
+|---|---|---|
+| Wave 1, B's first pull request | B → A | Doc 08's role catalogue and the 7 → 11 role mapping (D-062); A's P5 permissions use the new role codes, so this merges first |
+| End of wave 1 | A → B | Event lifecycle events and actual end (P5.3) for notifications and the Action Center |
+| End of wave 3 | A → B | Fixture events (change requested, approved, published) for P7.5, P8 and P9 |
+| End of wave 4 | A → B | The closed event-day session (P12.2) for the R03 report |
+
+**Working rules**
+1. One branch per developer; one pull request series per step; each reviews the other's pull
+   requests (the independent review of C05).
+2. Shared files: `openapi.yaml`, the permission matrix, `contracts/events.md`, phase files and this
+   page. Update from `main` before a pull request, then regenerate `openapi.yaml` and run
+   `check_tracker --write`.
+3. Each developer writes migrations only in the modules they own; a change to the other's module
+   goes through its owner.
+4. Each step starts on the project lead's go-ahead.
+
+**Now**
+- **Developer A:** Done: Stage 1 (PR #12), Vite fix (PR #13), decisions D-055 to D-063 (`c06c1e4`)
+  · Next: step 3 (competition model) on the go-ahead.
+- **Developer B:** Next: step 1, then step 2 (roles) on the go-ahead.
+- Blocked: nothing for steps 1–12.
 ## Waiting on people outside the code
 
 The company decisions are answered (D-055 to D-061). What is still due, by owner:

@@ -8,6 +8,8 @@
 
 **Layer:** L6. **One module per pull-request series**: each needs its own decisions.
 
+**Owners (two developers, D-034 updated 2026-12-18):** Developer A: P12.2, P12.5, P12.8, P12.9, P12.12, P12.15 (readiness, event day, workspaces, files). Developer B: P12.3, P12.4, P12.6, P12.7, P12.14 (roles, reports, staff console, settings, overdue events). Waves and hand-offs: [STATUS.md](../STATUS.md), "Who is doing what".
+
 **Entry criteria:** each module's step in the D-063 order ([STATUS.md](../STATUS.md)): P12.3 step 2; P12.15, P12.12 and P12.9 step 5; P12.14 step 8; P12.2 step 10; P12.5 step 11; P12.4 and P12.7 step 12; P12.6 and P12.8 step 13. Every decision they need is answered (D-056 to D-061).
 
 **Specified by:**
@@ -30,18 +32,18 @@ Content & Resources, Sponsorships & Partners, Documents and Help. C13 removed th
 |---|---|---|---|---|---|
 | P12.1 | Venue readiness: checklists, evidence records, update requests, Venues & Readiness page | ✅ Done | A | P5, P8 (built ahead on D-047) | PR #7 |
 | P12.2 | Event-day exceptions | ⬜ Pending | A | P5, P8 | |
-| P12.3 | Participating Organizations and Team & Access (self-service invitations) | ⬜ Pending | A | P3, P5 | |
+| P12.3 | Participating Organizations and Team & Access (self-service invitations) | ⬜ Pending | B | P3, P5 | |
 | P12.4 | Reports and audit exports | ⬜ Pending | B | P3.7, P9 | |
 | P12.5 | Venue and Club & Team workspaces | ⬜ Pending | A | P5–P8 | |
-| P12.6 | Internal Administration (staff console) | ⬜ Pending | A | P3 | |
-| P12.7 | Settings (B), Documents (A) and Help (B) | ⬜ Pending | A + B | P3; Documents needs P12.8 storage | |
+| P12.6 | Internal Administration (staff console) | ⬜ Pending | B | P3 | |
+| P12.7 | Settings (B), Documents (A) and Help (B) | ⬜ Pending | B | P3; Documents needs P12.8 storage | |
 | P12.8 | Evidence files: upload, storage and malware scanning | ⬜ Pending | A | P12.1, GI3 | |
 | P12.9 | Readiness queue hygiene: finished events leave the queue; rate limit on update requests | ⬜ Pending | A | P12.1, P5.3; D-056 | |
 | P12.10 | Organizer reviews readiness checks (accept / request changes) from the page | ✅ Done | A | P12.1 | PR #10 |
 | P12.11 | Venue access to its own readiness and to the organizer's update requests | ✅ Done | A | P12.1; C06 (built ahead on D-050; C06 answered by D-056) | PR #10 |
 | P12.12 | Readiness checklist set-up for an event's venue | 👀 In review | A | P12.1, P5.6; D-056 (built ahead on D-049) | PR #10 (merged; versioned templates from D-056 still to build) |
 | P12.13 | Readiness detail endpoint and a capped queue (scale) | ✅ Done | A | P12.1 | PR #10 (built), PR #12 (targets proven) |
-| P12.14 | Overdue readiness checks publish an event (Action Centre, notifications) | ⬜ Pending | A | P12.1, P8.1 | |
+| P12.14 | Overdue readiness checks publish an event (Action Centre, notifications) | ⬜ Pending | B | P12.1, P8.1 | |
 | P12.15 | Readiness model aligned with Doc 03: check states and results, not-applicable, request lifecycle, checklist versions | ⬜ Pending | A | P12.10, P12.11; D-056 | |
 | P12.16 | Team & Access, first slice: the team screen, self-service invitations, role changes and ending access (D-053) | ✅ Done | A | P3, P4.6; C03 (built ahead on D-053; C03 answered by D-058) | PR #12 |
 

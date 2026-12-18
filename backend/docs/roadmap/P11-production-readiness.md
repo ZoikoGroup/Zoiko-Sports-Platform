@@ -6,7 +6,7 @@
 
 **Objective:** ready for a controlled live pilot.
 
-**Layer:** L6. **Tracks:** security half (A), infrastructure half (B). Preparation (infrastructure code, monitoring dashboards, restore-drill and load-test scripts, runbooks) can start earlier; the phase is accepted only after P10.
+**Layer:** L6. **Tracks:** security half (A: P11.1, P11.7 freeze, P11.8 with B), infrastructure half (B: P11.2–P11.6, P11.9, P11.7's first slice in step 1). Preparation (infrastructure code, monitoring dashboards, restore-drill and load-test scripts, runbooks) can start earlier; the phase is accepted only after P10.
 
 **Entry criteria:** P1–P10 merged.
 
@@ -49,7 +49,7 @@ Older sources: ARCH §8/§9.5; FSD T19, T20, T29, T35, T36.
 | P11.4 | Full monitoring: tracing, metrics, error tracking, alerts (outbox lag, dead letters) | ⬜ Pending | B | P4 | |
 | P11.5 | Staging and production; zero-downtime migrations, rollback, runbooks, manual fallback | ⬜ Pending | B | C10 | |
 | P11.6 | Production database roles: a migration owner and an application role that cannot drop the audit trigger or truncate tables | ⬜ Pending | B | C10 | |
-| P11.7 | API contract freeze: pinned OpenAPI artifact, semantic review, compatibility check in CI | ⬜ Pending | A | P5–P10; C04 | |
+| P11.7 | API contract freeze: pinned OpenAPI artifact, semantic review, compatibility check in CI | ⬜ Pending | B (first slice, step 1), then A (freeze) | P5–P10; C04 | |
 | P11.8 | Pilot rehearsal and release evidence: the 8-step journey on staging; GO / NO-GO record | ⬜ Pending | A + B | P11.1–P11.7, P11.9; C09 | |
 | P11.9 | Retention by record class, legal holds and scheduled purge (C11) | ⬜ Pending | B | P4, P12.8; D-060 | |
 
