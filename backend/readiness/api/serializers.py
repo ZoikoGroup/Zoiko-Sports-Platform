@@ -55,7 +55,7 @@ def detail(row: ReadinessRow) -> dict[str, Any]:
         "competition_id": event.competition.public_id,
         "competition": event.competition.name,
         "city": event.city,
-        "country": event.country,
+        "country": event.country_id,
         "region": event.region,
         "time_zone": event.time_zone,
         "starts_at": event.starts_at,

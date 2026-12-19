@@ -585,7 +585,7 @@ paths:
           type: string
           minLength: 1
           maxLength: 40
-        description: Sport code, e.g. ice_hockey.
+        description: Sport key, any case, e.g. ICE_HOCKEY.
       - in: query
         name: status
         schema:
@@ -816,8 +816,10 @@ paths:
       description: Schedules an event of one of the acting organization's competitions
         at a venue organization. Needs `event.create`; another organization's competition
         answers 404; a completed or cancelled competition answers 409 competition_closed.
-        The start is an instant with its UTC offset, plus the event's IANA time zone.
-        Audited; publishes `event.scheduled`. Send a new Idempotency-Key per submission.
+        The country is an ISO 3166-1 code of the reference data and sets the event's
+        region. The start is an instant with its UTC offset, plus the event's IANA
+        time zone. Audited; publishes `event.scheduled`. Send a new Idempotency-Key
+        per submission.
       summary: Schedule an event
       parameters:
       - in: header
@@ -2264,6 +2266,189 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: The Idempotency-Key was already used for a different request
             (idempotency_key_reused).
+  /api/v1/reference/countries/:
+    get:
+      operationId: reference_countries_list
+      description: ISO 3166-1 countries and areas by name, each with its UN M49 region,
+        sub-region and intermediate region, the workspace's operating region (derived,
+        never typed in) and the IANA zones listed for it. `enabled` marks live-creation
+        markets (the United States, D-055). A region selects records; it never grants
+        access. Retired codes only with `include_retired=true`.
+      summary: Countries and areas
+      parameters:
+      - in: query
+        name: include_retired
+        schema:
+          type: boolean
+          default: false
+        description: Also list retired codes (for showing old records).
+      tags:
+      - reference
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CountryList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/reference/countries/{code}/:
+    get:
+      operationId: reference_country_retrieve
+      description: 'One country by ISO 3166-1 alpha-2 code (any case), retired or
+        not, with its ISO 3166-2 subdivisions where imported (so far the United States:
+        states, the district and outlying areas). Unknown codes answer 404.'
+      summary: One country or area
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - reference
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CountryDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/reference/sports/:
+    get:
+      operationId: reference_sports_list
+      description: Doc 14's 24 sport keys with labels, aliases and participant model,
+        by label (D-055). `enabled` marks the pilot sports (BASKETBALL, SOCCER) that
+        a competition may be activated with. Retired keys only with `include_retired=true`.
+        Needs a signed-in workspace; no permission beyond that.
+      summary: Sports catalogue
+      parameters:
+      - in: query
+        name: include_retired
+        schema:
+          type: boolean
+          default: false
+        description: Also list retired codes (for showing old records).
+      tags:
+      - reference
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SportList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/reference/time-zones/:
+    get:
+      operationId: reference_time_zones_list
+      description: The canonical IANA zones the API accepts (Area/Location, plus UTC),
+        by name, each with the countries that list it; `country` keeps only that country's
+        zones, in IANA's order. A country is a selection aid, never a time zone. `version`
+        is the IANA release of the pinned tzdata.
+      summary: IANA time zones
+      parameters:
+      - in: query
+        name: country
+        schema:
+          type: string
+          minLength: 1
+          pattern: ^[A-Za-z]{2}$
+        description: Only the zones listed for this ISO 3166-1 alpha-2 country.
+      tags:
+      - reference
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeZoneList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
   /api/v1/venue-readiness/:
     post:
       operationId: venue_readiness_create
@@ -2821,6 +3006,16 @@ components:
       required:
       - as_of
       - notifications
+    CategoryEnum:
+      enum:
+      - state
+      - district
+      - outlying_area
+      type: string
+      description: |-
+        * `state` - State
+        * `district` - District
+        * `outlying_area` - Outlying area
     CheckCount:
       type: object
       properties:
@@ -2914,7 +3109,7 @@ components:
         sport:
           type: string
           readOnly: true
-          description: 'Sport code, e.g. football (reference list: P5.1).'
+          description: Sport key, e.g. SOCCER.
         status:
           allOf:
           - $ref: '#/components/schemas/CompetitionStatusEnum'
@@ -2963,8 +3158,8 @@ components:
         sport:
           type: string
           minLength: 1
-          description: 'Sport code: lower case letters, digits and underscores, e.g.
-            football or ice_hockey (the agreed sports list is company decision C02).'
+          description: A sport key from GET /api/v1/reference/sports/, e.g. SOCCER
+            or ICE_HOCKEY (any case). Retired or unknown keys are refused.
           maxLength: 40
       required:
       - name
@@ -3040,6 +3235,158 @@ components:
           maxLength: 64
       required:
       - context
+    Country:
+      type: object
+      properties:
+        code:
+          type: string
+          readOnly: true
+          description: ISO 3166-1 alpha-2, e.g. US.
+        alpha3:
+          type: string
+          readOnly: true
+        numeric:
+          type: string
+          readOnly: true
+          description: M49 / ISO 3166-1 numeric code, leading zeros kept.
+        name:
+          type: string
+          readOnly: true
+        region:
+          allOf:
+          - $ref: '#/components/schemas/RegionRef'
+          readOnly: true
+          nullable: true
+        sub_region:
+          allOf:
+          - $ref: '#/components/schemas/RegionRef'
+          readOnly: true
+          nullable: true
+        intermediate_region:
+          allOf:
+          - $ref: '#/components/schemas/RegionRef'
+          readOnly: true
+          nullable: true
+        operating_region:
+          description: The Organizer workspace's region, derived from M49; null where
+            M49 gives none.
+          nullable: true
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/RegionEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ReferenceStatusEnum'
+          readOnly: true
+        enabled:
+          type: boolean
+          readOnly: true
+          description: 'Enabled for live creation (D-055: US only).'
+        time_zones:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: IANA zones listed for the country (a selection aid).
+      required:
+      - alpha3
+      - code
+      - enabled
+      - intermediate_region
+      - name
+      - numeric
+      - operating_region
+      - region
+      - status
+      - sub_region
+      - time_zones
+    CountryDetail:
+      type: object
+      properties:
+        code:
+          type: string
+          readOnly: true
+          description: ISO 3166-1 alpha-2, e.g. US.
+        alpha3:
+          type: string
+          readOnly: true
+        numeric:
+          type: string
+          readOnly: true
+          description: M49 / ISO 3166-1 numeric code, leading zeros kept.
+        name:
+          type: string
+          readOnly: true
+        region:
+          allOf:
+          - $ref: '#/components/schemas/RegionRef'
+          readOnly: true
+          nullable: true
+        sub_region:
+          allOf:
+          - $ref: '#/components/schemas/RegionRef'
+          readOnly: true
+          nullable: true
+        intermediate_region:
+          allOf:
+          - $ref: '#/components/schemas/RegionRef'
+          readOnly: true
+          nullable: true
+        operating_region:
+          description: The Organizer workspace's region, derived from M49; null where
+            M49 gives none.
+          nullable: true
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/RegionEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ReferenceStatusEnum'
+          readOnly: true
+        enabled:
+          type: boolean
+          readOnly: true
+          description: 'Enabled for live creation (D-055: US only).'
+        time_zones:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: IANA zones listed for the country (a selection aid).
+        subdivisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Subdivision'
+          readOnly: true
+          description: Active ISO 3166-2 subdivisions; [] where none are imported.
+      required:
+      - alpha3
+      - code
+      - enabled
+      - intermediate_region
+      - name
+      - numeric
+      - operating_region
+      - region
+      - status
+      - sub_region
+      - subdivisions
+      - time_zones
+    CountryList:
+      type: object
+      properties:
+        version:
+          type: string
+          description: Version of the countries dataset (its retrieval date).
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Country'
+      required:
+      - results
+      - version
     EmailRequest:
       type: object
       properties:
@@ -3111,11 +3458,20 @@ components:
         country:
           type: string
           readOnly: true
-          description: ISO 3166-1 alpha-2, upper case.
+          description: ISO 3166-1 alpha-2 code.
         region:
           allOf:
           - $ref: '#/components/schemas/RegionEnum'
           readOnly: true
+          description: |-
+            Operating region, derived from the country.
+
+            * `north_america` - North America
+            * `south_america` - South America
+            * `europe` - Europe
+            * `africa` - Africa
+            * `asia` - Asia
+            * `oceania` - Oceania
         time_zone:
           type: string
           readOnly: true
@@ -3172,10 +3528,10 @@ components:
         country:
           type: string
           minLength: 1
-          description: ISO 3166-1 alpha-2 code, e.g. GB.
+          description: ISO 3166-1 alpha-2 code from GET /api/v1/reference/countries/,
+            e.g. US. The event's region is derived from it (a `region` sent by older
+            clients is ignored).
           maxLength: 2
-        region:
-          $ref: '#/components/schemas/RegionEnum'
         time_zone:
           type: string
           minLength: 1
@@ -3190,7 +3546,6 @@ components:
       - city
       - country
       - name
-      - region
       - starts_at
       - time_zone
       - venue_id
@@ -3537,6 +3892,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VenueOption'
+    ParticipantModelEnum:
+      enum:
+      - team
+      - individual
+      type: string
+      description: |-
+        * `team` - Team
+        * `individual` - Individual
     PasswordResetConfirmRequest:
       type: object
       properties:
@@ -3813,6 +4176,14 @@ components:
       - receipt_id
       - revision
       - role
+    ReferenceStatusEnum:
+      enum:
+      - active
+      - retired
+      type: string
+      description: |-
+        * `active` - Active
+        * `retired` - Retired
     Region:
       type: object
       properties:
@@ -3835,13 +4206,19 @@ components:
       - asia
       - oceania
       type: string
-      description: |-
-        * `north_america` - North America
-        * `south_america` - South America
-        * `europe` - Europe
-        * `africa` - Africa
-        * `asia` - Asia
-        * `oceania` - Oceania
+    RegionRef:
+      type: object
+      properties:
+        code:
+          type: string
+          readOnly: true
+          description: UN M49 code, leading zeros kept, e.g. 019.
+        name:
+          type: string
+          readOnly: true
+      required:
+      - code
+      - name
     RegisterRequest:
       type: object
       properties:
@@ -3990,6 +4367,59 @@ components:
       description: |-
         * `high` - high
         * `medium` - medium
+    Sport:
+      type: object
+      properties:
+        key:
+          type: string
+          readOnly: true
+          description: Stable key, e.g. SOCCER (Doc 14 §05).
+        label:
+          type: string
+          readOnly: true
+        aliases:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        participant_model:
+          allOf:
+          - $ref: '#/components/schemas/ParticipantModelEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ReferenceStatusEnum'
+          readOnly: true
+        enabled:
+          type: boolean
+          readOnly: true
+          description: 'Enabled for activation: the pilot sports (D-055). Others can
+            be chosen for drafts.'
+        effective_from:
+          type: string
+          format: date
+          readOnly: true
+      required:
+      - aliases
+      - effective_from
+      - enabled
+      - key
+      - label
+      - participant_model
+      - status
+    SportList:
+      type: object
+      properties:
+        version:
+          type: string
+          description: Version of the sports dataset, e.g. doc14-v1.0.
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Sport'
+      required:
+      - results
+      - version
     Status:
       type: object
       properties:
@@ -4008,6 +4438,24 @@ components:
         * `ready` - ready
         * `pending_review` - pending_review
         * `needs_attention` - needs_attention
+    Subdivision:
+      type: object
+      properties:
+        code:
+          type: string
+          readOnly: true
+          description: ISO 3166-2 code, e.g. US-CA.
+        name:
+          type: string
+          readOnly: true
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          readOnly: true
+      required:
+      - category
+      - code
+      - name
     SuggestedCheck:
       type: object
       properties:
@@ -4268,6 +4716,33 @@ components:
       - members
       - pending_invitations
       - reviews_due
+    TimeZone:
+      type: object
+      properties:
+        name:
+          type: string
+          description: IANA name, e.g. America/Los_Angeles.
+        countries:
+          type: array
+          items:
+            type: string
+          description: Countries that list the zone.
+      required:
+      - countries
+      - name
+    TimeZoneList:
+      type: object
+      properties:
+        version:
+          type: string
+          description: IANA release, e.g. 2026f.
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimeZone'
+      required:
+      - results
+      - version
     TokenRequest:
       type: object
       properties:

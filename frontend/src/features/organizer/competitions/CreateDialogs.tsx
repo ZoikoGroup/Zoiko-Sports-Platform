@@ -1,14 +1,64 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { describeError } from '../../../api/resource'
 import { organizerApi } from '../api/organizerApi'
-import type { CompetitionOption, CountryCode, NewCompetition, NewCompetitionEvent, SportId, VenueOption } from '../api/types'
+import type { CompetitionOption, NewCompetition, NewCompetitionEvent, ReferenceCountry, ReferenceSport, VenueOption } from '../api/types'
 import { Dialog } from '../components/Dialog'
 import { DialogFrame, Field } from '../components/FormDialog'
 import { useSubmission } from '../components/useSubmission'
-import { COUNTRIES } from '../countries'
-import { browserTimeZone, localStartToInstant, REGION_LABELS, SPORT_LABELS, timeZoneNames } from '../format'
+import { browserTimeZone, localStartToInstant, REGION_LABELS, timeZoneNames } from '../format'
 
-const SPORTS = Object.keys(SPORT_LABELS) as SportId[]
+const DEFAULT_COUNTRY = 'US'
+
+type Loaded<T> = { status: 'loading' } | ({ status: 'ready' } & T) | { status: 'failed'; message: string }
+
+/** Loads a form's choices from the server each time it opens; nothing is offered until they arrive. */
+function useChoices<T extends object>(open: boolean, load: (signal: AbortSignal) => Promise<T>, failed: string): Loaded<T> {
+  const [choices, setChoices] = useState<Loaded<T>>({ status: 'loading' })
+  useEffect(() => {
+    if (!open) return
+    const controller = new AbortController()
+    load(controller.signal)
+      .then((value) => setChoices({ status: 'ready', ...value }))
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted) setChoices({ status: 'failed', message: describeError(failure, failed) })
+      })
+    return () => {
+      controller.abort()
+      setChoices({ status: 'loading' })
+    }
+  }, [open, load, failed])
+  return choices
+}
+
+/** The pilot sports first (D-055), then the rest of Doc 14's catalogue, each by label. */
+function SportOptions({ sports }: { sports: ReferenceSport[] }) {
+  const groups = [
+    { label: 'Pilot sports', sports: sports.filter((s) => s.enabled) },
+    { label: 'Other sports', sports: sports.filter((s) => !s.enabled) },
+  ].filter((group) => group.sports.length > 0)
+  return (
+    <>
+      {groups.map((group) => (
+        <optgroup key={group.label} label={group.label}>
+          {group.sports.map((s) => (
+            <option key={s.key} value={s.key}>
+              {s.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  )
+}
+
+interface CompetitionChoices {
+  sports: ReferenceSport[]
+  countries: ReferenceCountry[]
+}
+
+const REFERENCE_FAILED = "We couldn't load the sports and countries. Close the form and try again."
+const loadCompetitionChoices = (signal: AbortSignal): Promise<CompetitionChoices> =>
+  Promise.all([organizerApi.sports(signal), organizerApi.countries(signal)]).then(([sports, countries]) => ({ sports, countries }))
 
 interface CreateCompetitionProps {
   open: boolean
@@ -19,16 +69,23 @@ interface CreateCompetitionProps {
 
 export function CreateCompetitionDialog({ open, onClose, onCreate }: CreateCompetitionProps) {
   const id = useId()
+  const choices = useChoices(open, loadCompetitionChoices, REFERENCE_FAILED)
+  const sports = choices.status === 'ready' ? choices.sports : []
+  const countries = choices.status === 'ready' ? choices.countries : []
+  const loading = choices.status === 'loading'
   const [name, setName] = useState('')
-  const [sport, setSport] = useState<SportId>('soccer')
-  const [country, setCountry] = useState<CountryCode>('US')
+  const [chosenSport, setSport] = useState('')
+  const [country, setCountry] = useState(DEFAULT_COUNTRY)
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const submission = useSubmission(onCreate, reset)
+  // Until one is chosen, the first pilot sport (the list shows them first).
+  const sport = chosenSport || (sports.find((s) => s.enabled) ?? sports[0])?.key || ''
 
   function reset() {
     setName('')
+    setSport('')
     setStart('')
     setEnd('')
     setErrors({})
@@ -38,6 +95,7 @@ export function CreateCompetitionDialog({ open, onClose, onCreate }: CreateCompe
     event.preventDefault()
     const next: Record<string, string> = {}
     if (!name.trim()) next.name = 'Enter a competition name.'
+    if (!sport) next.sport = 'Choose a sport.'
     if (!start) next.start = 'Choose a start date.'
     if (!end) next.end = 'Choose an end date.'
     else if (start && end < start) next.end = 'The end date must be on or after the start date.'
@@ -57,22 +115,28 @@ export function CreateCompetitionDialog({ open, onClose, onCreate }: CreateCompe
 
   return (
     <Dialog open={open} onClose={close} labelledBy={`${id}-title`}>
-      <DialogFrame titleId={`${id}-title`} title="Create Competition" onClose={close} onSubmit={submit} submitLabel="Create Competition" saving={submission.saving} error={submission.error}>
+      <DialogFrame
+        titleId={`${id}-title`}
+        title="Create Competition"
+        onClose={close}
+        onSubmit={submit}
+        submitLabel="Create Competition"
+        saving={submission.saving}
+        error={submission.error || (choices.status === 'failed' ? choices.message : '')}
+      >
         <Field id={`${id}-name`} label="Competition name" error={errors.name}>
           <input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? `${id}-name-error` : undefined} data-autofocus />
         </Field>
-        <Field id={`${id}-sport`} label="Sport">
-          <select id={`${id}-sport`} value={sport} onChange={(e) => setSport(e.target.value as SportId)}>
-            {SPORTS.map((s) => (
-              <option key={s} value={s}>
-                {SPORT_LABELS[s]}
-              </option>
-            ))}
+        <Field id={`${id}-sport`} label="Sport" error={errors.sport}>
+          <select id={`${id}-sport`} value={sport} onChange={(e) => setSport(e.target.value)} disabled={loading} aria-invalid={Boolean(errors.sport)} aria-describedby={errors.sport ? `${id}-sport-error` : undefined}>
+            {loading && <option value="">Loading sports…</option>}
+            <SportOptions sports={sports} />
           </select>
         </Field>
         <Field id={`${id}-country`} label="Country">
-          <select id={`${id}-country`} value={country} onChange={(e) => setCountry(e.target.value as CountryCode)}>
-            {COUNTRIES.map((c) => (
+          <select id={`${id}-country`} value={country} onChange={(e) => setCountry(e.target.value)} disabled={loading}>
+            {loading && <option value={country}>Loading countries…</option>}
+            {countries.map((c) => (
               <option key={c.code} value={c.code}>
                 {c.name}
               </option>
@@ -86,7 +150,7 @@ export function CreateCompetitionDialog({ open, onClose, onCreate }: CreateCompe
           <input id={`${id}-end`} type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} aria-invalid={Boolean(errors.end)} aria-describedby={errors.end ? `${id}-end-error` : undefined} />
         </Field>
         <p className="org-po-hint" data-testid="competition-saved-fields">
-          The name and sport are saved now. Country and dates are not saved yet: they wait for the company&apos;s decision on competition details.
+          The name and sport are saved now. Country and dates are not saved yet: they come with the competition details (backend P5.2).
         </p>
       </DialogFrame>
     </Dialog>
@@ -100,52 +164,42 @@ interface CreateEventProps {
   onCreate: (input: NewCompetitionEvent) => Promise<void>
 }
 
-type Choices =
-  | { status: 'loading' }
-  | { status: 'ready'; competitions: CompetitionOption[]; venues: VenueOption[] }
-  | { status: 'failed'; message: string }
-
-const CHOICES_FAILED = "We couldn't load the competitions and venues. Close the form and try again."
-const isListedCountry = (code: string | null): code is CountryCode => COUNTRIES.some((c) => c.code === code)
-
-/** The competitions and venues the form offers, loaded from the server each time it opens. */
-function useEventChoices(open: boolean): Choices {
-  const [choices, setChoices] = useState<Choices>({ status: 'loading' })
-  useEffect(() => {
-    if (!open) return
-    const controller = new AbortController()
-    Promise.all([organizerApi.competitionOptions(controller.signal), organizerApi.venueOptions(controller.signal)])
-      .then(([competitions, venues]) => setChoices({ status: 'ready', competitions, venues }))
-      .catch((failure: unknown) => {
-        if (!controller.signal.aborted) setChoices({ status: 'failed', message: describeError(failure, CHOICES_FAILED) })
-      })
-    return () => {
-      controller.abort()
-      setChoices({ status: 'loading' })
-    }
-  }, [open])
-  return choices
+interface EventChoices {
+  competitions: CompetitionOption[]
+  venues: VenueOption[]
+  countries: ReferenceCountry[]
 }
+
+const CHOICES_FAILED = "We couldn't load the competitions, venues and countries. Close the form and try again."
+const loadEventChoices = (signal: AbortSignal): Promise<EventChoices> =>
+  Promise.all([organizerApi.competitionOptions(signal), organizerApi.venueOptions(signal), organizerApi.countries(signal)]).then(
+    ([competitions, venues, countries]) => ({ competitions, venues, countries }),
+  )
 
 export function CreateEventDialog({ open, onClose, onCreate }: CreateEventProps) {
   const id = useId()
-  const choices = useEventChoices(open)
+  const choices = useChoices(open, loadEventChoices, CHOICES_FAILED)
   const competitions = choices.status === 'ready' ? choices.competitions : []
   const venues = choices.status === 'ready' ? choices.venues : []
+  const countries = choices.status === 'ready' ? choices.countries : []
   const [chosenCompetition, setChosenCompetition] = useState('')
   const [name, setName] = useState('')
   const [venueId, setVenueId] = useState('')
   const [city, setCity] = useState('')
-  const [country, setCountry] = useState<CountryCode>('US')
+  const [country, setCountry] = useState(DEFAULT_COUNTRY)
   const [timeZone, setTimeZone] = useState(browserTimeZone)
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const submission = useSubmission(onCreate, reset)
-  const zones = useMemo(() => timeZoneNames(), [])
+  const allZones = useMemo(() => timeZoneNames(), [])
   // Default to the first competition the server lists.
   const competition = competitions.find((c) => c.id === chosenCompetition) ?? competitions[0] ?? null
-  const region = COUNTRIES.find((c) => c.code === country)?.region ?? 'north-america'
+  const place = countries.find((c) => c.code === country) ?? null
+  // The region follows the country (UN M49, worked out by the server); it is never chosen.
+  const region = place?.region ?? null
+  const countryZones = place?.timeZones ?? []
+  const otherZones = allZones.filter((zone) => !countryZones.includes(zone))
 
   function reset() {
     setName('')
@@ -156,11 +210,18 @@ export function CreateEventDialog({ open, onClose, onCreate }: CreateEventProps)
     setErrors({})
   }
 
+  /** A new country offers its own zones first; the zone changes only if it isn't one of them. */
+  function chooseCountry(code: string) {
+    setCountry(code)
+    const zones = countries.find((c) => c.code === code)?.timeZones ?? []
+    if (zones.length > 0 && !zones.includes(timeZone)) setTimeZone(zones[0])
+  }
+
   function chooseVenue(value: string) {
     setVenueId(value)
     // A venue that registered its country fills it in; it can still be changed.
     const venueCountry = venues.find((v) => v.id === value)?.country ?? null
-    if (isListedCountry(venueCountry)) setCountry(venueCountry)
+    if (venueCountry && countries.some((c) => c.code === venueCountry)) chooseCountry(venueCountry)
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -170,6 +231,7 @@ export function CreateEventDialog({ open, onClose, onCreate }: CreateEventProps)
     if (!name.trim()) next.name = 'Enter an event name.'
     if (!venueId) next.venue = 'Choose a venue.'
     if (!city.trim()) next.city = 'Enter the city.'
+    if (place && !region) next.country = "Events can't be scheduled here yet: this country or area has no UN M49 region."
     if (!date) next.date = 'Choose a date.'
     if (!time) next.time = 'Choose a start time.'
     const startsAt = date && time ? localStartToInstant(date, time, timeZone) : null
@@ -186,7 +248,6 @@ export function CreateEventDialog({ open, onClose, onCreate }: CreateEventProps)
       venueId,
       city: city.trim(),
       country,
-      region,
       timeZone,
       startsAt,
     })
@@ -203,6 +264,7 @@ export function CreateEventDialog({ open, onClose, onCreate }: CreateEventProps)
     'aria-describedby': errors[key] ? `${id}-${key}-error` : undefined,
   })
   const loading = choices.status === 'loading'
+  const zoneLabel = (zone: string) => zone.replace(/_/g, ' ')
 
   return (
     <Dialog open={open} onClose={close} labelledBy={`${id}-title`}>
@@ -242,9 +304,10 @@ export function CreateEventDialog({ open, onClose, onCreate }: CreateEventProps)
         <Field id={`${id}-city`} label="City" error={errors.city}>
           <input id={`${id}-city`} value={city} maxLength={100} onChange={(e) => setCity(e.target.value)} {...invalid('city')} />
         </Field>
-        <Field id={`${id}-country`} label="Country">
-          <select id={`${id}-country`} value={country} onChange={(e) => setCountry(e.target.value as CountryCode)}>
-            {COUNTRIES.map((c) => (
+        <Field id={`${id}-country`} label="Country" error={errors.country}>
+          <select id={`${id}-country`} value={country} onChange={(e) => chooseCountry(e.target.value)} disabled={loading} {...invalid('country')}>
+            {loading && <option value={country}>Loading countries…</option>}
+            {countries.map((c) => (
               <option key={c.code} value={c.code}>
                 {c.name}
               </option>
@@ -252,15 +315,26 @@ export function CreateEventDialog({ open, onClose, onCreate }: CreateEventProps)
           </select>
         </Field>
         <p className="org-po-hint" data-testid="event-region">
-          Region: {REGION_LABELS[region]}
+          Region: {loading ? '…' : region ? REGION_LABELS[region] : 'none (not in a UN M49 region)'}
         </p>
         <Field id={`${id}-zone`} label="Time zone">
           <select id={`${id}-zone`} value={timeZone} onChange={(e) => setTimeZone(e.target.value)}>
-            {zones.map((zone) => (
-              <option key={zone} value={zone}>
-                {zone.replace(/_/g, ' ')}
-              </option>
-            ))}
+            {countryZones.length > 0 && (
+              <optgroup label={`Time zones in ${place?.name ?? country}`}>
+                {countryZones.map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zoneLabel(zone)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label={countryZones.length > 0 ? 'Other time zones' : 'Time zones'}>
+              {otherZones.map((zone) => (
+                <option key={zone} value={zone}>
+                  {zoneLabel(zone)}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </Field>
         <Field id={`${id}-date`} label="Date" error={errors.date}>

@@ -201,7 +201,7 @@ class BoardTests(TestCase):
         self.assertTrue(all(a.time_zone == "America/Los_Angeles" for a in activity))
 
     def test_a_venue_sharing_nothing_is_pending_without_checks(self):
-        _, event = schedule(self.golden, name="Private Round", region="europe", time_zone="Europe/London")
+        _, event = schedule(self.golden, name="Private Round", country="GB", time_zone="Europe/London")
         services.open_readiness(event=event, checks=[CheckSpec("Internal only", shared=False)])
         rows = {row.record.event.name: row for row in self.board().rows}
         self.assertEqual((rows["Private Round"].status, rows["Private Round"].checks), ("pending_review", []))

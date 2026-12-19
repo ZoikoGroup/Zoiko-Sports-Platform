@@ -38,7 +38,7 @@ def visible_competitions(
     if q:
         competitions = competitions.filter(name__icontains=q)
     if sport:
-        competitions = competitions.filter(sport=sport)
+        competitions = competitions.filter(sport_id=sport.strip().upper())
     if status:
         competitions = competitions.filter(status=status)
     if region:

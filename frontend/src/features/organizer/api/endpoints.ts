@@ -10,7 +10,8 @@
  * reads `venues` (events, start times, readiness) until `eventDay` exists (backend P12.2), and
  * Participating Organizations lists the venues from `venues` until `participants` exists.
  * `createCompetition` and `createEvent` are connected (backend P5.6), and the Create Event form
- * reads its choices from `competitionOptions` and `venueOptions` (P5.8). The Competitions
+ * reads its choices from `competitionOptions` and `venueOptions` (P5.8). Both create forms offer
+ * the sports, countries and time zones of the reference data (`sports`, `countries`, P5.1). The Competitions
  * page's list waits for its screen endpoint (P5.7). `eventsByDate` (P5.8) lists the
  * organizer's events by local date; the Event-Day page connects to it next.
  * `readinessSetupOptions` and `setUpReadiness` give an upcoming event's venue its checklist (P12.12).
@@ -45,6 +46,9 @@ interface OrganizerEndpoints {
   createEvent: OperationFor<[competitionId: string]> | null
   competitionOptions: Operation | null
   venueOptions: Operation | null
+  /** Reference data the create forms offer: Doc 14's sports, ISO countries with their zones (backend P5.1). */
+  sports: Operation | null
+  countries: Operation | null
   /** The organizer's events whose local start date is in [from, to] (YYYY-MM-DD). */
   eventsByDate: OperationFor<[from: string, to: string]> | null
   // Fixtures & Schedule actions.
@@ -100,6 +104,8 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
   // The API's largest page (100): enough for a form's choices at pilot scale.
   competitionOptions: { method: 'GET', path: '/api/v1/competitions/?page_size=100' },
   venueOptions: { method: 'GET', path: '/api/v1/events/venue-options/?page_size=100' },
+  sports: { method: 'GET', path: '/api/v1/reference/sports/' },
+  countries: { method: 'GET', path: '/api/v1/reference/countries/' },
   eventsByDate: (from, to) => ({
     method: 'GET',
     path: `/api/v1/events/?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&page_size=100`,

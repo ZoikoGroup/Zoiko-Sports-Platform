@@ -92,6 +92,7 @@ INSTALLED_APPS = [
     "organizations",
     "outbox",
     "activity",
+    "reference",
     "competitions",
     "readiness",
     "notifications",
@@ -308,6 +309,9 @@ SPECTACULAR_SETTINGS = {
         "TeamEntryKindEnum": "organizations.api.serializers.TEAM_ENTRY_KINDS",
         "TeamEntryStatusEnum": "organizations.api.serializers.TEAM_STATUSES",
         "TeamMemberStatusEnum": "workspaces.organizer.team_access.MEMBER_STATUSES",
+        # Reference data (P5.1): a code's status; the operating region is the competitions' Region.
+        "ReferenceStatusEnum": "reference.models.Status",
+        "RegionEnum": "competitions.models.Region",
     },
 }
 

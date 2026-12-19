@@ -19,14 +19,15 @@ class CompetitionInputSerializer(serializers.Serializer):
     sport = serializers.CharField(
         max_length=40,
         help_text=(
-            "Sport code: lower case letters, digits and underscores, e.g. football or ice_hockey "
-            "(the agreed sports list is company decision C02)."
+            "A sport key from GET /api/v1/reference/sports/, e.g. SOCCER or ICE_HOCKEY (any case). "
+            "Retired or unknown keys are refused."
         ),
     )
 
 
 class CompetitionSerializer(serializers.ModelSerializer):
     id = serializers.UUIDField(source="public_id", read_only=True)
+    sport = serializers.CharField(source="sport_id", read_only=True, help_text="Sport key, e.g. SOCCER.")
     event_count = serializers.IntegerField(read_only=True, help_text="How many events the competition has.")
     first_event_at = AwareDateTimeField(
         read_only=True, allow_null=True, help_text="Start of its earliest event (UTC); null without events."
@@ -53,7 +54,7 @@ class CompetitionSerializer(serializers.ModelSerializer):
 
 class CompetitionFilters(serializers.Serializer):
     q = SearchQueryField(help_text="Part of the competition name, any case.")
-    sport = serializers.CharField(required=False, max_length=40, help_text="Sport code, e.g. ice_hockey.")
+    sport = serializers.CharField(required=False, max_length=40, help_text="Sport key, any case, e.g. ICE_HOCKEY.")
     status = serializers.ChoiceField(choices=CompetitionStatus.choices, required=False)
     region = serializers.ChoiceField(
         choices=Region.choices, required=False, help_text="Competitions with at least one event in this region."
@@ -66,8 +67,13 @@ class EventInputSerializer(serializers.Serializer):
         help_text="The hosting venue organization (an active organization of kind venue; see GET /api/v1/events/venue-options/)."
     )
     city = serializers.CharField(max_length=100)
-    country = serializers.CharField(max_length=2, help_text="ISO 3166-1 alpha-2 code, e.g. GB.")
-    region = serializers.ChoiceField(choices=Region.choices)
+    country = serializers.CharField(
+        max_length=2,
+        help_text=(
+            "ISO 3166-1 alpha-2 code from GET /api/v1/reference/countries/, e.g. US. The event's region is "
+            "derived from it (a `region` sent by older clients is ignored)."
+        ),
+    )
     time_zone = TimeZoneField(help_text="The event's IANA time zone, e.g. America/Los_Angeles.")
     starts_at = AwareDateTimeField()
 
@@ -78,6 +84,10 @@ class EventSerializer(serializers.ModelSerializer):
     competition = serializers.CharField(source="competition.name", read_only=True, help_text="The competition's name.")
     venue_id = serializers.UUIDField(source="venue.public_id", read_only=True)
     venue = serializers.CharField(source="venue.name", read_only=True)
+    country = serializers.CharField(source="country_id", read_only=True, help_text="ISO 3166-1 alpha-2 code.")
+    region = serializers.ChoiceField(
+        choices=Region.choices, read_only=True, help_text="Operating region, derived from the country."
+    )
     starts_at = AwareDateTimeField(read_only=True)
 
     class Meta:

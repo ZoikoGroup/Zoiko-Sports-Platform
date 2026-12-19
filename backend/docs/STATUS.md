@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-18:
+Updated 2026-12-19:
 - `main` = `cc2b579`: PR #9 (P12.1 refinements, P5.6, P5.8, security fixes S1, S7, S9), PR #10
   (P12.10–P12.13), PR #12 (P4.6, P12.16 Team & Access, schema audit, P12.13 proof, **P7.1–P7.4
   notifications**) and **PR #13** (docs matched to main; Vite 8.4.4 for the critical `npm audit`
@@ -9,7 +9,10 @@ Updated 2026-12-18:
   D-055 to D-061, with engineering defaults for the gaps in D-062 (🟡) and a new implementation
   order in D-063 (📝, for the project lead's approval). They supersede D-024, D-026, D-039, D-047,
   D-049 and D-053. Formal ratification and some owner evidence are still due (table at the end).
-- The next step starts on the project lead's go-ahead.
+- **2026-12-19, step 3 started (Developer A): P5.1 reference data is built and in review** on branch
+  `vivekkumar` (new `reference` module: 24 sports, 249 countries, UN M49 regions, US subdivisions,
+  IANA zones, versioned imports, 4 read endpoints; competition sport and event country are now
+  reference keys and the event region is derived). It is in PR #14.
 - Evidence: see "Latest evidence" at the end of this page.
 
 ## In one paragraph
@@ -47,7 +50,7 @@ module in the D-063 order; each step starts on the project lead's go-ahead.
 | Domain features (P5, P6, P12) | 7 done + 3 started of 30 = **about 28%** | P05, P06, P12 phase files |
 | Platform services (P7 notifications, P8 Action Centre, P9 Overview and search, P10 live updates) | 4 of 17 = **24%** (P7.1–P7.4; P7.5 next in step 7, D-059) | P07–P10 phase files |
 | Production readiness (P11) | 0 of 9 = **0%** (Docker stack is the interim staging, D-021) | [roadmap/P11-production-readiness.md](roadmap/P11-production-readiness.md) |
-| Frontend data connections | **17 of 34** Organizer `endpoints.ts` entries (50%); the Venue workspace's 3 calls all connected | `frontend/src/features/organizer/api/endpoints.ts`, `frontend/src/features/venue/api.ts` |
+| Frontend data connections | **19 of 36** Organizer `endpoints.ts` entries (53%; `sports` and `countries` added with P5.1); the Venue workspace's 3 calls all connected | `frontend/src/features/organizer/api/endpoints.ts`, `frontend/src/features/venue/api.ts` |
 | Close-out documents with any backend | 5 of 16 partly (01, 03, 08, 09, 14); none complete | [specifications.md](specifications.md) |
 
 The foundation is nearly finished, so the 52% overstates what a user can do: by visible
@@ -64,7 +67,7 @@ work done.
 | Identity | Sign-in, registration, email verification, password reset, sessions, workspace choice and switching, invitations (operator-created; self-service for organizers on Team & Access), role changes and ending access (P12.16, D-053) | Federated sign-in (listed, not connected; customer SSO deferred, D-060) | The 11 roles, scoped grants, step-up (P12.3, D-058); staff MFA (P12.6) |
 | Access and audit | Roles and permissions as data, deny by default, permission matrix, append-only audit | 7 seed roles (Doc 08's 11 decided, D-058; migration in step 2) | Participation as the second gate (P5.5); staff realm (P12.6) |
 | Events between modules | Outbox, worker, retries, dead letters, event catalogue, activity feed; notifications as a consumer: notices, inbox, read versus acknowledged, unread badge, the bell (P7.1–P7.4, D-054) | Email copies built but off until IT's SES gate (`NOTIFICATIONS_EMAIL_ENABLED`, D-059) | Reminders and preferences (P7.5, D-059); fixture triggers (P6.1); work items, counters as consumers (P8–P9) |
-| Competitions | `Competition`, `Event`; list, filter, details and create both over HTTP; events by local date; venue choices; both create forms connected (P5.6, P5.8) | P5.2, P5.4 (🔄) | Reference data (P5.1), lifecycle (P5.3), participation (P5.5), screen endpoint (P5.7), edits and cancellation |
+| Competitions | `Competition`, `Event`; list, filter, details and create both over HTTP; events by local date; venue choices; both create forms connected (P5.6, P5.8) | P5.2, P5.4 (🔄); reference data (P5.1, 👀 in review) | Lifecycle (P5.3), participation (P5.5), screen endpoint (P5.7), edits and cancellation |
 | Fixtures | — | — | All of P6 |
 | Readiness | Organizer view, update requests (P12.1); organizer review (P12.10); venue side: own checklist and evidence (P12.11, D-050); server filters and capped queue, proven at 500 pairs (P12.13) | Checklist set-up from a provisional item list (P12.12, D-049; D-056 templates in step 5) | Queue hygiene (P12.9), overdue events (P12.14), Doc 03 model (P12.15), files (P12.8) |
 | Other modules | — | Venue workspace: Venue Readiness page only (P12.11) | Event day (P12.2), reports (P12.4), rest of the venue workspace and the club workspace (P12.5), staff console (P12.6), settings (P12.7) |

@@ -134,7 +134,7 @@ def _venue(row: readiness.ReadinessRow) -> dict[str, Any]:
         "competition_id": competition.public_id,
         "competition": competition.name,
         "city": event.city,
-        "country": event.country,
+        "country": event.country_id,
         "region": event.region,
         "time_zone": event.time_zone,
         "starts_at": event.starts_at,

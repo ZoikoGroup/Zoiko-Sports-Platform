@@ -61,6 +61,11 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
     "api/v1/competitions/<uuid:competition_id>/events/": [("get", "competition.view"), ("post", "event.create")],
     "api/v1/events/": [("get", "competition.view")],
     "api/v1/events/venue-options/": [("get", "event.create")],
+    # Reference data (P5.1): no organization owns it; any signed-in workspace may read it.
+    "api/v1/reference/sports/": [("get", "context")],
+    "api/v1/reference/countries/": [("get", "context")],
+    "api/v1/reference/countries/<str:code>/": [("get", "context")],
+    "api/v1/reference/time-zones/": [("get", "context")],
     "api/v1/health/live/": [("get", "public")],
     "api/v1/health/ready/": [("get", "public")],
     "api/v1/schema/": [("get", "public")],
@@ -70,6 +75,7 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
 CONDITIONAL = {"api/v1/schema/"}
 SAMPLE_PATHS = {
     "<str:provider>": "google",
+    "<str:code>": "US",
     "<uuid:readiness_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:competition_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:check_id>": "00000000-0000-4000-8000-000000000000",

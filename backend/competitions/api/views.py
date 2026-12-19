@@ -154,9 +154,9 @@ class CompetitionEventListCreateView(APIView):
         description=(
             "Schedules an event of one of the acting organization's competitions at a venue organization. "
             "Needs `event.create`; another organization's competition answers 404; a completed or cancelled "
-            "competition answers 409 competition_closed. The start is an instant with its UTC offset, plus "
-            "the event's IANA time zone. Audited; publishes `event.scheduled`. Send a new Idempotency-Key per "
-            "submission."
+            "competition answers 409 competition_closed. The country is an ISO 3166-1 code of the reference "
+            "data and sets the event's region. The start is an instant with its UTC offset, plus the event's "
+            "IANA time zone. Audited; publishes `event.scheduled`. Send a new Idempotency-Key per submission."
         ),
         request=EventInputSerializer,
         parameters=[IDEMPOTENCY_KEY_PARAMETER],
@@ -184,7 +184,6 @@ class CompetitionEventListCreateView(APIView):
             venue=venue,
             city=data["city"],
             country=data["country"],
-            region=data["region"],
             time_zone=data["time_zone"],
             starts_at=data["starts_at"],
             actor=request.user,
