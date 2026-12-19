@@ -2,11 +2,11 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P11 | ⬜ Pending | A + B | P1–P10 | C04, C09, C10, C11, C12 (was GI5, SLOs, D09) | Controlled live pilot (gates G3/G4) |
+| P11 | ⬜ Pending | A + B | P1–P10 | C04, C09, C10, C11, C12 (answered: D-060) | Controlled live pilot (gates G3/G4) |
 
 **Objective:** ready for a controlled live pilot.
 
-**Layer:** L6. **Tracks:** security half (A), infrastructure half (B). Preparation (infrastructure code, monitoring dashboards, restore-drill and load-test scripts, runbooks) can start earlier; the phase is accepted only after P10.
+**Layer:** L6. **Tracks:** security half (A: P11.1, P11.7 freeze, P11.8 with B), infrastructure half (B: P11.2–P11.6, P11.9, P11.7's first slice in step 1). Preparation (infrastructure code, monitoring dashboards, restore-drill and load-test scripts, runbooks) can start earlier; the phase is accepted only after P10.
 
 **Entry criteria:** P1–P10 merged.
 
@@ -20,16 +20,15 @@
 
 Older sources: ARCH §8/§9.5; FSD T19, T20, T29, T35, T36.
 
-**Company decisions needed:**
-- **C10 (IT + Leadership):** provider, region, budget and recovery targets.
-  - Doc 15 proposes AWS: ECS Fargate, an application load balancer with a firewall, RDS PostgreSQL 16 Multi-AZ, Secrets Manager and KMS, and Terraform.
-  - Region: us-east-1 for a US pilot, eu-west-2 for a UK pilot.
-- **C11 (Legal + Security):** privacy and data map, retention, data location, and an independent penetration test.
-- **C09 (Leadership):** the pilot's real organizations, people, dates and success measures.
-- **C04 (Architect):** adopt the generated OpenAPI as the frozen contract.
-- **C12:** file storage and scanning (with P12.8), and SSO only if the pilot contract needs it.
+**Company decisions (answered 2026-12-17, recorded 2026-12-18; D-060):**
+- **C10:** AWS: ECS Fargate API and workers in private subnets, ALB with WAF and TLS, RDS PostgreSQL 16 Multi-AZ, separate staging and production accounts, infrastructure as code. **us-west-2 (Oregon) evaluated first** for the California pilot (changes Doc 15's us-east-1 assessment; not a residency guarantee). Still needed: IT and Finance's region record, measured latency, quote and signed monthly ceiling with 50/80/100% alerts.
+- **C11:** adults only, data-minimized; US region for storage, backups, logs and email; retention configurable per record class with legal holds and an idempotent purge (P11.9); ASVS 5.0 Level 2 and an independent penetration test. Still needed: Legal's signed periods, notices and contracts; Security's pen-test provider.
+- **C09:** one organizer, one venue, two clubs, basketball or soccer, US / California, adult named users; synthetic rehearsal now. Still needed: real parties, people, dates, scorecard owner.
+- **C04:** the generated OpenAPI is the only contract; freeze the exact artifact. Still needed: Architect and Security sign it.
+- **C12:** private S3 + GuardDuty for evidence files (P12.8); SSO deferred.
+- Order: steps 13 and 15 of D-063. Infrastructure code, monitoring and drills can be prepared earlier on synthetic data.
 
-## Targets (Doc 15, proposed)
+## Targets (Doc 15, decided by D-060)
 
 | Measure | Target |
 |---|---|
@@ -50,8 +49,9 @@ Older sources: ARCH §8/§9.5; FSD T19, T20, T29, T35, T36.
 | P11.4 | Full monitoring: tracing, metrics, error tracking, alerts (outbox lag, dead letters) | ⬜ Pending | B | P4 | |
 | P11.5 | Staging and production; zero-downtime migrations, rollback, runbooks, manual fallback | ⬜ Pending | B | C10 | |
 | P11.6 | Production database roles: a migration owner and an application role that cannot drop the audit trigger or truncate tables | ⬜ Pending | B | C10 | |
-| P11.7 | API contract freeze: pinned OpenAPI artifact, semantic review, compatibility check in CI | ⬜ Pending | A | P5–P10; C04 | |
-| P11.8 | Pilot rehearsal and release evidence: the 8-step journey on staging; GO / NO-GO record | ⬜ Pending | A + B | P11.1–P11.7; C09 | |
+| P11.7 | API contract freeze: pinned OpenAPI artifact, semantic review, compatibility check in CI | ⬜ Pending | B (first slice, step 1), then A (freeze) | P5–P10; C04 | |
+| P11.8 | Pilot rehearsal and release evidence: the 8-step journey on staging; GO / NO-GO record | ⬜ Pending | A + B | P11.1–P11.7, P11.9; C09 | |
+| P11.9 | Retention by record class, legal holds and scheduled purge (C11) | ⬜ Pending | B | P4, P12.8; D-060 | |
 
 ### P11.1 Security review
 - OWASP ASVS 5.0 Level 2 (Doc 15 INF-05, Doc 16 PIL-05) and the API Top 10 mapped to every route; the permission matrix (P3.8) proves coverage.
@@ -120,6 +120,20 @@ Older sources: ARCH §8/§9.5; FSD T19, T20, T29, T35, T36.
   - accessibility (WCAG 2.2 AA; current and previous Chrome, Edge, Firefox and Safari, iOS Safari, Android Chrome);
   - post-pilot success.
 - **Accepted when:** every mandatory gate is recorded as passed against the exact build. A missing gate means NO-GO. Product, CTO and Security sign GO (INF-07).
+
+### P11.9 Retention, legal holds and purge
+- **Why:** C11 (D-060) requires retention by record class with legal holds and a scheduled purge; no
+  other work package builds it.
+- A policy per record class (tokens, contacts, competition and readiness history, evidence files,
+  telemetry, audit, notification bodies, backups), clock (event, contract or closure), tenant and
+  version. Proposed defaults from D-060, all configurable; **no live deletion until Legal signs the
+  periods**.
+- Legal hold: named authority, reason, scope, review and expiry; a held record is never purged.
+- Purge job on the worker (`platform_core/jobs.py` or `maintenance.py`): idempotent, cascades only to
+  approved derivatives (files, indexes, caches), leaves a deletion receipt with no personal data.
+- After a restore: reconcile deletions, holds and revoked grants before any access or sending (P11.3).
+- **Accepted when:** dry-run reports per class on synthetic data; a held record survives; a purge run
+  twice deletes once; restore reconciliation tested.
 
 ## Exit criteria
 

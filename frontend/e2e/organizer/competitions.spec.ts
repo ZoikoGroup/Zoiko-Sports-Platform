@@ -38,7 +38,7 @@ test.describe('competitions & events', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
-  test('creating a competition validates the form, then saves it on the server (backend P5.6)', async ({ page }) => {
+  test('creating a competition offers the reference sports and countries, validates, then saves it (backend P5.1, P5.6)', async ({ page }) => {
     await signInAsOrganizer(page)
     await page.goto('/organizer/competitions')
     await page.getByRole('link', { name: 'Create Competition' }).click()
@@ -46,6 +46,13 @@ test.describe('competitions & events', () => {
     await expect(dialog).toBeVisible()
     await expect(dialog.getByLabel('Competition name')).toBeFocused()
     await expect(dialog.getByTestId('competition-saved-fields')).toContainText('Country and dates are not saved yet')
+    // Doc 14's sports by label, the pilot sports first (D-055), and ISO countries by name (P5.1).
+    const sport = dialog.getByLabel('Sport')
+    await expect(sport).toBeEnabled()
+    await expect(sport).toHaveValue('BASKETBALL')
+    await expect(sport.locator('optgroup[label="Pilot sports"] option')).toHaveText(['Basketball', 'Soccer (association football)'])
+    await expect(sport.locator('option')).toHaveCount(24)
+    await expect(dialog.getByLabel('Country').locator('option')).toHaveCount(249)
 
     const submit = dialog.getByRole('button', { name: 'Create Competition' })
     await submit.click()
@@ -55,7 +62,7 @@ test.describe('competitions & events', () => {
     // A unique name per run (and per viewport): the e2e database is shared by the whole suite.
     const name = `Harbour City Sevens ${Date.now()}`
     await dialog.getByLabel('Competition name').fill(name)
-    await dialog.getByLabel('Sport').selectOption('ice-hockey')
+    await sport.selectOption({ label: 'Ice hockey' })
     await dialog.getByLabel('Country').selectOption('AU')
     await dialog.getByLabel('Start date').fill('2027-02-10')
     await dialog.getByLabel('End date').fill('2027-02-01')
@@ -68,11 +75,11 @@ test.describe('competitions & events', () => {
     await expect(dialog).toBeHidden()
     await expect(page.getByTestId('competition-created')).toContainText(`${name} was created.`)
 
-    // It is really stored, for Riverside, with the backend's sport code.
+    // It is really stored, for Riverside, with the catalogue's sport key.
     const response = await page.request.get('/api/v1/competitions/?page_size=100')
     expect(response.ok()).toBe(true)
     const created = ((await response.json()).results as { name: string; sport: string; status: string }[]).find((c) => c.name === name)
-    expect(created).toMatchObject({ sport: 'ice_hockey', status: 'active' })
+    expect(created).toMatchObject({ sport: 'ICE_HOCKEY', status: 'active' })
   })
 
   test('a server refusal keeps the form open and says why', async ({ page }) => {
@@ -116,8 +123,15 @@ test.describe('competitions & events', () => {
     await dialog.getByLabel('Event name').fill(name)
     await dialog.getByLabel('Venue').selectOption({ label: 'Northfield Arena' })
     await dialog.getByLabel('City').fill('Sacramento')
+    // The region follows the country (UN M49), and the country's own zones are offered first.
+    await dialog.getByLabel('Country').selectOption('GB')
+    await expect(dialog.getByTestId('event-region')).toHaveText('Region: Europe')
+    await expect(dialog.getByLabel('Time zone')).toHaveValue('Europe/London')
+    await dialog.getByLabel('Country').selectOption('AQ')
+    await expect(dialog.getByTestId('event-region')).toHaveText('Region: none (not in a UN M49 region)')
     await dialog.getByLabel('Country').selectOption('US')
     await expect(dialog.getByTestId('event-region')).toHaveText('Region: North America')
+    await expect(dialog.getByLabel('Time zone').locator('optgroup[label="Time zones in United States of America"] option').first()).toHaveText('America/New York')
     await dialog.getByLabel('Time zone').selectOption('America/Los_Angeles')
     // 02:30 on 14 March 2027 is skipped in Los Angeles: the clocks go forward.
     await dialog.getByLabel('Date').fill('2027-03-14')

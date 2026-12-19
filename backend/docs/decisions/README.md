@@ -32,9 +32,9 @@ Status: ✅ Confirmed · 🟡 Assumed · 📝 Proposed · ♻ Superseded
 | D-021 | [The Docker stack is the interim staging environment](D-021-interim-staging.md) | 🟡 Assumed | P1 | 2026-11-24 |
 | D-022 | [Decisions live in the repository](D-022-decisions-in-repository.md) | ✅ Confirmed | Stage 0 | 2026-11-26 |
 | D-023 | [The implementation tracker lives in `backend/docs/`](D-023-tracker-in-backend-docs.md) | 🟡 Assumed | Stage 0 | 2026-11-26 |
-| D-024 | [The Individual workspace is kept](D-024-individual-workspace-kept.md) | 🟡 Assumed | P2 | 2026-11-25 |
+| D-024 | [The Individual workspace is kept](D-024-individual-workspace-kept.md) | ♻ Superseded by D-058 | P2 | 2026-11-25 |
 | D-025 | [New organizations start pending; an operator verifies them](D-025-new-organizations-pending.md) | 🟡 Assumed | P2 | 2026-11-25 |
-| D-026 | [Invitations expire after 7 days](D-026-invitation-ttl.md) | 🟡 Assumed | P2 | 2026-11-25 |
+| D-026 | [Invitations expire after 7 days](D-026-invitation-ttl.md) | ♻ Superseded by D-058 | P2 | 2026-11-25 |
 | D-027 | [An invitation can be accepted only by the invited email address](D-027-invitation-email-must-match.md) | 🟡 Assumed | P2 | 2026-11-25 |
 | D-028 | [Re-inviting a removed member restores them with the new role](D-028-reinvite-restores-member.md) | 🟡 Assumed | P2 | 2026-11-25 |
 | D-029 | [Passwords hashed with Argon2id at OWASP cost](D-029-argon2id-owasp-cost.md) | ✅ Confirmed | P2 | 2026-11-25 |
@@ -47,7 +47,7 @@ Status: ✅ Confirmed · 🟡 Assumed · 📝 Proposed · ♻ Superseded
 | D-036 | [The demo seed stays one command for now](D-036-single-demo-seed.md) | 🟡 Assumed | Stage 0 | 2026-11-26 |
 | D-037 | [Browser tests run in GitHub CI](D-037-browser-tests-in-ci.md) | ✅ Confirmed | Stage 0 | 2026-11-26 |
 | D-038 | [The tracker is enforced on every pull request](D-038-tracker-enforced-on-pull-requests.md) | ✅ Confirmed | Stage 0 | 2026-11-26 |
-| D-039 | [Seed role catalogue and permissions](D-039-seed-role-catalogue.md) | 🟡 Assumed | P3 | 2026-11-26 |
+| D-039 | [Seed role catalogue and permissions](D-039-seed-role-catalogue.md) | ♻ Superseded by D-058 | P3 | 2026-11-26 |
 | D-040 | [The outbox worker is our own PostgreSQL-backed loop](D-040-own-postgresql-worker.md) | ✅ Confirmed | P4 | 2026-11-26 |
 | D-041 | [Event contracts: naming, versioning and the public events module](D-041-event-contracts.md) | ✅ Confirmed | P4 | 2026-11-26 |
 | D-042 | [What the audit trail stores](D-042-audit-contents.md) | 🟡 Assumed | P3 | 2026-11-26 |
@@ -55,11 +55,20 @@ Status: ✅ Confirmed · 🟡 Assumed · 📝 Proposed · ♻ Superseded
 | D-044 | [Who sees the activity feed](D-044-activity-visibility.md) | 🟡 Assumed | P4 | 2026-11-26 |
 | D-045 | [The session tells the app what the active role may do](D-045-permissions-in-session.md) | ✅ Confirmed | P3 | 2026-11-26 |
 | D-046 | [The database enforces data integrity, not only the application](D-046-database-integrity-rules.md) | ✅ Confirmed | P2–P4 (schema corrections) | 2026-11-26 |
-| D-047 | [Venue readiness built ahead of P5 on provisional defaults](D-047-venue-readiness-defaults.md) | 🟡 Assumed | P12 (P12.1), P5 (P5.2 subset) | 2026-11-27 |
+| D-047 | [Venue readiness built ahead of P5 on provisional defaults](D-047-venue-readiness-defaults.md) | ♻ Superseded by D-055, D-056 | P12 (P12.1), P5 (P5.2 subset) | 2026-11-27 |
 | D-048 | [The 16 close-out documents are the Phase 1 specification baseline](D-048-close-out-documents-baseline.md) | 🟡 Assumed | P5–P12 | 2026-12-04 |
-| D-049 | [Readiness checklist set-up on a suggested list, before templates are decided](D-049-checklist-setup-defaults.md) | 🟡 Assumed | P12 (P12.12) | 2026-12-10 |
+| D-049 | [Readiness checklist set-up on a suggested list, before templates are decided](D-049-checklist-setup-defaults.md) | ♻ Superseded by D-056 | P12 (P12.12) | 2026-12-10 |
 | D-050 | [The venue reads its own readiness and submits evidence, before C06](D-050-venue-readiness-workspace.md) | 🟡 Assumed | P12 (P12.11, P12.5 readiness part) | 2026-12-10 |
 | D-051 | [Build module by module from the page designs; backend starts per module on a go-ahead](D-051-module-by-module-order.md) | ✅ Confirmed | P5–P12 (order of work) | 2026-12-10 |
 | D-052 | [The sign-in tile must match; a wrong tile fails like a wrong password](D-052-tile-must-match.md) | ✅ Confirmed | P2 (sign-in) | 2026-12-11 |
-| D-053 | [Team & Access self-service: delegation defaults until C03](D-053-team-access-delegation-defaults.md) | 🟡 Assumed | P12 (P12.16) | 2026-12-15 |
+| D-053 | [Team & Access self-service: delegation defaults until C03](D-053-team-access-delegation-defaults.md) | ♻ Superseded by D-058 | P12 (P12.16) | 2026-12-15 |
 | D-054 | [Notifications: triggers, recipients and acknowledgment defaults until C07](D-054-notification-defaults.md) | 🟡 Assumed | P7 (P7.1–P7.4) | 2026-12-16 |
+| D-055 | [Competition model, lifecycles, sports and geography (C01, C02)](D-055-competition-model-and-reference-data.md) | ✅ Confirmed (CTO direction; Founder/Product ratification pending) | P5 (P5.1–P5.5, P5.7), P6.1 | 2026-12-18 |
+| D-056 | [Fixture approvals, conflicts and readiness rules (C06)](D-056-fixture-approvals-and-readiness-rules.md) | ✅ Confirmed (CTO direction; Founder/Product ratification pending) | P6 (P6.1–P6.6), P12 (P12.9, P12.12, P12.15) | 2026-12-18 |
+| D-057 | [Action priorities, KPIs, event day, actual event end and duty roster (C08)](D-057-action-priorities-kpis-and-event-day.md) | ✅ Confirmed (CTO direction; Founder/Product ratification pending) | P8, P9, P12.2, P5.3 | 2026-12-18 |
+| D-058 | [Role catalogue, delegation, linking and 72-hour invitations (C03)](D-058-role-catalogue-delegation-and-invitations.md) | ✅ Confirmed (CTO direction; Founder/Product ratification pending) | P12 (P12.3), P2, P3, P5.5 | 2026-12-18 |
+| D-059 | [Notification and email policy (C07)](D-059-notification-and-email-policy.md) | ✅ Confirmed (CTO direction; Founder/Product ratification pending; external sending waits for the IT gate) | P7 (P7.2, P7.5) | 2026-12-18 |
+| D-060 | [Privacy and retention, evidence files, hosting, pilot, API contract and repository (C04, C05, C09–C12)](D-060-privacy-files-hosting-pilot-and-contract.md) | ✅ Confirmed (CTO technical direction; each live gate needs its owner's evidence) | P0.9, P11, P12.8, P12.4 | 2026-12-18 |
+| D-061 | [Phase 1 page scope: what is removed, deferred and kept (C13)](D-061-phase-1-page-scope.md) | ✅ Confirmed (CTO direction; Founder/Product ratification pending) | P12.7, frontend navigation | 2026-12-18 |
+| D-062 | [Engineering defaults for what the decisions leave open](D-062-engineering-defaults-for-decision-gaps.md) | 🟡 Assumed | P12.3, P6.1, P5.2 | 2026-12-18 |
+| D-063 | [Implementation order once C01–C13 are answered](D-063-implementation-order-after-decisions.md) | 📝 Proposed | P5–P12, P11 (order of work) | 2026-12-18 |

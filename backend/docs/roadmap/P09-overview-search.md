@@ -2,13 +2,13 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P9 | ⬜ Pending | B | P8 | C08 (KPI definitions, Doc 06) | Overview page, top-bar search |
+| P9 | ⬜ Pending | B | P8 | C08 (answered: D-057) | Overview page, top-bar search |
 
 **Objective:** a fast Overview, and search that never exposes hidden records.
 
 **Layer:** L5. **Track:** platform (B).
 
-**Entry criteria:** P8 merged. Under D-051 P9 is step 7; sections whose source is not built yet (event day, P12.2) show "not available".
+**Entry criteria:** P8 merged. Under D-063 P9 is step 9; sections whose source is not built yet (event day, P12.2) show "not available".
 
 **Specified by:**
 - Doc 06, Overview & KPI Definitions:
@@ -19,11 +19,12 @@
 
 Older sources: FSD O-00; ARCH §12 (PostgreSQL full-text search).
 
-**Company decisions needed:**
-- **C08 (Product, D06-01):** approve the K01–K05 formulas, the default 7-day window and the cards. Doc 06 replaces the design's and FSD O-00's KPI sets.
-- Doc 06 drops vanity figures such as "Registered Teams", revenue and audience. They stay unavailable until a later phase specifies them (P13).
+**Company decisions (answered 2026-12-15, recorded 2026-12-18):**
+- **C08 → D-057:** Doc 06 K01–K05 exactly, one server UTC snapshot and one scope for all; window `[T, T + 7 days)` for K01 only, never hiding open actions or receipts. No denominator → N/A, source unavailable → Unknown, stale → time and warning; never a fake 100% or 0.
+- Registered Teams, revenue, audience and other undefined figures are **hidden** in Phase 1, not shown as zero.
+- Acceptance: the Doc 06 worked example gives K01–K05 = 2, 5, 1, 4/6, 1/2. Targets (D-060): Overview p95 ≤ 2 s end to end, search API p95 ≤ 500 ms.
 
-## KPI definitions (Doc 06, proposed)
+## KPI definitions (Doc 06, decided by D-057)
 
 | KPI | Counts | Source |
 |---|---|---|

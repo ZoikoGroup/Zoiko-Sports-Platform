@@ -1,0 +1,33 @@
+{
+ "dataset": "sports",
+ "version": "doc14-v1.0",
+ "source": "Zoiko Sports Doc 14 (Company Decisions & API Contract Freeze) V1.0, section 05: the 24 stable keys and American-English labels, as corrected by the CTO (D-055). Aliases help search only; they never resolve a legacy value.",
+ "effective_from": "2026-12-18",
+ "enabled": ["BASKETBALL", "SOCCER"],
+ "sports": [
+  {"key": "BASKETBALL", "label": "Basketball", "participant_model": "team", "aliases": []},
+  {"key": "SOCCER", "label": "Soccer (association football)", "participant_model": "team", "aliases": ["Association football"]},
+  {"key": "AM_FOOTBALL", "label": "American football", "participant_model": "team", "aliases": ["Gridiron football"]},
+  {"key": "BASEBALL", "label": "Baseball", "participant_model": "team", "aliases": []},
+  {"key": "SOFTBALL", "label": "Softball", "participant_model": "team", "aliases": []},
+  {"key": "ICE_HOCKEY", "label": "Ice hockey", "participant_model": "team", "aliases": []},
+  {"key": "FIELD_HOCKEY", "label": "Field hockey", "participant_model": "team", "aliases": []},
+  {"key": "VOLLEYBALL", "label": "Volleyball", "participant_model": "team", "aliases": []},
+  {"key": "TENNIS", "label": "Tennis", "participant_model": "individual", "aliases": []},
+  {"key": "CRICKET", "label": "Cricket", "participant_model": "team", "aliases": []},
+  {"key": "RUGBY_UNION", "label": "Rugby union", "participant_model": "team", "aliases": []},
+  {"key": "RUGBY_LEAGUE", "label": "Rugby league", "participant_model": "team", "aliases": []},
+  {"key": "LACROSSE", "label": "Lacrosse", "participant_model": "team", "aliases": []},
+  {"key": "GOLF", "label": "Golf", "participant_model": "individual", "aliases": []},
+  {"key": "ATHLETICS", "label": "Track and field", "participant_model": "individual", "aliases": ["Athletics"]},
+  {"key": "SWIMMING", "label": "Swimming", "participant_model": "individual", "aliases": []},
+  {"key": "NETBALL", "label": "Netball", "participant_model": "team", "aliases": []},
+  {"key": "HANDBALL", "label": "Handball", "participant_model": "team", "aliases": []},
+  {"key": "BADMINTON", "label": "Badminton", "participant_model": "individual", "aliases": []},
+  {"key": "TABLE_TENNIS", "label": "Table tennis", "participant_model": "individual", "aliases": ["Ping-pong"]},
+  {"key": "PICKLEBALL", "label": "Pickleball", "participant_model": "individual", "aliases": []},
+  {"key": "FUTSAL", "label": "Futsal", "participant_model": "team", "aliases": []},
+  {"key": "CYCLING", "label": "Cycling", "participant_model": "individual", "aliases": []},
+  {"key": "WRESTLING", "label": "Wrestling", "participant_model": "individual", "aliases": []}
+ ]
+}

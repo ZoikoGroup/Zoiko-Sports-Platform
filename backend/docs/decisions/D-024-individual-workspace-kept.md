@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | 🟡 Assumed |
+| Status | ♻ Superseded by D-058 |
 | Date | 2026-11-25 |
 | Decided by | Engineering |
 | Phase | P2 |
@@ -23,3 +23,5 @@ Keep Individual as a workspace (the FSD baseline) until Product decides.
 **Challenged (2026-12-04):** Document 08 proposes Individual as an account only (profile and
 invitation acceptance, no workspace). This default stays until C03 closes (D-048; conflict 12 in
 [specifications.md](../specifications.md)); the change lands in P12.3.
+
+**Decided (2026-12-18, D-058):** Individual is account level only, with no workspace. The built workspace stays until P12.3 removes it with the Individual sign-in tile.

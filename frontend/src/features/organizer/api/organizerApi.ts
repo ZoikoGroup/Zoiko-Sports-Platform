@@ -30,6 +30,9 @@ import type {
   ParticipantsData,
   PublishInput,
   ReadinessSetupOptions,
+  ReferenceCountry,
+  ReferenceSport,
+  RegionId,
   ReportExport,
   ReportsData,
   ReportsFilters,
@@ -80,19 +83,19 @@ export const organizerApi = {
   participants: (signal?: AbortSignal) => call<ParticipantsData>(API.participants, undefined, { signal }),
 
   /**
-   * POST /api/v1/competitions/ (backend P5.6). The backend stores the name and the sport code
-   * (lower case with underscores: ice-hockey → ice_hockey); country and dates wait for C02.
+   * POST /api/v1/competitions/ (backend P5.6). The backend stores the name and the sport key of the
+   * reference catalogue (P5.1); country and dates come with the competition model (P5.2).
    * One Idempotency-Key per submission.
    */
   createCompetition: (input: NewCompetition) =>
     call<unknown>(
       API.createCompetition,
-      { name: input.name.trim(), sport: input.sport.replace(/-/g, '_') },
+      { name: input.name.trim(), sport: input.sport },
       { headers: { 'Idempotency-Key': newIdempotencyKey() } },
     ),
   /**
-   * POST /api/v1/competitions/{id}/events/ (backend P5.6): the backend takes region codes with
-   * underscores (north-america → north_america) and the start as a UTC instant with its zone.
+   * POST /api/v1/competitions/{id}/events/ (backend P5.6): the country is a reference code and the
+   * server derives the region from it (P5.1); the start is a UTC instant with its zone.
    * One Idempotency-Key per submission.
    */
   createEvent: (input: NewCompetitionEvent) =>
@@ -103,7 +106,6 @@ export const organizerApi = {
         venue_id: input.venueId,
         city: input.city.trim(),
         country: input.country,
-        region: input.region.replace(/-/g, '_'),
         time_zone: input.timeZone,
         starts_at: input.startsAt,
       },
@@ -118,6 +120,26 @@ export const organizerApi = {
   venueOptions: (signal?: AbortSignal): Promise<VenueOption[]> =>
     call<Page<VenueOption>>(API.venueOptions, undefined, { signal }).then((page) =>
       page.results.map(({ id, name, country }) => ({ id, name, country })),
+    ),
+  /** Doc 14's sports by label (GET /api/v1/reference/sports/, backend P5.1). */
+  sports: (signal?: AbortSignal): Promise<ReferenceSport[]> =>
+    call<{ results: { key: string; label: string; enabled: boolean }[] }>(API.sports, undefined, { signal }).then((body) =>
+      body.results.map(({ key, label, enabled }) => ({ key, label, enabled })),
+    ),
+  /** ISO countries by name with their workspace region and IANA zones (GET /api/v1/reference/countries/, P5.1). */
+  countries: (signal?: AbortSignal): Promise<ReferenceCountry[]> =>
+    call<{ results: { code: string; name: string; operating_region: string | null; time_zones: string[]; enabled: boolean }[] }>(
+      API.countries,
+      undefined,
+      { signal },
+    ).then((body) =>
+      body.results.map((c) => ({
+        code: c.code,
+        name: c.name,
+        region: c.operating_region ? (c.operating_region.replace(/_/g, '-') as RegionId) : null,
+        timeZones: c.time_zones,
+        enabled: c.enabled,
+      })),
     ),
 
   createFixture: (input: NewFixture) => call<unknown>(API.createFixture, input),

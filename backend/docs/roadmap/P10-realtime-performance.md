@@ -10,7 +10,7 @@
 
 **Entry criteria:** P9 merged.
 
-**Company decision needed:** which events must update live for the pilot (K8 / GA4).
+**Company decision:** the target is decided (D-060, Doc 15): an eligible update is visible within 10 seconds, Overview p95 ≤ 2 s, search p95 ≤ 500 ms. Still open: which events are "eligible" for the pilot (K8 / GA4); default until Product says otherwise: published fixture revisions, readiness check changes, new notices and Action Center items. Step 14 of D-063.
 
 Doc 15 §04 settles the technique:
 - an authorized live connection with reconnect and an authoritative re-read;

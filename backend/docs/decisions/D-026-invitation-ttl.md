@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | 🟡 Assumed |
+| Status | ♻ Superseded by D-058 |
 | Date | 2026-11-25 |
 | Decided by | Engineering |
 | Phase | P2 |
@@ -23,3 +23,5 @@ The documents require expiring invitations without a duration.
 **Challenged (2026-12-04):** Document 08 proposes 72 hours. Only the default of
 `INVITATION_TTL_DAYS` would change (it counts in days, so 72 hours = 3). This default stays until
 C03 closes (D-048; conflict 13 in [specifications.md](../specifications.md)).
+
+**Decided (2026-12-18, D-058):** invitations expire 72 hours after issue, and a resend revokes the earlier token. The 7-day default stays until P12.3 changes the setting to hours.

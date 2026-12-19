@@ -39,17 +39,16 @@ class DirectoryTestCase(TestCase):
         cls.golden = build_golden()
         cls.riverside = cls.golden.organizations["riverside"]
         cls.northfield = cls.golden.organizations["northfield"]
-        cls.cup = services.create_competition(organization=cls.riverside, name="Riverside Cup", sport="football")
+        cls.cup = services.create_competition(organization=cls.riverside, name="Riverside Cup", sport="SOCCER")
         cls.league = services.create_competition(organization=cls.riverside, name="Harbour League", sport="ice_hockey")
 
-        def schedule(competition, name, starts_at, zone, region="north_america", country="US", city="Sacramento"):
+        def schedule(competition, name, starts_at, zone, country="US", city="Sacramento"):
             return services.schedule_event(
                 competition=competition,
                 name=name,
                 venue=cls.northfield,
                 city=city,
                 country=country,
-                region=region,
                 time_zone=zone,
                 starts_at=starts_at,
             )
@@ -58,9 +57,7 @@ class DirectoryTestCase(TestCase):
         cls.opening = schedule(cls.cup, "Opening Round", local("2027-03-06T19:00", LA), LA)
         cls.final = schedule(cls.cup, "Final", local("2027-04-10T18:00", LA), LA)
         # 08:00 on 7 March in Tokyo is 23:00 on 6 March in UTC.
-        cls.tokyo = schedule(
-            cls.league, "Tokyo Showcase", local("2027-03-07T08:00", TOKYO), TOKYO, "asia", "JP", "Tokyo"
-        )
+        cls.tokyo = schedule(cls.league, "Tokyo Showcase", local("2027-03-07T08:00", TOKYO), TOKYO, "JP", "Tokyo")
 
     def get(self, actor: str, url: str, params: dict | None = None):
         return self.golden.client(actor).get(url, params or {})
@@ -84,7 +81,7 @@ class CompetitionDirectoryTests(DirectoryTestCase):
 
     def test_filters_by_name_sport_status_and_region(self):
         self.assertEqual(self.names({"q": "harbour"}), ["Harbour League"])
-        self.assertEqual(self.names({"sport": "football"}), ["Riverside Cup"])
+        self.assertEqual(self.names({"sport": "soccer"}), ["Riverside Cup"])
         self.assertEqual(self.names({"region": "asia"}), ["Harbour League"])
         Competition.objects.filter(pk=self.league.pk).update(status=Competition.Status.COMPLETED)
         self.assertEqual(self.names({"status": "completed"}), ["Harbour League"])
@@ -120,7 +117,7 @@ class CompetitionDetailTests(DirectoryTestCase):
     def test_another_organizations_competition_is_not_found(self):
         """P5.8 / FSD T04: 404, never 403, for a competition the organization does not own."""
         other = create_organization(name="Elsewhere League", kind="organizer", verified=True)
-        theirs = services.create_competition(organization=other, name="Elsewhere Cup", sport="football")
+        theirs = services.create_competition(organization=other, name="Elsewhere Cup", sport="SOCCER")
         for competition_id in (theirs.public_id, uuid4()):
             with self.subTest(competition_id=competition_id):
                 self.assertEqual(self.get("director", self.url(competition_id)).status_code, 404)
@@ -155,14 +152,13 @@ class EventsByDateTests(DirectoryTestCase):
 
     def test_other_organizations_events_never_appear(self):
         other = create_organization(name="Elsewhere League", kind="organizer", verified=True)
-        theirs = services.create_competition(organization=other, name="Elsewhere Cup", sport="football")
+        theirs = services.create_competition(organization=other, name="Elsewhere Cup", sport="SOCCER")
         services.schedule_event(
             competition=theirs,
             name="Elsewhere Opener",
             venue=self.northfield,
             city="Sacramento",
             country="US",
-            region="north_america",
             time_zone=LA,
             starts_at=local("2027-03-06T12:00", LA),
         )

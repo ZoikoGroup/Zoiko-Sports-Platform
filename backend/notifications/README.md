@@ -1,7 +1,7 @@
 # notifications
 
 **Purpose:** in-app notices built from events, each person's inbox and read state, explicit
-acknowledgments with receipts, the bell's counts, and email copies (off until C07).
+acknowledgments with receipts, the bell's counts, and email copies (off until IT verifies the SES domain, D-059).
 **Built in:** P7.1–P7.4 ([roadmap](../docs/roadmap/P07-notifications.md)), on the defaults of
 [D-054](../docs/decisions/D-054-notification-defaults.md). **Specified by:** Doc 04. **Owner:** Developer B.
 
@@ -70,5 +70,5 @@ Browser: `frontend/e2e/notifications.spec.ts`, `frontend/e2e/organizer/shell.spe
 
 ## Known gaps
 
-- Reminders, escalation and preferences (P7.5), delivery webhooks, suppression list and provider (C07).
+- Reminders, escalation and preferences (P7.5), delivery webhooks, suppression list and the SES adapter (D-059, step 7 of D-063).
 - Fixture, decision and overdue triggers come with P6 and P12.14; push with P10.

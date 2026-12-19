@@ -2,7 +2,7 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P5 | 🔄 In progress | A | P3, P4 | C01, C02 (was GD3, K3) | Competitions & Events page |
+| P5 | 🔄 In progress | A | P3, P4 | C01, C02 (answered: D-055, D-057) | Competitions & Events page |
 
 **Objective:** competitions, events and the second security gate, "an organization does not equal an event".
 
@@ -16,19 +16,18 @@
 
 Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 
-**Company decisions needed:**
-- **C01 (Product):** the hierarchy and lifecycles. Docs 01 and 14 disagree (conflicts 1–4 in [specifications.md](../specifications.md)):
-  - Doc 01: Competition → Season/edition → Event → Fixture, with standalone events. Competition Draft → Active → Closed → Archived; Event Draft → Planned → In progress → Completed, plus Canceled and Abandoned.
-  - Doc 14: no edition level. Competition Draft → Active → Completed → Archived; Event Draft → Scheduled → In progress → Completed.
-  - Both: a venue or team may be a **reference-only** record (no login, no inbox) or a verified, linked organization.
-- **C02 (Product):** the sports seed and keys (Doc 01 ~50 slugs versus Doc 14 26 keys), countries (ISO 3166-1), subdivisions (ISO 3166-2), regions (UN M49), enabled pilot markets, and the minimum create fields (Doc 14 adds country and IANA zone to the draft).
-- Until they close, the code keeps D-047 (D-048).
+**Company decisions (answered 2026-12-15, recorded 2026-12-18):**
+- **C01 → D-055:** Competition → Event → Fixture, no edition level. Competition Draft → Active / Canceled; Active → Completed / Canceled; Completed, Canceled → Archived. Event Draft → Scheduled / Canceled; Scheduled → In progress / Canceled; In progress → Completed / Abandoned. Nothing changes state because time passes. Reference-only venues and teams, linked only by consent (D-058). Competition local start and end dates (optional in Draft, required for Active).
+- **C02 → D-055:** exactly 24 sport keys (BASKETBALL and SOCCER enabled), ISO 3166-1/-2, UN M49, US only for live creation (California first). Draft needs name, sport, country and IANA zone.
+- **Actual start and end → D-057:** recorded by the event lead, corrected only with a second, independent event lead.
+- Teams and venue resources: D-062. The built D-047 subset stays until P5.1–P5.3 replace it with upgrade migrations.
+- **Order:** steps 3 and 4 of D-063.
 
 ## Work packages (in order)
 
 | ID | Work package | Status | Owner | Depends on | PR / commit |
 |---|---|---|---|---|---|
-| P5.1 | Reference data: sports, countries, regions, time zones | ⬜ Pending | A | P3; C02 | |
+| P5.1 | Reference data: sports, countries, regions, time zones | 👀 In review | A | P3; C02 | PR #14 |
 | P5.2 | Competition, event and event-participation tables | 🔄 In progress | A | P5.1; C01 | PR #7 (subset) |
 | P5.3 | Lifecycle transitions defined as data (allowed from/to pairs) | ⬜ Pending | A | P5.2; C01 | |
 | P5.4 | Services: create competition, create event, invite/accept/revoke participation | 🔄 In progress | A | P5.3, P4 | PR #7 (create, schedule); 4fc0f2c (409 on a closed competition) |
@@ -38,21 +37,34 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 | P5.8 | Competition details and filters, the organizer's events by local date, venue choices; "Create Event" connected | ✅ Done | A | P5.6 | PR #9 |
 
 ### P5.1 Reference data
-- Planned code: new module `backend/reference/`. Replaces the hard-coded lists in `frontend/src/features/organizer/` over time.
-- Each sport stores a stable key that is never reused, its label, aliases, family and discipline, participant model, allowed formats, status and effective date (Doc 01 §07, Doc 14 §05).
-- Pilot sports to enable first: basketball and soccer (Doc 14).
-- Countries come from an authorized ISO 3166 source; regions from a UN M49 mapping; time zones are IANA identifiers. Each import records its version, date and checksum, and retired codes stay readable in history.
-- A country is a selection aid only: never use it as a time zone. A region filter never grants access.
-- Replaces `competitions.models.Region` (6 fixed values) and the free-text sport code.
+- **Code:** `backend/reference/`, `backend/competitions/models.py`, `backend/competitions/services.py`, `backend/competitions/migrations/0003_reference_values.py`, `backend/competitions/migrations/0004_reference_keys.py`, `frontend/src/features/organizer/competitions/CreateDialogs.tsx`, `frontend/src/features/organizer/api/organizerApi.ts`
+- **Tests:** `backend/reference/tests/`, `backend/competitions/tests/test_competitions.py`, `backend/competitions/tests/test_migrations.py`, `backend/access/tests/test_permission_matrix.py`, `frontend/e2e/organizer/competitions.spec.ts`
+- **Built (2026-12-19), step 3 of D-063:**
+  - New module `backend/reference/` (README there). Tables `Sport`, `Region`, `Country`, `Subdivision` and `ReferenceImport`, loaded from versioned files in `reference/data/` by migration `0002_load_reference_data`.
+  - **Sports:** exactly the 24 keys of D-055 (Doc 14 V1.0) with label, aliases, participant model, status and effective date; BASKETBALL and SOCCER are `enabled`. Keys are never reused: a key missing from a newer file is retired, not deleted.
+  - **Countries:** 249 ISO 3166-1 codes with alpha-3 and numeric codes, from the UN M49 overview (retrieved 2026-12-19) plus TW. Each country keeps its M49 region, sub-region and intermediate region, and the workspace region (`operating_region`) worked out from them: Americas split at South America (005). Only US is `enabled` for live creation.
+  - **Regions:** the 29 UN M49 regions with their parents.
+  - **Subdivisions:** the 57 ISO 3166-2:US codes (50 states, DC, 6 outlying areas). Other countries come when a market opens.
+  - **Time zones:** IANA identifiers from the installed `tzdata` (its version is reported), per country from `zone.tab`, limited to the zones the platform accepts. A country is only a selection aid: the zone is always chosen.
+  - **Imports:** `manage.py reference status` and `manage.py reference import [--dry-run]`. Each import records dataset, version, source, SHA-256 checksum, counts added/changed/retired and time; an unchanged file is skipped; a bad file changes nothing. Retired codes stay readable.
+  - **API** (signed in with a workspace context, `Cache-Control: private, max-age=300`): `GET /api/v1/reference/sports/`, `GET /api/v1/reference/countries/`, `GET /api/v1/reference/countries/{code}/` (with subdivisions), `GET /api/v1/reference/time-zones/?country=`. Each answers `{version, results}`; `?include_retired=true` adds retired rows.
+  - **Competitions:** `Competition.sport` and `Event.country` are now foreign keys to the reference tables. Creating a competition needs an active sport key (any case; `SOCCER`); scheduling an event needs an ISO country with an M49 region, and the server sets the event's `region` from it (a `region` sent by a client is ignored). Upgrade migration `0003_reference_values` maps old values (D-046) and stops, listing the rows, if any value has no match.
+  - **Frontend:** both create forms load sports and countries from the API (pilot sports listed first); Create Event shows the region the server will derive and offers the country's own time zones first.
+- **Decided while building (🟡, recorded here):**
+  - The old sport code `football` maps to `SOCCER` (the demo seed used it); the other old codes map by upper case.
+  - TW (not in M49) and AQ (no M49 region) are listed, but events there are refused: no region can be derived.
+  - "Enabled" (pilot sport, live market) is checked when a competition is activated (P5.3), not at creation, so drafts can use any active key.
+  - Disciplines, families and allowed formats come with formats in P6.
+- A region filter never grants access.
 
 ### P5.2 Tables
 - Planned code: `backend/competitions/`.
-- `Competition`: owner organization, name, sport, format, status, version.
-- `Edition` (only if C01 keeps it): label, dates, status; one default edition per competition.
-- `Event`: owner, edition (nullable for standalone), name, sport, IANA zone, start and end (may be "to be decided" in draft), status.
+- `Competition`: owner organization, name, sport, country, subdivision, IANA zone, season label, description, local start and end dates, status, version (D-055). No edition table.
+- `Event`: competition, name, IANA zone, scheduled start, actual start and end with recorder and source (D-057), status.
 - `EventParticipation`: invited, accepted, revoked.
+- Reference-only venues and teams (organizer-scoped), and `Team` under a club organization (D-062); link requests (D-058).
 - Indexes: (owner organization, status), (competition, start).
-- **Started for P12.1 (D-047):** `Competition` (organizer, name, sport, status, version) and `Event` (venue organization, city, country, region, IANA zone, start, status, version) exist in `backend/competitions/`, with `create_competition` / `schedule_event` services, audit entries and events.
+- **Started for P12.1 (D-047):** `Competition` (organizer, name, sport, status, version) and `Event` (venue organization, city, country, region, IANA zone, start, status, version) exist in `backend/competitions/`, with `create_competition` / `schedule_event` services, audit entries and events. Since P5.1 the sport and country are reference keys and the region is derived from the country.
 - Still to do:
   - `EventParticipation`;
   - competition dates, format and countries;
@@ -67,6 +79,8 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
   - cancelling needs a reason and an impact preview;
   - cancelling is blocked while a child is in progress.
 - A parent's cancellation never silently rewrites its children (Doc 14 §02 invariant).
+- The decided lifecycles of D-055; the event lead's start, complete, abandon and correction commands
+  of D-057 (no future start; end ≥ start and ≤ now; correction by a second, independent event lead).
 
 ### P5.4 Services
 - Each write is idempotent (`platform_core.idempotency`), version-checked (`platform_core.concurrency`), audited (P3.7) and emits an event (P4.1).
@@ -81,6 +95,7 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 ### P5.5 Participation as the second gate
 - An organization without accepted participation gets 404 on the event and everything below it.
 - Linking a venue or team reference to a real organization needs an authorized representative to accept. Never merge records on name or email alone (Doc 14 §02).
+- Link workflow (D-058): COMP_MANAGER proposes, the organizer's ORG_OWNER (not the proposer) approves, the candidate's ORG_OWNER accepts; linking grants no access by itself.
 
 ### P5.6 First endpoints
 - **Code:** `backend/competitions/api/`, `backend/competitions/migrations/0002_permissions.py`, `backend/organizations/selectors.py`, `frontend/src/features/organizer/competitions/`
@@ -120,7 +135,7 @@ The page was built before the API. Compared with the API today (detail in [archi
 | Directory rows: country, region, city, time zone, start and end dates, organization count, events, history | List returns id, name, sport, status, version, created date, event count, first and last event start (P5.8) | Screen endpoint; `Competition` gains country and dates (C02); organization count from participation | P5.7, P5.2 |
 | Status labels | Backend `planned/active/completed/cancelled`; events `scheduled/completed/cancelled` | Follow C01's lifecycle; until then map in `organizerApi.ts` (conflict 19) | P5.3 |
 | "Create Event" form | ✅ Connected (P5.8): venue choices from `GET events/venue-options/`, local date, time and zone sent as an instant, `Idempotency-Key` | Reference venues after C01 | P5.2 (C01) |
-| "Create Competition" country and dates | Name and sport only | Add fields when C02 closes | P5.4 |
+| "Create Competition" sport and country choices | ✅ From the reference API (P5.1): sport keys sent; country and dates shown but not saved | Save country, zone and dates with the `Competition` fields | P5.2, P5.4 |
 | Filters and counts (search, sport, status, region; upcoming, awaiting review) | Server filters exist (P5.8); the page still filters in the browser until its list connects | Totals in the screen endpoint | P5.7 |
 | Recent updates | — | Read `GET activity/` (exists) | P5.7 |
 | Per-competition history (details drawer) | The activity feed filters by record and returns the target (P4.6) | Subscribe the feed to `competition.created` and `event.scheduled`, then read `GET activity/?target_type=competition&target_id=…` | P5.7 |
