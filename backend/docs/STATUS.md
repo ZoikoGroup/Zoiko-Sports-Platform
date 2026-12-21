@@ -21,7 +21,7 @@ Updated 2026-12-21:
   `vivekkumar` (the D-055 moves as one table; activate, complete, cancel with an impact preview and
   archive for competitions; schedule and cancel for events; the event lead's start, complete,
   abandon and corrections by a second lead (D-057); 11 endpoints, 3 permissions, 9 lifecycle
-  events). It goes into PR #14.
+  events). Pushed as `14d37bb` into PR #14.
 - Evidence: see "Latest evidence" at the end of this page.
 
 ## In one paragraph
@@ -39,14 +39,17 @@ forms), Event-Day, Participating Organizations and Reports (competition filter) 
 Overview, Action Center and Fixtures show "not available". The activity feed filters by kind and
 by record (P4.6), and the schema audit of 2026-12-15 found every table in line with the code; the
 notifications module (P7.1–P7.4, D-054) added 4 more, 34 in all (architecture.md, "Database
-today"). Readiness events (evidence submitted, changes requested, update requested) reach the
+today"). In review in PR #14 (step 3): the `reference` module (P5.1), the D-055 competition model
+with venue and team records (P5.2) and the status moves with the event lead's commands (P5.3);
+with them there are 43 tables, 60 API paths and 18 permissions. Readiness events (evidence submitted, changes requested, update requested) reach the
 people whose role covers the work, and an update request asks the venue to confirm receipt.
 Every remaining Phase 1 feature is specified by the 16 close-out documents (D-048), and **every
 company decision C01–C13 is now answered** (D-055 to D-061, 2026-12-18): nothing blocks building
 the backend. Live use still waits for owner evidence (AWS account and budget, the SES domain,
-Legal's retention schedule, a penetration-test provider, the real pilot parties). Three built
-defaults change first: the 7 seed roles become Doc 08's 11 (D-058), competition and event
-lifecycles follow D-055, and readiness moves to Doc 03's states (D-056). The work goes module by
+Legal's retention schedule, a penetration-test provider, the real pilot parties). Of the three built
+defaults that change, competition and event lifecycles already follow D-055 (P5.2, P5.3, in
+review); the 7 seed roles still become Doc 08's 11 (D-058) and readiness moves to Doc 03's states
+(D-056). The work goes module by
 module in the D-063 order; each step starts on the project lead's go-ahead.
 
 ## Completion, with the evidence
@@ -242,7 +245,7 @@ The company decisions are answered (D-055 to D-061). What is still due, by owner
 
 ## Latest evidence
 
-2026-12-21, P5.3 (branch `vivekkumar`, uncommitted at the time of writing):
+2026-12-21, P5.3 (branch `vivekkumar`, committed as `14d37bb`, in PR #14):
 - Backend `scripts/ci.sh` (image skipped): ruff, mypy, Django checks, tracker, event catalogue (9 new lifecycle events), migrations (`0008`, `0009`), OpenAPI (zero warnings, 60 paths), **572 tests OK** (3 skipped), **97% coverage**, `pip-audit` clean.
 - No frontend change (the status actions come with P5.7).
 - Development database (also the Docker stack's): `competitions 0008` and `0009` applied (43 tables, 104 CHECK constraints, 71 foreign keys, 18 permissions); the stack was rebuilt on the new code and is healthy on ports 8000 and 8080; the new routes answer 401 when not signed in.

@@ -124,7 +124,7 @@ Backend layers:
 
 Where to continue (dependency order; each step needs only those above it):
 
-1. **P12.9** queue hygiene and rate limit: decided (terminal time + 24 h, D-056); needs the actual end of P5.3.
+1. **P12.9** queue hygiene and rate limit: decided (terminal time + 24 h, D-056); the actual end and cancellation time it needs exist since P5.3 (👀 PR #14).
 2. **P12.10** organizer review: ✅ built 2026-12-09, merged in PR #10.
 3. **P12.11** venue access and update-request reads: ✅ built ahead on D-050, merged in PR #10.
 4. **P12.12** checklist set-up: built ahead on D-049, merged in PR #10; versioned templates and the 4 pilot checks decided (D-056), built with P12.15.
@@ -160,7 +160,7 @@ review, 1 needing attention).
   active view until 24 hours after its confirmed actual end (Completed or Abandoned, recorded by the
   event lead, D-057) or its cancellation time, server UTC. A missing actual end keeps it visible and
   flagged for correction. Afterwards it moves to a History view; open obligations stay in the
-  Action Center; terminal events leave the K04 denominator at once. Needs P5.3's actual end.
+  Action Center; terminal events leave the K04 denominator at once. Reads `Event.actual_end_at` and `canceled_at` (P5.3).
 - **Code to change:** `readiness/selectors.py` (`visible_readiness`), `config/settings.py`
   (`DEFAULT_THROTTLE_RATES`, new `READINESS_REQUEST_THROTTLE_RATE`, passed through
   `docker-compose.yml`), `readiness/api/views.py` (`throttle_classes`).
@@ -311,7 +311,7 @@ review, 1 needing attention).
 - **Decided (D-057):** Doc 05 severity with targets Critical ≤ 5 min (plus immediate manual contact),
   High ≤ 15 min, Normal ≤ 60 min; a missed target escalates to the deputy. The duty roster lives on
   the event (organizer primary and deputy, venue, each team; coverage window, verified contact,
-  fallback owner). The event lead records actual start and end (P5.3).
+  fallback owner). The event lead records actual start and end (P5.3, built: `event.run`; P12.2 adds the assigned-lead check and venue and club leads reporting times).
 - Fills: Operational Alerts; the Event-Day Coordination page; the R03 close-out report (P12.4). Golden scenario: the turnstile incident.
 - **Frontend ready (2026-12-04):** the Event-Day Coordination page exists
   (`frontend/src/features/organizer/eventday/`, browser tests `frontend/e2e/organizer/event-day.spec.ts`).
