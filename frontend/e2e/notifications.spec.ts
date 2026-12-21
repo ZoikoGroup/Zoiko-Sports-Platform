@@ -35,7 +35,7 @@ def person(email, name, organization, role):
     return user
 person("${people.venue}", "Lakshmi Venue", ground, "venue_manager")
 director = person("${people.director}", "Arjun Director", league, "competition_director")
-cup = ensure_competition(organization=league, name="Notice Cup ${stamp}", sport="CRICKET")
+cup = ensure_competition(organization=league, name="Notice Cup ${stamp}", sport="CRICKET", country="US", time_zone="America/Los_Angeles")
 match = schedule_event(competition=cup, name="Notice Cup: Final", venue=ground, city="Chennai", country="IN",
                        time_zone="Asia/Kolkata", starts_at=timezone.now() + timedelta(days=5))
 readiness, _ = open_readiness(event=match, checks=[CheckSpec("Stewarding plan"), CheckSpec("Fire safety certificate")])

@@ -177,7 +177,14 @@ def _due(now: datetime, days: float, time_zone: str) -> datetime:
 def seed(organizer: Any, organizations: dict[str, Any]) -> list[str]:
     """Create the demo competition, events and readiness; returns the venues set up now."""
     now = timezone.now()
-    competition = ensure_competition(organization=organizer, name=COMPETITION, sport="SOCCER")
+    competition = ensure_competition(
+        organization=organizer,
+        name=COMPETITION,
+        sport="SOCCER",
+        country="US",
+        subdivision="US-CA",
+        time_zone="America/Los_Angeles",
+    )
     created = []
     for spec in VENUES:
         venue = organizations.get(spec.name) or ensure_organization(

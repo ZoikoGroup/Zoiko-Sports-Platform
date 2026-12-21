@@ -28,7 +28,7 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 | ID | Work package | Status | Owner | Depends on | PR / commit |
 |---|---|---|---|---|---|
 | P5.1 | Reference data: sports, countries, regions, time zones | 👀 In review | A | P3; C02 | PR #14 |
-| P5.2 | Competition, event and event-participation tables | 🔄 In progress | A | P5.1; C01 | PR #7 (subset) |
+| P5.2 | Competition, event and event-participation tables | 👀 In review | A | P5.1; C01 | PR #14 |
 | P5.3 | Lifecycle transitions defined as data (allowed from/to pairs) | ⬜ Pending | A | P5.2; C01 | |
 | P5.4 | Services: create competition, create event, invite/accept/revoke participation | 🔄 In progress | A | P5.3, P4 | PR #7 (create, schedule); 4fc0f2c (409 on a closed competition) |
 | P5.5 | Event participation added to the policy engine as the second gate | ⬜ Pending | A | P5.2, P3.2 | |
@@ -58,18 +58,28 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 - A region filter never grants access.
 
 ### P5.2 Tables
-- Planned code: `backend/competitions/`.
-- `Competition`: owner organization, name, sport, country, subdivision, IANA zone, season label, description, local start and end dates, status, version (D-055). No edition table.
-- `Event`: competition, name, IANA zone, scheduled start, actual start and end with recorder and source (D-057), status.
-- `EventParticipation`: invited, accepted, revoked.
-- Reference-only venues and teams (organizer-scoped), and `Team` under a club organization (D-062); link requests (D-058).
-- Indexes: (owner organization, status), (competition, start).
-- **Started for P12.1 (D-047):** `Competition` (organizer, name, sport, status, version) and `Event` (venue organization, city, country, region, IANA zone, start, status, version) exist in `backend/competitions/`, with `create_competition` / `schedule_event` services, audit entries and events. Since P5.1 the sport and country are reference keys and the region is derived from the country.
-- Still to do:
-  - `EventParticipation`;
-  - competition dates, format and countries;
-  - venue and team reference records (organizer-scoped, optionally linked to a verified organization);
-  - moving the D-047 defaults to the C01 decision. Change existing values only with an upgrade migration (D-046).
+- **Code:** `backend/competitions/models.py`, `backend/competitions/migrations/0005_competition_model.py`, `backend/competitions/migrations/0006_competition_values.py`, `backend/competitions/migrations/0007_competition_rules.py`, `backend/competitions/services.py`, `backend/competitions/selectors.py`, `backend/competitions/events.py`, `backend/competitions/api/`, `backend/readiness/services.py`, `backend/readiness/selectors.py`, `frontend/src/features/organizer/competitions/CreateDialogs.tsx`, `frontend/src/features/organizer/api/organizerApi.ts`
+- **Tests:** `backend/competitions/tests/test_model.py`, `backend/competitions/tests/test_records_api.py`, `backend/competitions/tests/test_api.py`, `backend/competitions/tests/test_migrations.py`, `backend/access/tests/test_permission_matrix.py`, `frontend/e2e/organizer/competitions.spec.ts`
+- **Built (2026-12-21), step 4 of D-063:**
+  - **`Competition`** (D-055 1.1, 2.5): owner organization, name (1–120), sport key, country, optional subdivision (ISO 3166-2 of that country), IANA time zone, season label (60), description (1000), local start and end dates, status, `archived_from`, version. States: `draft`, `active`, `completed`, `canceled`, `archived` (an archived competition keeps its outcome, `completed` or `canceled`, in `archived_from`). A new competition is a **Draft**; dates are optional in Draft and required for Active and Completed (database rule). No edition table.
+  - **`Event`** (D-055 1.2, D-057): at a venue organization (`venue`) **or** at one of the organizer's venue records (`venue_record`), at least one; states `draft`, `scheduled`, `in_progress`, `completed`, `abandoned`, `canceled`; actual start and end, each with when it was recorded, by whom and its source (`event_lead` or `correction`). Database rules: no actual times before the event starts, a start without an end while in progress, both when abandoned; the end is after the start; each recorded time has its recorder and source. Scheduling checks that the local start day, in the competition's zone, is within the competition's dates (`starts_at` field error).
+  - **`VenueRecord`** (D-055 1.4): a venue that is not on the platform, owned by an organizer: name, city, country, optional subdivision, IANA zone; optionally linked to its verified venue organization (`linked_organization`, `linked_at`, set together).
+  - **`Team`** (D-062): name and sport key; held by a club (`kind=club`) or kept by an organizer as a reference team (`kind=reference`); only a reference team can be linked to a verified club.
+  - **`EventParticipation`** (invited, accepted, declined, revoked; one per event and organization) and **`LinkRequest`** (D-058: venue record or team, candidate organization, proposer, approver who is not the proposer, responder, expiry; one pending request per record): tables and database rules only. Their services and endpoints are P5.4 and P5.5.
+  - **API:** `POST /api/v1/competitions/` takes `country`, `time_zone` (required), `subdivision`, `season_label`, `description`, `start_date`, `end_date`; responses carry them with `archived_from`. Scheduling takes `venue_id` or `venue_record_id` (exactly one); event responses add `venue_record_id`, `actual_start_at`, `actual_end_at` (`venue_id` is null at an unlinked record). New `GET`/`POST /api/v1/venue-records/` (`competition.view` / `event.create`) and `GET`/`POST /api/v1/team-records/` (`competition.view` / `competition.create`): the acting organization's records by name, `q` (and `sport` for teams); creates are idempotent and audited (`venue_record.created`, `team.created`).
+  - **Events:** `event.scheduled` is version 2: `venue_id` and `venue_record_id` are optional (v1 had no consumers).
+  - **Readiness:** opening a checklist for an event at an unlinked venue record answers 409 `venue_not_on_platform`; set-up choices list only events at a venue organization; canceled events are left out with the new spelling.
+  - **Upgrade (D-046):** `0005` adds the tables and columns, `0006` maps the data, `0007` adds the rules. Event `cancelled` → `canceled`. Competition `planned` → `draft`, `cancelled` → `canceled`; `active`/`completed` take their dates from their events' local days. Country: the organizer's registered jurisdiction, else its first event's country; subdivision: the jurisdiction when it is in that country; zone: its first event in that country, else the country's first IANA zone. It stops, listing the rows, for a name over 120 characters, no country or zone, or a completed competition without events. Reversible while no event is at a venue record.
+  - **Frontend:** Create Competition saves country, state (for countries with subdivisions), time zone (the country's own first), season, description and optional dates; it says a new competition is a Draft. Create Event offers only Draft and Active competitions, shows the competition's dates, lists "Venues on Zoiko Sports" and "Your venue records", and "A venue not on Zoiko Sports…" adds a venue record (with the event's city, country and zone) before scheduling at it.
+- **Decided while building (🟡, recorded here):**
+  - An event may be at an unlinked venue record; venue readiness starts once the record is linked (409 `venue_not_on_platform` until then).
+  - Upgrade: `planned` → Draft; an old Active competition stays Active with dates from its events, or becomes Draft if it has none; country and zone as above.
+  - Adding a venue record needs `event.create` (it is for hosting events); adding a team needs `competition.create`.
+  - `event.scheduled` v2 replaces v1 instead of running both, because nothing consumed v1.
+  - The demo competition is created as a Draft on a fresh seed; on an existing database it stays Active with dates from its events.
+  - On upgraded data an Active competition's dates are its events' span, so a new event outside it is refused (`starts_at`) until P5.4 lets the dates be edited; a Draft takes events on any date.
+  - Not built: a custom region (D-055 2.5 leaves it undefined); cancel and abandon reasons and the lifecycle commands (P5.3); participation and link services (P5.4, P5.5).
+- Indexes: (owner organization, status) and (competition, start) as before; records and teams by (organization, name); link requests by (organization, status).
 
 ### P5.3 Lifecycle as data
 - One table of allowed transitions; services refuse anything else with a clear error code.
@@ -85,11 +95,12 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 ### P5.4 Services
 - Each write is idempotent (`platform_core.idempotency`), version-checked (`platform_core.concurrency`), audited (P3.7) and emits an event (P4.1).
 - First editable resource: add `ETag`/`If-Match` support here (D-015). Docs 02–13 expect 409 or 412 on stale edits.
-- Create competition (Doc 14 §03): display name 1–120 characters, sport ID, plus country and IANA zone if C02 adopts Doc 14. The owner always comes from the session.
+- Create competition (Doc 14 §03): display name 1–120 characters, sport ID, country and IANA zone (built in P5.2). The owner always comes from the session.
 - Duplicate names only warn. Sport becomes fixed once the first fixture exists.
 - **Already present (from P12.1, D-047):** `competitions.services.create_competition()` and `schedule_event()` (audited, publishing `competition.created` / `event.scheduled`), plus the `ensure_*` helpers the demo seed uses.
 - **Reachable over HTTP since 4fc0f2c (P5.6 first slice):** both services, behind `competition.create` and `event.create`; `schedule_event` now refuses a completed or cancelled competition (409 `competition_closed`).
-- Not present: edits (with `ETag`/`If-Match`), transitions, cancellation, participation (invite/accept/revoke), reference records, duplicate-name warnings.
+- **Since P5.2:** `create_venue_record()` and `create_team()` (organizer reference records, D-055 1.4, D-062), and scheduling at a venue record.
+- Not present: edits (with `ETag`/`If-Match`), transitions, cancellation, participation (invite/accept/revoke) and link requests (tables exist since P5.2), duplicate-name warnings.
 - **Unblocks:** P12.12 (readiness checklist set-up needs events created through the API).
 
 ### P5.5 Participation as the second gate
@@ -132,15 +143,15 @@ The page was built before the API. Compared with the API today (detail in [archi
 
 | Need | API today | Change | Work package |
 |---|---|---|---|
-| Directory rows: country, region, city, time zone, start and end dates, organization count, events, history | List returns id, name, sport, status, version, created date, event count, first and last event start (P5.8) | Screen endpoint; `Competition` gains country and dates (C02); organization count from participation | P5.7, P5.2 |
-| Status labels | Backend `planned/active/completed/cancelled`; events `scheduled/completed/cancelled` | Follow C01's lifecycle; until then map in `organizerApi.ts` (conflict 19) | P5.3 |
-| "Create Event" form | ✅ Connected (P5.8): venue choices from `GET events/venue-options/`, local date, time and zone sent as an instant, `Idempotency-Key` | Reference venues after C01 | P5.2 (C01) |
-| "Create Competition" sport and country choices | ✅ From the reference API (P5.1): sport keys sent; country and dates shown but not saved | Save country, zone and dates with the `Competition` fields | P5.2, P5.4 |
+| Directory rows: country, region, city, time zone, start and end dates, organization count, events, history | List returns name, sport, country, subdivision, zone, season, description, dates, status (P5.2), event count, first and last event start (P5.8) | Screen endpoint; organization count from participation | P5.7, P5.4 |
+| Status labels | ✅ The D-055 states (P5.2): competitions `draft/active/completed/canceled/archived`, events `draft/scheduled/in_progress/completed/abandoned/canceled` | Transitions | P5.3 |
+| "Create Event" form | ✅ Connected (P5.8); venue records listed and added from the form (P5.2) | — | — |
+| "Create Competition" fields | ✅ Sport, country, state, zone, season, description and dates saved (P5.1, P5.2) | — | — |
 | Filters and counts (search, sport, status, region; upcoming, awaiting review) | Server filters exist (P5.8); the page still filters in the browser until its list connects | Totals in the screen endpoint | P5.7 |
 | Recent updates | — | Read `GET activity/` (exists) | P5.7 |
 | Per-competition history (details drawer) | The activity feed filters by record and returns the target (P4.6) | Subscribe the feed to `competition.created` and `event.scheduled`, then read `GET activity/?target_type=competition&target_id=…` | P5.7 |
-| Participating Organizations "Add Organization" | — | Create an organizer-owned reference organization (venue or team), later linkable to a verified one | P5.2, P5.4 (C01) |
-| Overview totals (registered teams, countries) and fixtures' home and away | No team record exists | Team reference records | P5.2 |
+| Participating Organizations "Add Organization" | `POST venue-records/` and `POST team-records/` (P5.2) | Connect the page; linking by consent | P5.5 |
+| Overview totals (registered teams, countries) and fixtures' home and away | Team records exist (P5.2) | Counts in the Overview endpoint; fixtures in P6 | P9, P6 |
 
 ## Exit criteria
 

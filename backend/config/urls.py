@@ -14,6 +14,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("api/v1/readiness-checks/", include("readiness.api.check_urls")),
     path("api/v1/competitions/", include("competitions.api.urls")),
     path("api/v1/events/", include("competitions.api.event_urls")),
+    path("api/v1/", include("competitions.api.record_urls")),
     path("api/v1/reference/", include("reference.api.urls")),
     # Screen endpoints: one read per page (/api/v1/organizer/<page>/).
     path("api/v1/", include("workspaces.api.urls")),

@@ -57,6 +57,11 @@ def subdivisions(country_code: str) -> QuerySet[Subdivision]:
     return Subdivision.objects.filter(country_id=(country_code or "").upper(), status=Status.ACTIVE)
 
 
+def active_subdivision(code: str, country_code: str) -> Subdivision | None:
+    """An active subdivision of that country by ISO 3166-2 code, any case ("us-ca"); else None."""
+    return subdivisions(country_code).filter(pk=(code or "").strip().upper()).first()
+
+
 def dataset_version(dataset: str) -> str:
     """The version of the dataset's latest import ("" before the first)."""
     latest = ReferenceImport.objects.filter(dataset=dataset).order_by("-imported_at", "-id").first()

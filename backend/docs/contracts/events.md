@@ -16,7 +16,7 @@ organization (public UUID, the visibility scope), occurred-at time and correlati
 | Event | Version | Payload | Meaning |
 |---|---|---|---|
 | `competition.created` | 1 | `competition_id`, `organization_id`, `sport` | An organizer created a competition. |
-| `event.scheduled` | 1 | `event_id`, `competition_id`, `organization_id`, `venue_id`, `starts_at` | An event of a competition was scheduled at a venue (starts_at in UTC). |
+| `event.scheduled` | 2 | `event_id`, `competition_id`, `organization_id`, `starts_at`, optional `venue_id`, `venue_record_id` | An event of a competition was scheduled (starts_at in UTC) at a venue organization (venue_id), an organizer's venue record (venue_record_id), or a linked record (both). |
 
 ## Published by `organizations`
 

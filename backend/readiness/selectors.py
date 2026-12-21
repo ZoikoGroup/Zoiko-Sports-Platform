@@ -160,7 +160,7 @@ def visible_readiness(context: WorkspaceContext | None) -> QuerySet[VenueReadine
     """Readiness of venues hosting the context's own events (not cancelled), soonest event first."""
     queryset = (
         VenueReadiness.objects.select_related("event__competition__organization", "venue")
-        .exclude(event__status="cancelled")
+        .exclude(event__status="canceled")
         .order_by("event__starts_at", "pk")
     )
     return scope_to_context(queryset, context, owner_field="event__competition__organization_id")
@@ -181,8 +181,12 @@ def shared_check(context: WorkspaceContext | None, public_id: UUID) -> Readiness
 
 
 def setup_candidates(context: WorkspaceContext | None, *, now: datetime | None = None) -> QuerySet:
-    """The context's upcoming events whose venue has no checklist yet (P12.12), soonest first."""
-    events = upcoming_events(context, now=now or timezone.now())
+    """The context's upcoming events whose venue has no checklist yet (P12.12), soonest first.
+
+    Only events at a venue organization: a venue record (not on the platform yet, P5.2) has nobody to
+    work through a checklist until it is linked to its organization.
+    """
+    events = upcoming_events(context, now=now or timezone.now()).filter(venue__isnull=False)
     has_checklist = VenueReadiness.objects.filter(event=OuterRef("pk"), venue=OuterRef("venue"))
     return events.exclude(Exists(has_checklist))
 
@@ -503,7 +507,7 @@ def own_readiness(context: WorkspaceContext | None) -> QuerySet[VenueReadiness]:
     """The readiness of events the context's venue hosts (not cancelled), soonest event first."""
     queryset = (
         VenueReadiness.objects.select_related("event__competition__organization", "venue")
-        .exclude(event__status="cancelled")
+        .exclude(event__status="canceled")
         .order_by("event__starts_at", "pk")
     )
     return scope_to_context(queryset, context, owner_field="venue_id")

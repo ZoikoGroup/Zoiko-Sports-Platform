@@ -13,9 +13,16 @@ COMPETITION_CREATED = EventType(
     description="An organizer created a competition.",
 )
 
+# Version 2 (P5.2): the venue may be a venue record not on the platform yet, so `venue_id` (the
+# venue organization) became optional and `venue_record_id` was added; at least one is present.
+# Version 1 had no consumers, so it is no longer published.
 EVENT_SCHEDULED = EventType(
     "event.scheduled",
-    1,
-    fields=("event_id", "competition_id", "organization_id", "venue_id", "starts_at"),
-    description="An event of a competition was scheduled at a venue (starts_at in UTC).",
+    2,
+    fields=("event_id", "competition_id", "organization_id", "starts_at"),
+    optional=("venue_id", "venue_record_id"),
+    description=(
+        "An event of a competition was scheduled (starts_at in UTC) at a venue organization (venue_id), "
+        "an organizer's venue record (venue_record_id), or a linked record (both)."
+    ),
 )

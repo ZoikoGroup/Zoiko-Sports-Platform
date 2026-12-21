@@ -37,9 +37,15 @@ class CompetitionTests(TestCase):
         return next(iter(raised.fields or {}))
 
     def test_an_organizer_creates_a_competition_audited_and_published(self):
-        competition = services.create_competition(organization=self.riverside, name=" Riverside Cup ", sport="soccer")
+        competition = services.create_competition(
+            organization=self.riverside,
+            name=" Riverside Cup ",
+            sport="soccer",
+            country="US",
+            time_zone="America/Los_Angeles",
+        )
         self.assertEqual(
-            (competition.name, competition.sport_id, competition.status), ("Riverside Cup", "SOCCER", "active")
+            (competition.name, competition.sport_id, competition.status), ("Riverside Cup", "SOCCER", "draft")
         )
         self.assertEqual(competition.owner_organization_id, self.riverside.pk)
         self.assertTrue(AuditEntry.objects.filter(action="competition.created", target_id=str(competition.public_id)))
@@ -51,7 +57,9 @@ class CompetitionTests(TestCase):
         pending = create_organization(name="Unverified League", kind="organizer")
         for organization in (self.northfield, pending):
             with self.subTest(organization=organization.name), self.assertRaises(ApiError) as raised:
-                services.create_competition(organization=organization, name="Cup", sport="SOCCER")
+                services.create_competition(
+                    organization=organization, name="Cup", sport="SOCCER", country="US", time_zone="America/Los_Angeles"
+                )
             self.assertEqual(self.error_field(raised.exception), "organization")
         for name, sport, field in [
             ("", "SOCCER", "name"),
@@ -61,21 +69,42 @@ class CompetitionTests(TestCase):
             ("Cup", "", "sport"),
         ]:
             with self.subTest(field=field, sport=sport), self.assertRaises(ApiError) as raised:
-                services.create_competition(organization=self.riverside, name=name, sport=sport)
+                services.create_competition(
+                    organization=self.riverside, name=name, sport=sport, country="US", time_zone="America/Los_Angeles"
+                )
             self.assertEqual(self.error_field(raised.exception), field)
 
     def test_a_retired_sport_is_refused_for_new_competitions_but_old_ones_keep_it(self):
-        old = services.create_competition(organization=self.riverside, name="Old Cup", sport="WRESTLING")
+        old = services.create_competition(
+            organization=self.riverside,
+            name="Old Cup",
+            sport="WRESTLING",
+            country="US",
+            time_zone="America/Los_Angeles",
+        )
         Sport.objects.filter(pk="WRESTLING").update(status=Status.RETIRED, retired_at=NOW, enabled=False)
         with self.assertRaises(ApiError) as raised:
-            services.create_competition(organization=self.riverside, name="New Cup", sport="WRESTLING")
+            services.create_competition(
+                organization=self.riverside,
+                name="New Cup",
+                sport="WRESTLING",
+                country="US",
+                time_zone="America/Los_Angeles",
+            )
         self.assertEqual(self.error_field(raised.exception), "sport")
         old.refresh_from_db()
         self.assertEqual(old.sport.label, "Wrestling")
 
     def test_ensure_competition_and_event_create_once(self):
-        first = services.ensure_competition(organization=self.riverside, name="Cup", sport="SOCCER")
-        self.assertEqual(services.ensure_competition(organization=self.riverside, name="Cup", sport="SOCCER"), first)
+        first = services.ensure_competition(
+            organization=self.riverside, name="Cup", sport="SOCCER", country="US", time_zone="America/Los_Angeles"
+        )
+        self.assertEqual(
+            services.ensure_competition(
+                organization=self.riverside, name="Cup", sport="SOCCER", country="US", time_zone="America/Los_Angeles"
+            ),
+            first,
+        )
         details = {
             "venue": self.northfield,
             "city": "Sacramento",
@@ -97,7 +126,11 @@ class EventTests(TestCase):
     def setUpTestData(cls):
         cls.golden = build_golden()
         cls.competition = services.create_competition(
-            organization=cls.golden.organizations["riverside"], name="Riverside Cup", sport="SOCCER"
+            organization=cls.golden.organizations["riverside"],
+            name="Riverside Cup",
+            sport="SOCCER",
+            country="US",
+            time_zone="America/Los_Angeles",
         )
 
     def schedule(self, **overrides):

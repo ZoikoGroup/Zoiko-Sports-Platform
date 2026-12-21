@@ -50,7 +50,10 @@ def build_pairs(golden: Golden, count: int, *, offset: int = 0) -> None:
     organizer = golden.organizations["riverside"]
     venues = [ensure_organization(name=f"Scale Venue {n:02d}", kind="venue", jurisdiction="US") for n in range(VENUES)]
     competitions = [
-        create_competition(organization=organizer, name=f"Scale Cup {n}", sport="SOCCER") for n in range(COMPETITIONS)
+        create_competition(
+            organization=organizer, name=f"Scale Cup {n}", sport="SOCCER", country="US", time_zone="America/Los_Angeles"
+        )
+        for n in range(COMPETITIONS)
     ]
     events = []
     for n in range(offset, offset + count):

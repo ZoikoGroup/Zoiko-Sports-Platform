@@ -4,7 +4,7 @@ On the golden event. Each organization sees only its own competitions and events
 403, for another's); a date is the event's own calendar day, not the UTC one.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -39,8 +39,20 @@ class DirectoryTestCase(TestCase):
         cls.golden = build_golden()
         cls.riverside = cls.golden.organizations["riverside"]
         cls.northfield = cls.golden.organizations["northfield"]
-        cls.cup = services.create_competition(organization=cls.riverside, name="Riverside Cup", sport="SOCCER")
-        cls.league = services.create_competition(organization=cls.riverside, name="Harbour League", sport="ice_hockey")
+        cls.cup = services.create_competition(
+            organization=cls.riverside,
+            name="Riverside Cup",
+            sport="SOCCER",
+            country="US",
+            time_zone="America/Los_Angeles",
+        )
+        cls.league = services.create_competition(
+            organization=cls.riverside,
+            name="Harbour League",
+            sport="ice_hockey",
+            country="US",
+            time_zone="America/Los_Angeles",
+        )
 
         def schedule(competition, name, starts_at, zone, country="US", city="Sacramento"):
             return services.schedule_event(
@@ -83,13 +95,17 @@ class CompetitionDirectoryTests(DirectoryTestCase):
         self.assertEqual(self.names({"q": "harbour"}), ["Harbour League"])
         self.assertEqual(self.names({"sport": "soccer"}), ["Riverside Cup"])
         self.assertEqual(self.names({"region": "asia"}), ["Harbour League"])
-        Competition.objects.filter(pk=self.league.pk).update(status=Competition.Status.COMPLETED)
+        Competition.objects.filter(pk=self.league.pk).update(
+            status=Competition.Status.COMPLETED,
+            start_date=date(2027, 3, 1),
+            end_date=date(2027, 4, 30),
+        )
         self.assertEqual(self.names({"status": "completed"}), ["Harbour League"])
 
     def test_a_competition_without_events_has_no_span(self):
         response = self.golden.client("director").post(
             self.URL,
-            {"name": "Winter Classic", "sport": "tennis"},
+            {"name": "Winter Classic", "sport": "tennis", "country": "US", "time_zone": "America/New_York"},
             format="json",
             headers={"Idempotency-Key": str(uuid4())},
         )
@@ -117,7 +133,9 @@ class CompetitionDetailTests(DirectoryTestCase):
     def test_another_organizations_competition_is_not_found(self):
         """P5.8 / FSD T04: 404, never 403, for a competition the organization does not own."""
         other = create_organization(name="Elsewhere League", kind="organizer", verified=True)
-        theirs = services.create_competition(organization=other, name="Elsewhere Cup", sport="SOCCER")
+        theirs = services.create_competition(
+            organization=other, name="Elsewhere Cup", sport="SOCCER", country="US", time_zone="America/Los_Angeles"
+        )
         for competition_id in (theirs.public_id, uuid4()):
             with self.subTest(competition_id=competition_id):
                 self.assertEqual(self.get("director", self.url(competition_id)).status_code, 404)
@@ -147,12 +165,14 @@ class EventsByDateTests(DirectoryTestCase):
         march_april = {"from": "2027-03-01", "to": "2027-04-30"}
         self.assertEqual(self.names({**march_april, "competition": str(self.league.public_id)}), ["Tokyo Showcase"])
         self.assertEqual(self.names({**march_april, "region": "north_america"}), ["Opening Round", "Final"])
-        Event.objects.filter(pk=self.final.pk).update(status=Event.Status.CANCELLED)
-        self.assertEqual(self.names({**march_april, "status": "cancelled"}), ["Final"])
+        Event.objects.filter(pk=self.final.pk).update(status=Event.Status.CANCELED)
+        self.assertEqual(self.names({**march_april, "status": "canceled"}), ["Final"])
 
     def test_other_organizations_events_never_appear(self):
         other = create_organization(name="Elsewhere League", kind="organizer", verified=True)
-        theirs = services.create_competition(organization=other, name="Elsewhere Cup", sport="SOCCER")
+        theirs = services.create_competition(
+            organization=other, name="Elsewhere Cup", sport="SOCCER", country="US", time_zone="America/Los_Angeles"
+        )
         services.schedule_event(
             competition=theirs,
             name="Elsewhere Opener",

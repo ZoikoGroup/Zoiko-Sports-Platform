@@ -590,17 +590,19 @@ paths:
         name: status
         schema:
           enum:
-          - planned
+          - draft
           - active
           - completed
-          - cancelled
+          - canceled
+          - archived
           type: string
           minLength: 1
         description: |-
-          * `planned` - Planned
+          * `draft` - Draft
           * `active` - Active
           * `completed` - Completed
-          * `cancelled` - Cancelled
+          * `canceled` - Canceled
+          * `archived` - Archived
       tags:
       - competitions
       security:
@@ -634,10 +636,12 @@ paths:
             code).
     post:
       operationId: competitions_create
-      description: 'Creates a competition owned by the acting organizer organization
-        (taken from the workspace, never the body). Needs `competition.create`. Audited;
-        publishes `competition.created`. Send a new Idempotency-Key per submission:
-        a retry with the same key returns the same competition.'
+      description: 'Creates a Draft competition owned by the acting organizer organization
+        (taken from the workspace, never the body): name, sport key, country and IANA
+        time zone are required; subdivision, season label, description and local start
+        and end dates are optional (D-055). Needs `competition.create`. Audited; publishes
+        `competition.created`. Send a new Idempotency-Key per submission: a retry
+        with the same key returns the same competition.'
       summary: Create a competition
       parameters:
       - in: header
@@ -814,12 +818,13 @@ paths:
     post:
       operationId: competitions_events_create
       description: Schedules an event of one of the acting organization's competitions
-        at a venue organization. Needs `event.create`; another organization's competition
-        answers 404; a completed or cancelled competition answers 409 competition_closed.
-        The country is an ISO 3166-1 code of the reference data and sets the event's
-        region. The start is an instant with its UTC offset, plus the event's IANA
-        time zone. Audited; publishes `event.scheduled`. Send a new Idempotency-Key
-        per submission.
+        at a venue organization (`venue_id`) or at one of its venue records (`venue_record_id`).
+        Needs `event.create`; another organization's competition answers 404; a completed,
+        canceled or archived competition answers 409 competition_closed. The country
+        is an ISO 3166-1 code of the reference data and sets the event's region. The
+        start is an instant with its UTC offset, plus the event's IANA time zone;
+        when the competition has dates, its local day must fall within them. Audited;
+        publishes `event.scheduled`. Send a new Idempotency-Key per submission.
       summary: Schedule an event
       parameters:
       - in: header
@@ -955,15 +960,21 @@ paths:
         name: status
         schema:
           enum:
+          - draft
           - scheduled
+          - in_progress
           - completed
-          - cancelled
+          - abandoned
+          - canceled
           type: string
           minLength: 1
         description: |-
+          * `draft` - Draft
           * `scheduled` - Scheduled
+          * `in_progress` - In progress
           * `completed` - Completed
-          * `cancelled` - Cancelled
+          * `abandoned` - Abandoned
+          * `canceled` - Canceled
       - in: query
         name: to
         schema:
@@ -1029,7 +1040,7 @@ paths:
         schema:
           type: string
           maxLength: 200
-        description: Part of the venue name, any case.
+        description: Part of the name, any case.
       tags:
       - competitions
       security:
@@ -2449,6 +2460,142 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Not allowed (permission_denied, csrf_failed, or a module-specific
             code).
+  /api/v1/team-records/:
+    get:
+      operationId: team_records_list
+      description: 'Teams the acting organizer keeps a record of (D-062: organizer-scoped
+        reference teams), by name, in cursor pages; filters `q` (name) and `sport`.
+        Needs `competition.view`.'
+      summary: Your organization's reference teams
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 200
+        description: Part of the name, any case.
+      - in: query
+        name: sport
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 40
+        description: Sport key, any case.
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTeamList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+    post:
+      operationId: team_records_create
+      description: Records a team that is not on the platform yet (name and sport
+        key), held by the acting organizer organization. It has no account or access;
+        it can be linked to its verified club later, by consent (D-058). Needs `competition.create`;
+        audited. Send a new Idempotency-Key per submission.
+      summary: Add a reference team
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TeamInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TeamInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
   /api/v1/venue-readiness/:
     post:
       operationId: venue_readiness_create
@@ -2699,6 +2846,137 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Not allowed (permission_denied, csrf_failed, or a module-specific
             code).
+  /api/v1/venue-records/:
+    get:
+      operationId: venue_records_list
+      description: Venues the acting organization keeps a record of because they are
+        not on the platform yet (D-055 1.4), by name, in cursor pages; `q` searches
+        the name. They are the `venue_record_id` choices for scheduling an event.
+        Needs `competition.view`.
+      summary: Your organization's venue records
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 200
+        description: Part of the name, any case.
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedVenueRecordList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+    post:
+      operationId: venue_records_create
+      description: 'Records a venue that is not on the platform yet, owned by the
+        acting organizer organization: name, city, country, optional subdivision and
+        IANA time zone. It has no account or access; it can be linked to its verified
+        organization later, by consent (D-058). Duplicate names are allowed. Needs
+        `event.create`; audited. Send a new Idempotency-Key per submission.'
+      summary: Add a venue record
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VenueRecordInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VenueRecordInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VenueRecordInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueRecord'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
   /api/v1/venue/readiness/:
     get:
       operationId: venue_readiness_screen
@@ -2940,6 +3218,14 @@ components:
       required:
       - id
       - type
+    ArchivedFromEnum:
+      enum:
+      - completed
+      - canceled
+      type: string
+      description: |-
+        * `completed` - Completed
+        * `canceled` - Canceled
     Attention:
       type: object
       properties:
@@ -3110,9 +3396,44 @@ components:
           type: string
           readOnly: true
           description: Sport key, e.g. SOCCER.
+        country:
+          type: string
+          readOnly: true
+          description: ISO 3166-1 alpha-2 code.
+        subdivision:
+          type: string
+          readOnly: true
+          nullable: true
+          description: ISO 3166-2 code, or null.
+        time_zone:
+          type: string
+          readOnly: true
+          description: IANA name; the competition's dates are local to it.
+        season_label:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          description: Local first day; optional in Draft.
+        end_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          description: Local last day; optional in Draft.
         status:
           allOf:
           - $ref: '#/components/schemas/CompetitionStatusEnum'
+          readOnly: true
+        archived_from:
+          allOf:
+          - $ref: '#/components/schemas/ArchivedFromEnum'
           readOnly: true
         version:
           type: integer
@@ -3138,14 +3459,22 @@ components:
           nullable: true
           description: Start of its latest event (UTC); null without events.
       required:
+      - archived_from
+      - country
       - created_at
+      - description
+      - end_date
       - event_count
       - first_event_at
       - id
       - last_event_at
       - name
+      - season_label
       - sport
+      - start_date
       - status
+      - subdivision
+      - time_zone
       - version
     CompetitionInputRequest:
       type: object
@@ -3153,17 +3482,52 @@ components:
         name:
           type: string
           minLength: 1
-          description: Up to 200 characters, e.g. 'Riverside Invitational Cup'.
-          maxLength: 200
+          description: 1-120 characters, e.g. 'Riverside Invitational Cup'.
+          maxLength: 120
         sport:
           type: string
           minLength: 1
           description: A sport key from GET /api/v1/reference/sports/, e.g. SOCCER
             or ICE_HOCKEY (any case). Retired or unknown keys are refused.
           maxLength: 40
+        country:
+          type: string
+          minLength: 1
+          description: The country the competition is based in. ISO 3166-1 alpha-2
+            code from GET /api/v1/reference/countries/, e.g. US.
+          maxLength: 2
+        subdivision:
+          type: string
+          description: Optional ISO 3166-2 code of that country from GET /api/v1/reference/countries/{code}/,
+            e.g. US-CA.
+          maxLength: 6
+        time_zone:
+          type: string
+          minLength: 1
+          description: The competition's IANA time zone; its dates are local to it.
+          maxLength: 64
+        season_label:
+          type: string
+          description: Optional, e.g. '2027 Spring'.
+          maxLength: 60
+        description:
+          type: string
+          maxLength: 1000
+        start_date:
+          type: string
+          format: date
+          nullable: true
+          description: Local first day; optional in Draft.
+        end_date:
+          type: string
+          format: date
+          nullable: true
+          description: Local last day, on or after start_date; optional in Draft.
       required:
+      - country
       - name
       - sport
+      - time_zone
     CompetitionOption:
       type: object
       properties:
@@ -3177,16 +3541,18 @@ components:
       - name
     CompetitionStatusEnum:
       enum:
-      - planned
+      - draft
       - active
       - completed
-      - cancelled
+      - canceled
+      - archived
       type: string
       description: |-
-        * `planned` - Planned
+        * `draft` - Draft
         * `active` - Active
         * `completed` - Completed
-        * `cancelled` - Cancelled
+        * `canceled` - Canceled
+        * `archived` - Archived
     ContextList:
       type: object
       properties:
@@ -3449,9 +3815,20 @@ components:
           type: string
           format: uuid
           readOnly: true
+          nullable: true
+          description: The hosting venue organization; null while the venue is only
+            a venue record.
+        venue_record_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+          description: The organizer's venue record the event was scheduled at, or
+            null.
         venue:
           type: string
           readOnly: true
+          description: The hosting venue's name.
         city:
           type: string
           readOnly: true
@@ -3486,6 +3863,19 @@ components:
           allOf:
           - $ref: '#/components/schemas/EventStatusEnum'
           readOnly: true
+        actual_start_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: When it actually started (UTC), as the event lead recorded
+            it.
+        actual_end_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: When it actually ended (UTC), as the event lead recorded it.
         version:
           type: integer
           readOnly: true
@@ -3494,6 +3884,8 @@ components:
           format: date-time
           readOnly: true
       required:
+      - actual_end_at
+      - actual_start_at
       - city
       - competition
       - competition_id
@@ -3507,6 +3899,7 @@ components:
       - time_zone
       - venue
       - venue_id
+      - venue_record_id
       - version
     EventInputRequest:
       type: object
@@ -3519,8 +3912,15 @@ components:
         venue_id:
           type: string
           format: uuid
-          description: The hosting venue organization (an active organization of kind
-            venue; see GET /api/v1/events/venue-options/).
+          nullable: true
+          description: A hosting venue organization (see GET /api/v1/events/venue-options/).
+            Give this or venue_record_id, not both.
+        venue_record_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: One of your organization's venue records (see GET /api/v1/venue-records/),
+            for a venue not on the platform.
         city:
           type: string
           minLength: 1
@@ -3540,25 +3940,30 @@ components:
         starts_at:
           type: string
           format: date-time
-          description: RFC 3339 date-time with an offset; returned in UTC, for example
-            2027-06-12T18:00:00Z.
+          description: The start with its UTC offset; its local day must fall within
+            the competition's dates, if set.
       required:
       - city
       - country
       - name
       - starts_at
       - time_zone
-      - venue_id
     EventStatusEnum:
       enum:
+      - draft
       - scheduled
+      - in_progress
       - completed
-      - cancelled
+      - abandoned
+      - canceled
       type: string
       description: |-
+        * `draft` - Draft
         * `scheduled` - Scheduled
+        * `in_progress` - In progress
         * `completed` - Completed
-        * `cancelled` - Cancelled
+        * `abandoned` - Abandoned
+        * `canceled` - Canceled
     Evidence:
       type: object
       properties:
@@ -3875,6 +4280,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Notification'
+    PaginatedTeamList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Team'
     PaginatedVenueOptionList:
       type: object
       required:
@@ -3892,6 +4314,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VenueOption'
+    PaginatedVenueRecordList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/VenueRecord'
     ParticipantModelEnum:
       enum:
       - team
@@ -4494,6 +4933,59 @@ components:
       required:
       - id
       - type
+    Team:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        sport:
+          type: string
+          readOnly: true
+          description: Sport key, e.g. SOCCER.
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/TeamKindEnum'
+          readOnly: true
+          description: |-
+            club: a club's own team; reference: an organizer's record of a team not on the platform.
+
+            * `club` - A club's own team
+            * `reference` - An organizer's reference team
+        linked_organization_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+          description: The verified organization it was linked to by consent (D-058),
+            or null.
+        linked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: RFC 3339 date-time with an offset; returned in UTC, for example
+            2027-06-12T18:00:00Z.
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - kind
+      - linked_at
+      - linked_organization_id
+      - name
+      - sport
+      - version
     TeamAccessScreen:
       type: object
       properties:
@@ -4614,6 +5106,30 @@ components:
       - id
       - members
       - name
+    TeamInputRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: The team's name, e.g. 'Harbour City FC U18'.
+          maxLength: 200
+        sport:
+          type: string
+          minLength: 1
+          description: A sport key from GET /api/v1/reference/sports/.
+          maxLength: 40
+      required:
+      - name
+      - sport
+    TeamKindEnum:
+      enum:
+      - club
+      - reference
+      type: string
+      description: |-
+        * `club` - A club's own team
+        * `reference` - An organizer's reference team
     TeamMember:
       type: object
       properties:
@@ -5075,6 +5591,96 @@ components:
       - requests
       - summary
       - venue
+    VenueRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        city:
+          type: string
+          readOnly: true
+        country:
+          type: string
+          readOnly: true
+          description: ISO 3166-1 alpha-2 code.
+        subdivision:
+          type: string
+          readOnly: true
+          nullable: true
+        time_zone:
+          type: string
+          readOnly: true
+          description: IANA name of the venue's local time.
+        linked_organization_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+          description: The verified organization it was linked to by consent (D-058),
+            or null.
+        linked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: RFC 3339 date-time with an offset; returned in UTC, for example
+            2027-06-12T18:00:00Z.
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - city
+      - country
+      - created_at
+      - id
+      - linked_at
+      - linked_organization_id
+      - name
+      - subdivision
+      - time_zone
+      - version
+    VenueRecordInputRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: The venue's name, e.g. 'Mission Park Field'.
+          maxLength: 200
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        country:
+          type: string
+          minLength: 1
+          description: ISO 3166-1 alpha-2 code from GET /api/v1/reference/countries/,
+            e.g. US.
+          maxLength: 2
+        subdivision:
+          type: string
+          description: Optional ISO 3166-2 code of that country from GET /api/v1/reference/countries/{code}/,
+            e.g. US-CA.
+          maxLength: 6
+        time_zone:
+          type: string
+          minLength: 1
+          description: The venue's IANA time zone.
+          maxLength: 64
+      required:
+      - city
+      - country
+      - name
+      - time_zone
     VenueSummary:
       type: object
       properties:

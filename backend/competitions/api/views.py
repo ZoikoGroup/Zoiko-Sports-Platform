@@ -32,13 +32,31 @@ from .serializers import (
     EventFilters,
     EventInputSerializer,
     EventSerializer,
+    NameFilters,
+    TeamFilters,
+    TeamInputSerializer,
+    TeamSerializer,
     VenueFilters,
     VenueOptionSerializer,
+    VenueRecordInputSerializer,
+    VenueRecordSerializer,
 )
 
 CanView = RequirePermission(policies.VIEW)
 CanCreate = RequirePermission(policies.CREATE)
 CanCreateEvent = RequirePermission(policies.CREATE_EVENT)
+
+
+def _field_error(field: str, message: str) -> ApiError:
+    return ApiError("validation_error", message, fields={field: [message]})
+
+
+def _acting_organizer(request: Request) -> Any:
+    """The acting organization (from the workspace, never the body); 403 without one."""
+    organization = acting_organization(require_workspace_context(request))
+    if organization is None:
+        deny(visible=True)
+    return organization
 
 
 class CompetitionListCreateView(APIView):
@@ -74,9 +92,11 @@ class CompetitionListCreateView(APIView):
         tags=["competitions"],
         summary="Create a competition",
         description=(
-            "Creates a competition owned by the acting organizer organization (taken from the workspace, "
-            "never the body). Needs `competition.create`. Audited; publishes `competition.created`. Send a "
-            "new Idempotency-Key per submission: a retry with the same key returns the same competition."
+            "Creates a Draft competition owned by the acting organizer organization (taken from the workspace, "
+            "never the body): name, sport key, country and IANA time zone are required; subdivision, season "
+            "label, description and local start and end dates are optional (D-055). Needs `competition.create`. "
+            "Audited; publishes `competition.created`. Send a new Idempotency-Key per submission: a retry with "
+            "the same key returns the same competition."
         ),
         request=CompetitionInputSerializer,
         parameters=[IDEMPOTENCY_KEY_PARAMETER],
@@ -91,10 +111,7 @@ class CompetitionListCreateView(APIView):
         serializer = CompetitionInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         competition = services.create_competition(
-            organization=organization,
-            name=serializer.validated_data["name"],
-            sport=serializer.validated_data["sport"],
-            actor=request.user,
+            organization=organization, actor=request.user, **serializer.validated_data
         )
         # Read back through the selector so the response has the same shape as the list.
         created = selectors.visible_competition(context, competition.public_id)
@@ -152,11 +169,13 @@ class CompetitionEventListCreateView(APIView):
         tags=["competitions"],
         summary="Schedule an event",
         description=(
-            "Schedules an event of one of the acting organization's competitions at a venue organization. "
-            "Needs `event.create`; another organization's competition answers 404; a completed or cancelled "
-            "competition answers 409 competition_closed. The country is an ISO 3166-1 code of the reference "
-            "data and sets the event's region. The start is an instant with its UTC offset, plus the event's "
-            "IANA time zone. Audited; publishes `event.scheduled`. Send a new Idempotency-Key per submission."
+            "Schedules an event of one of the acting organization's competitions at a venue organization "
+            "(`venue_id`) or at one of its venue records (`venue_record_id`). Needs `event.create`; another "
+            "organization's competition answers 404; a completed, canceled or archived competition answers 409 "
+            "competition_closed. The country is an ISO 3166-1 code of the reference data and sets the event's "
+            "region. The start is an instant with its UTC offset, plus the event's IANA time zone; when the "
+            "competition has dates, its local day must fall within them. Audited; publishes `event.scheduled`. "
+            "Send a new Idempotency-Key per submission."
         ),
         request=EventInputSerializer,
         parameters=[IDEMPOTENCY_KEY_PARAMETER],
@@ -171,17 +190,20 @@ class CompetitionEventListCreateView(APIView):
         serializer = EventInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        venue = organization_by_public_id(data["venue_id"])
-        if venue is None:
-            raise ApiError(
-                "validation_error",
-                "Choose an active venue organization.",
-                fields={"venue_id": ["Choose an active venue organization."]},
-            )
+        venue = venue_record = None
+        if data.get("venue_id"):
+            venue = organization_by_public_id(data["venue_id"])
+            if venue is None:
+                raise _field_error("venue_id", "Choose an active venue organization.")
+        else:
+            venue_record = selectors.visible_venue_record(context, data["venue_record_id"])
+            if venue_record is None:
+                raise _field_error("venue_record_id", "Choose one of your organization's venue records.")
         event = services.schedule_event(
             competition=competition,
             name=data["name"],
             venue=venue,
+            venue_record=venue_record,
             city=data["city"],
             country=data["country"],
             time_zone=data["time_zone"],
@@ -241,3 +263,106 @@ class VenueOptionsView(APIView):
         paginator = self.pagination_class(ordering=("name", "id"))
         page = paginator.paginate_queryset(active_venues(filters.get("q", "")), request, view=self)
         return paginator.get_paginated_response(VenueOptionSerializer(page, many=True).data)
+
+
+class VenueRecordListCreateView(APIView):
+    # Listing needs competition.view; adding a record needs event.create (it is for hosting events).
+    permission_classes = [IsAuthenticated, HasWorkspaceContext, CanView]
+    pagination_class = CursorPage
+
+    def get_permissions(self) -> Sequence[Any]:
+        if self.request.method == "POST":
+            return [IsAuthenticated(), HasWorkspaceContext(), CanCreateEvent()]
+        return super().get_permissions()
+
+    @extend_schema(
+        tags=["competitions"],
+        summary="Your organization's venue records",
+        description=(
+            "Venues the acting organization keeps a record of because they are not on the platform yet "
+            "(D-055 1.4), by name, in cursor pages; `q` searches the name. They are the `venue_record_id` "
+            "choices for scheduling an event. Needs `competition.view`."
+        ),
+        parameters=[NameFilters],
+        responses={200: VenueRecordSerializer(many=True), **error_responses(400, 401, 403)},
+    )
+    def get(self, request: Request) -> Response:
+        filters = parse_query_params(request, NameFilters)
+        records = selectors.venue_records(require_workspace_context(request), q=filters.get("q", ""))
+        paginator = self.pagination_class(ordering=("name", "id"))
+        page = paginator.paginate_queryset(records, request, view=self)
+        return paginator.get_paginated_response(VenueRecordSerializer(page, many=True).data)
+
+    @extend_schema(
+        tags=["competitions"],
+        summary="Add a venue record",
+        description=(
+            "Records a venue that is not on the platform yet, owned by the acting organizer organization: "
+            "name, city, country, optional subdivision and IANA time zone. It has no account or access; it "
+            "can be linked to its verified organization later, by consent (D-058). Duplicate names are "
+            "allowed. Needs `event.create`; audited. Send a new Idempotency-Key per submission."
+        ),
+        request=VenueRecordInputSerializer,
+        parameters=[IDEMPOTENCY_KEY_PARAMETER],
+        responses={201: VenueRecordSerializer, **error_responses(400, 401, 403, 409, 422)},
+    )
+    @idempotent("venue_record.create")
+    def post(self, request: Request) -> Response:
+        organization = _acting_organizer(request)
+        serializer = VenueRecordInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        record = services.create_venue_record(
+            organization=organization, actor=request.user, **serializer.validated_data
+        )
+        return Response(VenueRecordSerializer(record).data, status=status.HTTP_201_CREATED)
+
+
+class TeamListCreateView(APIView):
+    # Listing needs competition.view; adding a team needs competition.create.
+    permission_classes = [IsAuthenticated, HasWorkspaceContext, CanView]
+    pagination_class = CursorPage
+
+    def get_permissions(self) -> Sequence[Any]:
+        if self.request.method == "POST":
+            return [IsAuthenticated(), HasWorkspaceContext(), CanCreate()]
+        return super().get_permissions()
+
+    @extend_schema(
+        tags=["competitions"],
+        summary="Your organization's reference teams",
+        description=(
+            "Teams the acting organizer keeps a record of (D-062: organizer-scoped reference teams), by "
+            "name, in cursor pages; filters `q` (name) and `sport`. Needs `competition.view`."
+        ),
+        parameters=[TeamFilters],
+        responses={200: TeamSerializer(many=True), **error_responses(400, 401, 403)},
+    )
+    def get(self, request: Request) -> Response:
+        filters = parse_query_params(request, TeamFilters)
+        held = selectors.teams(
+            require_workspace_context(request), q=filters.get("q", ""), sport=filters.get("sport", "")
+        )
+        paginator = self.pagination_class(ordering=("name", "id"))
+        page = paginator.paginate_queryset(held, request, view=self)
+        return paginator.get_paginated_response(TeamSerializer(page, many=True).data)
+
+    @extend_schema(
+        tags=["competitions"],
+        summary="Add a reference team",
+        description=(
+            "Records a team that is not on the platform yet (name and sport key), held by the acting "
+            "organizer organization. It has no account or access; it can be linked to its verified club "
+            "later, by consent (D-058). Needs `competition.create`; audited. Send a new Idempotency-Key per "
+            "submission."
+        ),
+        request=TeamInputSerializer,
+        parameters=[IDEMPOTENCY_KEY_PARAMETER],
+        responses={201: TeamSerializer, **error_responses(400, 401, 403, 409, 422)},
+    )
+    @idempotent("team.create")
+    def post(self, request: Request) -> Response:
+        organization = _acting_organizer(request)
+        serializer = TeamInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        team = services.create_team(organization=organization, actor=request.user, **serializer.validated_data)
+        return Response(TeamSerializer(team).data, status=status.HTTP_201_CREATED)

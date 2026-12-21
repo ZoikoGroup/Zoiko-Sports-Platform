@@ -93,7 +93,17 @@ def _title(value: str, field: str = "title") -> str:
 
 
 def open_readiness(*, event: Any, checks: Sequence[CheckSpec], actor: Any = None) -> tuple[VenueReadiness, bool]:
-    """The event venue's readiness with this checklist; (existing, False) if it is already set up."""
+    """The event venue's readiness with this checklist; (existing, False) if it is already set up.
+
+    The venue must be an organization on the platform: an event at a venue record (P5.2) answers
+    409 venue_not_on_platform until the record is linked to its organization (D-058).
+    """
+    if event.venue_id is None:
+        raise _conflict(
+            "venue_not_on_platform",
+            "This venue is not on Zoiko Sports yet, so nobody can work through its checklist. Link the venue "
+            "record to its organization first.",
+        )
     if not 1 <= len(checks) <= MAX_CHECKS:
         raise _invalid("checks", f"Give between 1 and {MAX_CHECKS} checks.")
     rows = []

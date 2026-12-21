@@ -358,7 +358,7 @@ user = User(email="${email}", full_name="Rory Review", is_active=True)
 user.set_password("${DEMO_PASSWORD}")
 user.save()
 grant_membership(user=user, organization=league, role="competition_director")
-cup = ensure_competition(organization=league, name="Review Cup ${stamp}", sport="SOCCER")
+cup = ensure_competition(organization=league, name="Review Cup ${stamp}", sport="SOCCER", country="US", time_zone="America/Los_Angeles")
 final = schedule_event(competition=cup, name="Review Cup: Final", venue=ground, city="Leeds", country="GB",
                        time_zone="Europe/London", starts_at=timezone.now() + timedelta(days=3))
 readiness, _ = open_readiness(event=final, checks=[CheckSpec("Fire safety certificate"), CheckSpec("Stewarding plan")])
@@ -438,7 +438,7 @@ user = User(email="${email}", full_name="Sam Setup", is_active=True)
 user.set_password("${DEMO_PASSWORD}")
 user.save()
 grant_membership(user=user, organization=league, role="competition_director")
-cup = ensure_competition(organization=league, name="Setup Cup ${stamp}", sport="CRICKET")
+cup = ensure_competition(organization=league, name="Setup Cup ${stamp}", sport="CRICKET", country="US", time_zone="America/Los_Angeles")
 schedule_event(competition=cup, name="Setup Cup: Match 1", venue=ground, city="Hyderabad", country="IN",
                        time_zone="Asia/Kolkata", starts_at=timezone.now() + timedelta(days=5))
 `
