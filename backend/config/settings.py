@@ -305,6 +305,8 @@ SPECTACULAR_SETTINGS = {
         "StatusEnum": "readiness.selectors.STATUSES",
         "CheckViewStateEnum": "readiness.selectors.CHECK_VIEW_STATES",
         "CompetitionStatusEnum": "competitions.models.CompetitionStatus",
+        # P5.3: events appear in more than one component (the event, the cancel preview's brief rows).
+        "EventStatusEnum": "competitions.models.EventStatus",
         # Team & Access (P12.16): the row kind, and the statuses of a write's answer and of the screen.
         "TeamEntryKindEnum": "organizations.api.serializers.TEAM_ENTRY_KINDS",
         "TeamEntryStatusEnum": "organizations.api.serializers.TEAM_STATUSES",

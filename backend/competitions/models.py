@@ -14,8 +14,9 @@
 - EventParticipation: an organization invited to take part in an event; accepted participation is
   the second access gate (P5.5).
 
-Instants are UTC; dates are local calendar days in the competition's time zone. Lifecycle
-transitions as data come with P5.3; the services that write participation and links with P5.4/P5.5.
+Instants are UTC; dates are local calendar days in the competition's time zone. The allowed status
+moves are data in competitions.lifecycle (P5.3); the services that write participation and links come
+with P5.4/P5.5.
 """
 
 from django.conf import settings
@@ -62,6 +63,10 @@ class TimeSource(models.TextChoices):
 
     EVENT_LEAD = "event_lead", "Recorded by the event lead"
     CORRECTION = "correction", "Corrected by a second, independent event lead"
+
+
+# Longest cancel, abandon or correction reason (P5.3).
+REASON_MAX = 500
 
 
 class Region(models.TextChoices):
@@ -148,6 +153,10 @@ class Competition(PlatformModel, VersionedModel):
     end_date = models.DateField(null=True, blank=True, help_text="Local last day; optional in Draft.")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
     archived_from = models.CharField(max_length=20, choices=ArchivedOutcome.choices, blank=True, default="")
+    # Why and when it was canceled (P5.3, Doc 01 §03). Competitions canceled before P5.3 have neither.
+    cancel_reason = models.CharField(max_length=REASON_MAX, blank=True, default="")
+    canceled_at = models.DateTimeField(null=True, blank=True)
+    canceled_by = _user()
 
     class Meta:
         constraints = [
@@ -168,6 +177,19 @@ class Competition(PlatformModel, VersionedModel):
                 condition=Q(status=CompetitionStatus.ARCHIVED, archived_from__in=ArchivedOutcome.values)
                 | (~Q(status=CompetitionStatus.ARCHIVED) & Q(archived_from="")),
                 name="competition_archived_outcome",
+            ),
+            # A cancellation keeps its reason and time, also once archived; nothing else has them.
+            models.CheckConstraint(
+                condition=Q(canceled_at__isnull=True, cancel_reason="")
+                | (
+                    Q(canceled_at__isnull=False)
+                    & ~Q(cancel_reason="")
+                    & (
+                        Q(status=CompetitionStatus.CANCELED)
+                        | Q(status=CompetitionStatus.ARCHIVED, archived_from=ArchivedOutcome.CANCELED)
+                    )
+                ),
+                name="competition_cancel_recorded",
             ),
         ]
         indexes = [models.Index(fields=["organization", "status"], name="competition_org_status")]
@@ -307,10 +329,20 @@ class Event(PlatformModel, VersionedModel):
     actual_start_recorded_at = models.DateTimeField(null=True, blank=True)
     actual_start_recorded_by = _user()
     actual_start_source = models.CharField(max_length=20, choices=TimeSource.choices, blank=True, default="")
+    # The IANA zone the time was entered in (D-057); the instant itself is UTC.
+    actual_start_zone = models.CharField(max_length=64, blank=True, default="")
     actual_end_at = models.DateTimeField(null=True, blank=True)
     actual_end_recorded_at = models.DateTimeField(null=True, blank=True)
     actual_end_recorded_by = _user()
     actual_end_source = models.CharField(max_length=20, choices=TimeSource.choices, blank=True, default="")
+    actual_end_zone = models.CharField(max_length=64, blank=True, default="")
+    # Why it was abandoned (started, then stopped), D-057.
+    abandon_reason = models.CharField(max_length=REASON_MAX, blank=True, default="")
+    # Canceled before it started: why, and when the cancellation took effect (D-057: never a made-up
+    # end). Events canceled before P5.3 have neither.
+    cancel_reason = models.CharField(max_length=REASON_MAX, blank=True, default="")
+    canceled_at = models.DateTimeField(null=True, blank=True)
+    canceled_by = _user()
 
     class Meta:
         constraints = [
@@ -354,6 +386,27 @@ class Event(PlatformModel, VersionedModel):
                     actual_end_source__in=TimeSource.values,
                 ),
                 name="event_actual_end_recorded",
+            ),
+            models.CheckConstraint(
+                condition=Q(actual_start_at__isnull=True, actual_start_zone="")
+                | (Q(actual_start_at__isnull=False) & ~Q(actual_start_zone="")),
+                name="event_actual_start_zone",
+            ),
+            models.CheckConstraint(
+                condition=Q(actual_end_at__isnull=True, actual_end_zone="")
+                | (Q(actual_end_at__isnull=False) & ~Q(actual_end_zone="")),
+                name="event_actual_end_zone",
+            ),
+            # D-057: abandonment needs a reason; only an abandoned event has one.
+            models.CheckConstraint(
+                condition=(Q(status=EventStatus.ABANDONED) & ~Q(abandon_reason=""))
+                | (~Q(status=EventStatus.ABANDONED) & Q(abandon_reason="")),
+                name="event_abandon_reason",
+            ),
+            models.CheckConstraint(
+                condition=Q(canceled_at__isnull=True, cancel_reason="")
+                | (Q(canceled_at__isnull=False, status=EventStatus.CANCELED) & ~Q(cancel_reason="")),
+                name="event_cancel_recorded",
             ),
         ]
         indexes = [models.Index(fields=["competition", "starts_at"], name="event_competition_start")]

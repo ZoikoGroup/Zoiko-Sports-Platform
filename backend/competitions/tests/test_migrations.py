@@ -221,7 +221,9 @@ class CompetitionModelUpgradeTests(UpgradeTestCase):
         )
         with self.assertRaisesMessage(RuntimeError, str(at_record.public_id)):
             self.migrate([("competitions", "0005_competition_model")])
-        Event.objects.filter(pk=at_record.pk).delete()
+        # The later migrations were reversed before 0006 stopped; fix the row with the tables as they are now.
+        apps = self.migrate([("competitions", "0007_competition_rules")])
+        apps.get_model("competitions", "Event").objects.filter(pk=at_record.pk).delete()
         apps = self.migrate(P51)
         states = dict(apps.get_model("competitions", "Competition").objects.values_list("name", "status"))
         self.assertEqual(states, {"Draft Cup": "planned", "Off Cup": "cancelled", "Old Cup": "completed"})

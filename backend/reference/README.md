@@ -48,6 +48,7 @@ and North America (the rest, including Central America and the Caribbean).
 |---|---|
 | `selectors.sports(include_retired=False)` / `selectors.sport(key)` / `selectors.active_sport(key)` | Sports by label / one by key (any case) / one only if active |
 | `selectors.countries(include_retired=False)` / `selectors.country(code)` / `selectors.active_country(code)` | Countries by name / one by code (any case) / one only if active |
+| `selectors.sport_enabled(key)` / `selectors.market_enabled(code)` | Whether a competition may be activated with this sport / in this country: active and `enabled` (P5.3) |
 | `selectors.subdivisions(country)` | A country's subdivisions by name |
 | `selectors.time_zones_for(code)` / `selectors.time_zones()` | A country's IANA zones in IANA's order / every accepted zone with its countries |
 | `selectors.sports_version()` / `selectors.countries_version()` / `selectors.time_zone_version()` | The version each list answers with |
@@ -83,4 +84,5 @@ and send `Cache-Control: private, max-age=300`. `?include_retired=true` adds ret
 ## Known gaps
 
 - Subdivisions for other countries, sport families, disciplines and allowed formats (with P6).
-- "Enabled" is checked when a competition is activated (P5.3), not at creation.
+- "Enabled" is checked when a competition is activated (P5.3: 409 `transition_blocked` with
+  `sport_not_enabled` or `market_not_enabled`), not at creation.

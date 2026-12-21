@@ -752,6 +752,392 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Not found, or not visible to the caller (not_found).
+  /api/v1/competitions/{competition_id}/activate/:
+    post:
+      operationId: competitions_activate_create
+      description: Draft → Active (D-055 1.2). Refused with 409 transition_blocked,
+        listing every reason, unless the sport is enabled (the pilot sports), the
+        country is a live market, both dates are set and every event that is not canceled
+        falls within them. Needs `competition.manage_status`; another organization's
+        competition answers 404. Audited; publishes `competition.activated`.
+      summary: Activate a competition
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Competition'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/competitions/{competition_id}/archive/:
+    post:
+      operationId: competitions_archive_create
+      description: Completed or Canceled → Archived; `archived_from` keeps the outcome
+        and nothing is deleted (D-055 1.2). Needs `competition.manage_status`; another
+        organization's competition answers 404. Audited; publishes `competition.archived`.
+      summary: Archive a competition
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Competition'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/competitions/{competition_id}/cancel/:
+    post:
+      operationId: competitions_cancel_create
+      description: 'Draft or Active → Canceled, with a reason. Read GET .../cancel-preview/
+        first and send its `open_events`: the events that have not started are canceled
+        with it, each on its own record (audited, `event.canceled` with cause competition_canceled);
+        if that number changed, 409 impact_changed. Refused with 409 transition_blocked
+        while an event is in progress. Needs `competition.manage_status`; another
+        organization''s competition answers 404. Audited; publishes `competition.canceled`.'
+      summary: Cancel a competition
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompetitionCancelInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompetitionCancelInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompetitionCancelInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Competition'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/competitions/{competition_id}/cancel-preview/:
+    get:
+      operationId: competitions_cancel_preview_retrieve
+      description: 'The impact preview (Doc 01 §03): the events that have not started
+        (canceled with the competition), the events in progress (which block it) and
+        how many have finished. Changes nothing. Needs `competition.manage_status`;
+        another organization''s competition answers 404.'
+      summary: What canceling a competition would affect
+      parameters:
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelImpact'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/competitions/{competition_id}/complete/:
+    post:
+      operationId: competitions_complete_create
+      description: Active → Completed. Refused with 409 transition_blocked while any
+        event is not completed, abandoned or canceled. Needs `competition.manage_status`;
+        another organization's competition answers 404. Audited; publishes `competition.completed`.
+      summary: Complete a competition
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Competition'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
   /api/v1/competitions/{competition_id}/events/:
     get:
       operationId: competitions_events_list
@@ -1014,6 +1400,520 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Not allowed (permission_denied, csrf_failed, or a module-specific
             code).
+  /api/v1/events/{event_id}/abandon/:
+    post:
+      operationId: events_abandon_create
+      description: 'In progress → Abandoned (started, then stopped; D-057): the actual
+        end and a reason. Needs `event.run` (the event lead''s permission until the
+        D-062 roles; the assigned-lead check comes with the duty roster, P12.2); another
+        organization''s event answers 404. Audited; publishes `event.abandoned`.'
+      summary: Abandon an event that started
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: event_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventAbandonInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventAbandonInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventAbandonInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/events/{event_id}/cancel/:
+    post:
+      operationId: events_cancel_create
+      description: Draft or Scheduled → Canceled, with a reason and the time it takes
+        effect (now by default, never in the future); a canceled event never gets
+        an end time (D-057). An event that started is abandoned instead. Needs `event.manage_status`;
+        another organization's event answers 404. Audited; publishes `event.canceled`.
+      summary: Cancel an event before it starts
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: event_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventCancelInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventCancelInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventCancelInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/events/{event_id}/complete/:
+    post:
+      operationId: events_complete_create
+      description: 'In progress → Completed (D-057): the actual end, on or after the
+        start and never in the future. Needs `event.run` (the event lead''s permission
+        until the D-062 roles; the assigned-lead check comes with the duty roster,
+        P12.2); another organization''s event answers 404. Audited; publishes `event.completed`.'
+      summary: Record an event's actual end
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: event_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventTimeInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventTimeInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventTimeInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/events/{event_id}/correct-times/:
+    post:
+      operationId: events_correct_times_create
+      description: A second, independent event lead corrects the actual start and/or
+        end of an event that started (D-057), with a reason; the person who recorded
+        a time can't correct it (409 independent_lead_required). The status doesn't
+        change; the previous times stay in the audit trail. Needs `event.run` (the
+        event lead's permission until the D-062 roles; the assigned-lead check comes
+        with the duty roster, P12.2); another organization's event answers 404. Publishes
+        `event.times_corrected`.
+      summary: Correct an event's actual times
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: event_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventCorrectionInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventCorrectionInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventCorrectionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/events/{event_id}/schedule/:
+    post:
+      operationId: events_schedule_create
+      description: Draft → Scheduled; not under a completed, canceled or archived
+        competition (409 competition_closed), and its local day must fall within the
+        competition's dates. Needs `event.manage_status`; another organization's event
+        answers 404. Audited; publishes `event.scheduled`.
+      summary: Schedule a Draft event
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: event_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VersionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/events/{event_id}/start/:
+    post:
+      operationId: events_start_create
+      description: 'Scheduled → In progress (D-057): the actual start (now by default,
+        never in the future) and the zone it was entered in. Only in an Active competition
+        (409 transition_blocked otherwise). Needs `event.run` (the event lead''s permission
+        until the D-062 roles; the assigned-lead check comes with the duty roster,
+        P12.2); another organization''s event answers 404. Audited; publishes `event.started`.'
+      summary: Record an event's actual start
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: event_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventTimeInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventTimeInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventTimeInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
   /api/v1/events/venue-options/:
     get:
       operationId: events_venue_options_list
@@ -3292,6 +4192,52 @@ components:
       required:
       - as_of
       - notifications
+    CancelImpact:
+      type: object
+      properties:
+        competition_id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/CompetitionStatusEnum'
+          readOnly: true
+        can_cancel:
+          type: boolean
+          readOnly: true
+          description: False when the status can't be canceled or an event is in progress.
+        open_events:
+          type: integer
+          readOnly: true
+          description: Repeat this number in the cancel request.
+        events_to_cancel:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventBrief'
+          readOnly: true
+          description: 'Not started (Draft, Scheduled): each is canceled with the
+            competition.'
+        blocking_events:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventBrief'
+          readOnly: true
+          description: 'In progress: the competition can''t be canceled until they
+            end.'
+        finished_events:
+          type: integer
+          readOnly: true
+          description: Completed, abandoned or canceled events, which stay as they
+            are.
+      required:
+      - blocking_events
+      - can_cancel
+      - competition_id
+      - events_to_cancel
+      - finished_events
+      - open_events
+      - status
     CategoryEnum:
       enum:
       - state
@@ -3435,6 +4381,23 @@ components:
           allOf:
           - $ref: '#/components/schemas/ArchivedFromEnum'
           readOnly: true
+        cancel_reason:
+          type: string
+          readOnly: true
+        canceled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: When it was canceled (UTC); null otherwise or before P5.3.
+        actions:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: The status moves its status allows next (activate, complete,
+            cancel, archive), whatever the caller's permissions; guards such as dates
+            are checked when one is tried.
         version:
           type: integer
           readOnly: true
@@ -3459,7 +4422,10 @@ components:
           nullable: true
           description: Start of its latest event (UTC); null without events.
       required:
+      - actions
       - archived_from
+      - cancel_reason
+      - canceled_at
       - country
       - created_at
       - description
@@ -3475,6 +4441,30 @@ components:
       - status
       - subdivision
       - time_zone
+      - version
+    CompetitionCancelInputRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The version this change is based on; a newer stored version
+            returns 409.
+        reason:
+          type: string
+          minLength: 1
+          description: Why, in 1-500 characters; kept with the record and in the audit
+            trail.
+          maxLength: 500
+        open_events:
+          type: integer
+          minimum: 0
+          description: How many not-yet-started events the cancel preview showed (GET
+            .../cancel-preview/); if that number changed since, the request answers
+            409 impact_changed.
+      required:
+      - open_events
+      - reason
       - version
     CompetitionInputRequest:
       type: object
@@ -3876,6 +4866,42 @@ components:
           readOnly: true
           nullable: true
           description: When it actually ended (UTC), as the event lead recorded it.
+        actual_start_source:
+          type: string
+          readOnly: true
+          description: event_lead or correction (a second, independent event lead);
+            empty before a start.
+        actual_end_source:
+          type: string
+          readOnly: true
+          description: event_lead or correction; empty before an end.
+        actual_start_zone:
+          type: string
+          readOnly: true
+          description: The IANA zone the start was entered in.
+        actual_end_zone:
+          type: string
+          readOnly: true
+          description: The IANA zone the end was entered in.
+        abandon_reason:
+          type: string
+          readOnly: true
+        cancel_reason:
+          type: string
+          readOnly: true
+        canceled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: When its cancellation took effect (UTC); never an end time.
+        actions:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: The status moves its status allows next (schedule, start, complete,
+            abandon, cancel).
         version:
           type: integer
           readOnly: true
@@ -3884,8 +4910,16 @@ components:
           format: date-time
           readOnly: true
       required:
+      - abandon_reason
+      - actions
       - actual_end_at
+      - actual_end_source
+      - actual_end_zone
       - actual_start_at
+      - actual_start_source
+      - actual_start_zone
+      - cancel_reason
+      - canceled_at
       - city
       - competition
       - competition_id
@@ -3900,6 +4934,116 @@ components:
       - venue
       - venue_id
       - venue_record_id
+      - version
+    EventAbandonInputRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The version this change is based on; a newer stored version
+            returns 409.
+        at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it happened, with its UTC offset; now when left out. Never
+            in the future.
+        time_zone:
+          type: string
+          minLength: 1
+          description: The IANA zone the time was entered in; the event's own zone
+            when left out.
+          maxLength: 64
+        reason:
+          type: string
+          minLength: 1
+          description: Why, in 1-500 characters; kept with the record and in the audit
+            trail.
+          maxLength: 500
+      required:
+      - reason
+      - version
+    EventBrief:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/EventStatusEnum'
+          readOnly: true
+        starts_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: RFC 3339 date-time with an offset; returned in UTC, for example
+            2027-06-12T18:00:00Z.
+      required:
+      - id
+      - name
+      - starts_at
+      - status
+    EventCancelInputRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The version this change is based on; a newer stored version
+            returns 409.
+        reason:
+          type: string
+          minLength: 1
+          description: Why, in 1-500 characters; kept with the record and in the audit
+            trail.
+          maxLength: 500
+        effective_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the cancellation takes effect, with its UTC offset; now
+            when left out. Never in the future.
+      required:
+      - reason
+      - version
+    EventCorrectionInputRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The version this change is based on; a newer stored version
+            returns 409.
+        reason:
+          type: string
+          minLength: 1
+          description: Why, in 1-500 characters; kept with the record and in the audit
+            trail.
+          maxLength: 500
+        actual_start_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: The corrected actual start.
+        actual_end_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: The corrected actual end.
+        time_zone:
+          type: string
+          minLength: 1
+          description: The IANA zone the time was entered in; the event's own zone
+            when left out.
+          maxLength: 64
+      required:
+      - reason
       - version
     EventInputRequest:
       type: object
@@ -3964,6 +5108,28 @@ components:
         * `completed` - Completed
         * `abandoned` - Abandoned
         * `canceled` - Canceled
+    EventTimeInputRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The version this change is based on; a newer stored version
+            returns 409.
+        at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it happened, with its UTC offset; now when left out. Never
+            in the future.
+        time_zone:
+          type: string
+          minLength: 1
+          description: The IANA zone the time was entered in; the event's own zone
+            when left out.
+          maxLength: 64
+      required:
+      - version
     Evidence:
       type: object
       properties:
@@ -5780,6 +6946,16 @@ components:
       - current_version
       - message
       - request_id
+    VersionInputRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The version this change is based on; a newer stored version
+            returns 409.
+      required:
+      - version
     WorkspaceContext:
       type: object
       properties:

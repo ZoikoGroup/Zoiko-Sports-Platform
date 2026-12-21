@@ -16,7 +16,12 @@ Updated 2026-12-21:
 - **2026-12-21, step 3 continued: P5.2 the competition model is built and in review** on branch
   `vivekkumar` (D-055 states and fields for competitions and events, actual start and end (D-057),
   venue records and reference teams with their endpoints, event-participation and link-request
-  tables (D-058), events at venue records; upgrade migrations 0005–0007). It goes into PR #14.
+  tables (D-058), events at venue records; upgrade migrations 0005–0007). Pushed as `e4a5f06` into PR #14.
+- **2026-12-21, step 3 continued: P5.3 lifecycle as data is built and in review** on branch
+  `vivekkumar` (the D-055 moves as one table; activate, complete, cancel with an impact preview and
+  archive for competitions; schedule and cancel for events; the event lead's start, complete,
+  abandon and corrections by a second lead (D-057); 11 endpoints, 3 permissions, 9 lifecycle
+  events). It goes into PR #14.
 - Evidence: see "Latest evidence" at the end of this page.
 
 ## In one paragraph
@@ -71,7 +76,7 @@ work done.
 | Identity | Sign-in, registration, email verification, password reset, sessions, workspace choice and switching, invitations (operator-created; self-service for organizers on Team & Access), role changes and ending access (P12.16, D-053) | Federated sign-in (listed, not connected; customer SSO deferred, D-060) | The 11 roles, scoped grants, step-up (P12.3, D-058); staff MFA (P12.6) |
 | Access and audit | Roles and permissions as data, deny by default, permission matrix, append-only audit | 7 seed roles (Doc 08's 11 decided, D-058; migration in step 2) | Participation as the second gate (P5.5); staff realm (P12.6) |
 | Events between modules | Outbox, worker, retries, dead letters, event catalogue, activity feed; notifications as a consumer: notices, inbox, read versus acknowledged, unread badge, the bell (P7.1–P7.4, D-054) | Email copies built but off until IT's SES gate (`NOTIFICATIONS_EMAIL_ENABLED`, D-059) | Reminders and preferences (P7.5, D-059); fixture triggers (P6.1); work items, counters as consumers (P8–P9) |
-| Competitions | `Competition`, `Event`; list, filter, details and create both over HTTP; events by local date; venue choices; both create forms connected (P5.6, P5.8) | P5.4 (🔄); reference data (P5.1) and the D-055 model with venue and team records (P5.2), 👀 in review | Lifecycle (P5.3), participation (P5.5), screen endpoint (P5.7), edits and cancellation |
+| Competitions | `Competition`, `Event`; list, filter, details and create both over HTTP; events by local date; venue choices; both create forms connected (P5.6, P5.8) | P5.4 (🔄); reference data (P5.1), the D-055 model with venue and team records (P5.2) and the status moves with the event lead's commands (P5.3), 👀 in review | Participation (P5.5), screen endpoint (P5.7), edits (P5.4) |
 | Fixtures | — | — | All of P6 |
 | Readiness | Organizer view, update requests (P12.1); organizer review (P12.10); venue side: own checklist and evidence (P12.11, D-050); server filters and capped queue, proven at 500 pairs (P12.13) | Checklist set-up from a provisional item list (P12.12, D-049; D-056 templates in step 5) | Queue hygiene (P12.9), overdue events (P12.14), Doc 03 model (P12.15), files (P12.8) |
 | Other modules | — | Venue workspace: Venue Readiness page only (P12.11) | Event day (P12.2), reports (P12.4), rest of the venue workspace and the club workspace (P12.5), staff console (P12.6), settings (P12.7) |
@@ -86,7 +91,8 @@ the backend". The changes that affect the backend design, not just more endpoint
    subdivision, zone and local dates (D-055); the rest comes with the screen endpoint (P5.7).
 2. **Status labels:** the backend has D-055's states since P5.2 (👀): Draft / Active / Completed /
    Canceled / Archived for competitions, the event lifecycle with actual start and end (D-057);
-   transitions are P5.3, and the page maps its labels when its list connects (P5.7).
+   the moves between them have endpoints since P5.3 (👀), each record listing its next `actions`;
+   the page maps its labels and shows the buttons when its list connects (P5.7).
 3. ✅ **Create Event:** venue choices endpoint and a form that collects a venue, a local time and
    a time zone (P5.8, done 2026-12-08).
 4. **Shell data:** the bell now polls its own small endpoint (`GET /api/v1/me/badges/`, P7.4,
@@ -212,7 +218,7 @@ every phase file shows the split.
 
 **Now**
 - **Developer A:** Done: Stage 1 (PR #12), Vite fix (PR #13), decisions D-055 to D-063 (`c06c1e4`)
-  · Next: step 3 (competition model) on the go-ahead.
+  · In review (PR #14): step 3's P5.1, P5.2 and P5.3 · Next: P5.4 edits, then P5.7 (the rest of step 3).
 - **Developer B:** Next: step 1, then step 2 (roles) on the go-ahead.
 - Blocked: nothing for steps 1–12.
 ## Waiting on people outside the code
@@ -236,7 +242,12 @@ The company decisions are answered (D-055 to D-061). What is still due, by owner
 
 ## Latest evidence
 
-2026-12-21, P5.2 (branch `vivekkumar`, uncommitted at the time of writing):
+2026-12-21, P5.3 (branch `vivekkumar`, uncommitted at the time of writing):
+- Backend `scripts/ci.sh` (image skipped): ruff, mypy, Django checks, tracker, event catalogue (9 new lifecycle events), migrations (`0008`, `0009`), OpenAPI (zero warnings, 60 paths), **572 tests OK** (3 skipped), **97% coverage**, `pip-audit` clean.
+- No frontend change (the status actions come with P5.7).
+- Development database (also the Docker stack's): `competitions 0008` and `0009` applied (43 tables, 104 CHECK constraints, 71 foreign keys, 18 permissions); the stack was rebuilt on the new code and is healthy on ports 8000 and 8080; the new routes answer 401 when not signed in.
+
+2026-12-21, P5.2 (branch `vivekkumar`, committed as `e4a5f06`):
 - Backend `scripts/ci.sh` (image skipped): ruff, mypy, Django checks, tracker, event catalogue (`event.scheduled` v2), migrations, OpenAPI (zero warnings, 49 paths), **537 tests OK** (3 skipped), **97% coverage**, `pip-audit` clean.
 - Frontend: lint, type check, build clean; `npm audit` 0 vulnerabilities. Browser tests, full run: **355 passed, 16 skipped, 4 failed**: the 4 are event-day tests on tablet and mobile that pick "Riverside Cup: Quarter-final · In 9 days"; the run crossed midnight in Chicago (the event's zone), so the label read "In 8 days". They pass when rerun.
 - Development database (also the Docker stack's): `competitions 0005`–`0007` applied, all 8 competitions kept (7 Active with dates from their events, 1 Draft); the stack is healthy on ports 8000 and 8080.

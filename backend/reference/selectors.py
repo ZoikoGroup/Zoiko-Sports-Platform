@@ -52,6 +52,18 @@ def active_country(code: str) -> Country | None:
     return found if found is not None and found.status == Status.ACTIVE else None
 
 
+def sport_enabled(key: str) -> bool:
+    """Whether a competition may be activated with this sport: active and enabled (the pilot sports, D-055)."""
+    found = active_sport(key)
+    return found is not None and found.enabled
+
+
+def market_enabled(code: str) -> bool:
+    """Whether a competition based in this country may be activated: active and enabled (D-055: the US)."""
+    found = active_country(code)
+    return found is not None and found.enabled
+
+
 def subdivisions(country_code: str) -> QuerySet[Subdivision]:
     """A country's active ISO 3166-2 subdivisions by name (empty where none are imported yet)."""
     return Subdivision.objects.filter(country_id=(country_code or "").upper(), status=Status.ACTIVE)

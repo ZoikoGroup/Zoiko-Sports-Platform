@@ -2,13 +2,15 @@
 
 Competitions are listed through GET /api/v1/competitions/ (P5.6, P5.8) and the
 organizer's events by local date through GET /api/v1/events/ (P5.8); the organizer's venue
-records and teams through GET /api/v1/venue-records/ and /api/v1/team-records/ (P5.2). Venue
+records and teams through GET /api/v1/venue-records/ and /api/v1/team-records/ (P5.2); what a
+competition's cancellation would affect through cancel_impact (P5.3). Venue
 readiness reaches events through its own foreign key and scopes them with
 access.selectors.scope_to_context; its checklist set-up (P12.12) lists upcoming_events and
 checks one with visible_event.
 """
 
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 from uuid import UUID
 
 from django.db.models import Count, DateField, DateTimeField, Exists, F, Func, Max, Min, OuterRef, QuerySet
@@ -17,6 +19,7 @@ from django.db.models.functions import Cast
 from access.selectors import scope_to_context
 from platform_core.workspace import WorkspaceContext
 
+from . import lifecycle
 from .models import Competition, Event, EventParticipation, Region, Team, VenueRecord
 
 # The six operating regions as (value, label) pairs, for other modules' region filters.
@@ -123,6 +126,28 @@ def event_names(public_ids: list[str]) -> dict[str, str]:
     return {
         str(public_id): name
         for public_id, name in Event.objects.filter(public_id__in=valid).values_list("public_id", "name")
+    }
+
+
+def cancel_impact(competition: Competition) -> dict[str, Any]:
+    """What canceling `competition` would do (P5.3, Doc 01 §03 impact preview).
+
+    `events_to_cancel`: the events that have not started (Draft, Scheduled), which the cancellation
+    cancels one by one; `blocking_events`: events in progress, which stop the cancellation;
+    `finished_events`: how many are already completed, abandoned or canceled (left as they are).
+    `open_events` is the number the cancel request must repeat.
+    """
+    rows = list(competition_events(competition))
+    to_cancel = [event for event in rows if event.status in lifecycle.EVENT_OPEN]
+    blocking = [event for event in rows if event.status == Event.Status.IN_PROGRESS]
+    return {
+        "competition_id": competition.public_id,
+        "status": competition.status,
+        "can_cancel": competition.status in lifecycle.transition_sources("competition", "cancel") and not blocking,
+        "open_events": len(to_cancel),
+        "events_to_cancel": to_cancel,
+        "blocking_events": blocking,
+        "finished_events": sum(1 for event in rows if event.status in lifecycle.EVENT_FINAL),
     }
 
 

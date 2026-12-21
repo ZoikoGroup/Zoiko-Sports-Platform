@@ -29,7 +29,7 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 |---|---|---|---|---|---|
 | P5.1 | Reference data: sports, countries, regions, time zones | 👀 In review | A | P3; C02 | PR #14 |
 | P5.2 | Competition, event and event-participation tables | 👀 In review | A | P5.1; C01 | PR #14 |
-| P5.3 | Lifecycle transitions defined as data (allowed from/to pairs) | ⬜ Pending | A | P5.2; C01 | |
+| P5.3 | Lifecycle transitions defined as data (allowed from/to pairs) | 👀 In review | A | P5.2; C01 | PR #14 |
 | P5.4 | Services: create competition, create event, invite/accept/revoke participation | 🔄 In progress | A | P5.3, P4 | PR #7 (create, schedule); 4fc0f2c (409 on a closed competition) |
 | P5.5 | Event participation added to the policy engine as the second gate | ⬜ Pending | A | P5.2, P3.2 | |
 | P5.6 | First endpoints: list and create competitions, list and schedule a competition's events | ✅ Done | A | P5.4 | PR #9 |
@@ -78,19 +78,37 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
   - `event.scheduled` v2 replaces v1 instead of running both, because nothing consumed v1.
   - The demo competition is created as a Draft on a fresh seed; on an existing database it stays Active with dates from its events.
   - On upgraded data an Active competition's dates are its events' span, so a new event outside it is refused (`starts_at`) until P5.4 lets the dates be edited; a Draft takes events on any date.
-  - Not built: a custom region (D-055 2.5 leaves it undefined); cancel and abandon reasons and the lifecycle commands (P5.3); participation and link services (P5.4, P5.5).
+  - Not built: a custom region (D-055 2.5 leaves it undefined); participation and link services (P5.4, P5.5). Cancel and abandon reasons and the lifecycle commands came with P5.3.
 - Indexes: (owner organization, status) and (competition, start) as before; records and teams by (organization, name); link requests by (organization, status).
 
 ### P5.3 Lifecycle as data
-- One table of allowed transitions; services refuse anything else with a clear error code.
-- Guards from Doc 01 §03:
-  - activating needs a valid sport, dates and an enabled market;
-  - closing or completing needs every child in a final state;
-  - cancelling needs a reason and an impact preview;
-  - cancelling is blocked while a child is in progress.
-- A parent's cancellation never silently rewrites its children (Doc 14 §02 invariant).
-- The decided lifecycles of D-055; the event lead's start, complete, abandon and correction commands
-  of D-057 (no future start; end ≥ start and ≤ now; correction by a second, independent event lead).
+- **Code:** `backend/competitions/lifecycle.py`, `backend/competitions/services.py`, `backend/competitions/selectors.py`, `backend/competitions/models.py`, `backend/competitions/events.py`, `backend/competitions/policies.py`, `backend/competitions/migrations/0008_lifecycle.py`, `backend/competitions/migrations/0009_lifecycle_permissions.py`, `backend/competitions/api/`, `backend/reference/selectors.py`
+- **Tests:** `backend/competitions/tests/test_lifecycle.py`, `backend/competitions/tests/test_lifecycle_api.py`, `backend/competitions/tests/test_migrations.py`, `backend/access/tests/test_permission_matrix.py`
+- **Scope:** one table of allowed moves; the guards of Doc 01 §03 (activate needs a valid sport, dates and an enabled market; complete needs every child final; cancel needs a reason and an impact preview and is blocked while a child is in progress); a parent's cancellation never silently rewrites its children (Doc 14 §02); the event lead's start, complete, abandon and correction commands of D-057.
+- **Built (2026-12-21), step 3 of D-063 (Developer A):**
+  - **The table** (`competitions/lifecycle.py`): each move is an action with its source statuses and target, exactly the D-055 pairs. Competitions: `activate` (Draft → Active), `complete` (Active → Completed), `cancel` (Draft or Active → Canceled), `archive` (Completed or Canceled → Archived). Events: `schedule` (Draft → Scheduled), `start` (Scheduled → In progress), `complete` and `abandon` (In progress → Completed or Abandoned), `cancel` (Draft or Scheduled → Canceled). Any other move answers 409 `transition_not_allowed` with the status and its `allowed_actions`. Competition and event responses list their next `actions`.
+  - **Guards** answer 409 `transition_blocked` with every unmet reason at once (`reasons`: code and message):
+    - activate: `sport_not_enabled` (BASKETBALL and SOCCER), `market_not_enabled` (US), `dates_required`, `events_outside_dates` (an event, not canceled, whose local day in the competition's zone is outside the dates);
+    - complete: `events_not_finished` (each event must be completed, abandoned or canceled);
+    - cancel: `event_in_progress`; a reason (1–500) is required, and the request repeats the preview's `open_events` (409 `impact_changed` if it changed);
+    - start: `competition_not_active` (events start only in an Active competition).
+  - **Competition cancellation** cancels each not-started event on its own record: version up, its own audit entry and `event.canceled` with `cause: competition_canceled`, the same reason and time. Completed and abandoned events stay as they are. The competition's events are row-locked while the guards are checked, so none can start meanwhile.
+  - **Event lead (D-057):** `start`, `complete` and `abandon` record the instant (now by default; never in the future, with one minute allowed for clock skew), the input IANA zone (the event's zone by default), when it was recorded, by whom and the source `event_lead`. The end is on or after the start. Abandoning needs a reason. Canceling is before the start only: a reason and the time it takes effect, never an end time.
+  - **Corrections:** `correct-times` changes the actual start and/or end of an event that started, with a reason; the person who recorded a time can't correct it (409 `independent_lead_required`). The source becomes `correction`; the status doesn't change; the previous times are kept in the audit entry. An In-progress event has no end to correct; a Completed event from before D-057 (no times) takes both at once.
+  - **Every command** takes the `version` the caller saw (409 `version_conflict` with `current_version`), needs an `Idempotency-Key`, is audited with before and after versions, and publishes its event in the same transaction.
+  - **Endpoints:** `POST /api/v1/competitions/{id}/activate/`, `complete/`, `cancel/`, `archive/` and `GET …/cancel-preview/` (`competition.manage_status`); `POST /api/v1/events/{id}/schedule/` and `cancel/` (`event.manage_status`); `POST /api/v1/events/{id}/start/`, `complete/`, `abandon/`, `correct-times/` (`event.run`). Another organization's record is 404. Responses also add the cancel reason and time, the abandon reason, and each actual time's source and zone.
+  - **Permissions** (migration `0009`): `competition.manage_status`, `event.manage_status` and `event.run`, granted to competition_director and organizer_coordinator.
+  - **Events** (all version 1): `competition.activated` (with the dates), `competition.completed`, `competition.canceled` (time and number of events canceled with it), `competition.archived` (outcome), `event.started`, `event.completed`, `event.abandoned`, `event.canceled` (optional `cause`), `event.times_corrected`; a Draft event moved to Scheduled publishes `event.scheduled`. Reasons stay out of payloads (free text may name people).
+  - **Database rules** (migration `0008`, D-046): a cancel reason and time only on a canceled record (an archived competition keeps them); an abandon reason exactly when abandoned; each actual time has its input zone. Rows from before P5.3 pass as they are (a cancellation recorded before P5.3 has neither reason nor time).
+- **Decided while building (🟡, recorded here):**
+  - `event.run` stands in for the EVENT_LEAD role and goes to the organizer's leads until Developer B's role catalogue (D-062) maps it; the check that the person is the event's **assigned** lead comes with the duty roster (P12.2).
+  - Canceling a competition cancels its not-started events explicitly, one by one, after the caller confirms the preview's count, instead of refusing until they are canceled by hand.
+  - Starting an event needs its competition to be Active.
+  - A correction needs a reason (D-057 only says corrections are audited).
+  - A time up to one minute ahead of the server clock is taken as now; later ones are refused.
+  - Reasons are kept on the records and in the audit trail, not in event payloads.
+  - The Competitions page's status actions come with P5.7, when its list and details drawer connect to the API (they show sample data until then).
+  - Not built here: venue and club leads reporting times (P12.2 event day); editing a competition's dates (P5.4 edits), so a Draft without dates can't be activated yet.
 
 ### P5.4 Services
 - Each write is idempotent (`platform_core.idempotency`), version-checked (`platform_core.concurrency`), audited (P3.7) and emits an event (P4.1).
@@ -100,7 +118,8 @@ Older sources: FSD §12, HO §08, FSD T04/T05/T07/T08.
 - **Already present (from P12.1, D-047):** `competitions.services.create_competition()` and `schedule_event()` (audited, publishing `competition.created` / `event.scheduled`), plus the `ensure_*` helpers the demo seed uses.
 - **Reachable over HTTP since 4fc0f2c (P5.6 first slice):** both services, behind `competition.create` and `event.create`; `schedule_event` now refuses a completed or cancelled competition (409 `competition_closed`).
 - **Since P5.2:** `create_venue_record()` and `create_team()` (organizer reference records, D-055 1.4, D-062), and scheduling at a venue record.
-- Not present: edits (with `ETag`/`If-Match`), transitions, cancellation, participation (invite/accept/revoke) and link requests (tables exist since P5.2), duplicate-name warnings.
+- **Since P5.3:** the status moves and the event lead's commands (see P5.3), version-checked with the body's `version`.
+- Not present: edits (with `ETag`/`If-Match`), participation (invite/accept/revoke) and link requests (tables exist since P5.2), duplicate-name warnings.
 - **Unblocks:** P12.12 (readiness checklist set-up needs events created through the API).
 
 ### P5.5 Participation as the second gate
@@ -144,7 +163,7 @@ The page was built before the API. Compared with the API today (detail in [archi
 | Need | API today | Change | Work package |
 |---|---|---|---|
 | Directory rows: country, region, city, time zone, start and end dates, organization count, events, history | List returns name, sport, country, subdivision, zone, season, description, dates, status (P5.2), event count, first and last event start (P5.8) | Screen endpoint; organization count from participation | P5.7, P5.4 |
-| Status labels | ✅ The D-055 states (P5.2): competitions `draft/active/completed/canceled/archived`, events `draft/scheduled/in_progress/completed/abandoned/canceled` | Transitions | P5.3 |
+| Status labels and actions | ✅ The D-055 states (P5.2) and their moves (P5.3): each record lists its next `actions`; one endpoint per move, plus the cancel preview | Show the labels and buttons once the list and drawer connect | P5.7 |
 | "Create Event" form | ✅ Connected (P5.8); venue records listed and added from the form (P5.2) | — | — |
 | "Create Competition" fields | ✅ Sport, country, state, zone, season, description and dates saved (P5.1, P5.2) | — | — |
 | Filters and counts (search, sport, status, region; upcoming, awaiting review) | Server filters exist (P5.8); the page still filters in the browser until its list connects | Totals in the screen endpoint | P5.7 |

@@ -59,8 +59,20 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
     "api/v1/competitions/": [("get", "competition.view"), ("post", "competition.create")],
     "api/v1/competitions/<uuid:competition_id>/": [("get", "competition.view")],
     "api/v1/competitions/<uuid:competition_id>/events/": [("get", "competition.view"), ("post", "event.create")],
+    # Status moves (P5.3).
+    "api/v1/competitions/<uuid:competition_id>/activate/": [("post", "competition.manage_status")],
+    "api/v1/competitions/<uuid:competition_id>/complete/": [("post", "competition.manage_status")],
+    "api/v1/competitions/<uuid:competition_id>/cancel-preview/": [("get", "competition.manage_status")],
+    "api/v1/competitions/<uuid:competition_id>/cancel/": [("post", "competition.manage_status")],
+    "api/v1/competitions/<uuid:competition_id>/archive/": [("post", "competition.manage_status")],
     "api/v1/events/": [("get", "competition.view")],
     "api/v1/events/venue-options/": [("get", "event.create")],
+    "api/v1/events/<uuid:event_id>/schedule/": [("post", "event.manage_status")],
+    "api/v1/events/<uuid:event_id>/cancel/": [("post", "event.manage_status")],
+    "api/v1/events/<uuid:event_id>/start/": [("post", "event.run")],
+    "api/v1/events/<uuid:event_id>/complete/": [("post", "event.run")],
+    "api/v1/events/<uuid:event_id>/abandon/": [("post", "event.run")],
+    "api/v1/events/<uuid:event_id>/correct-times/": [("post", "event.run")],
     # The organizer's records of venues and teams not on the platform yet (P5.2).
     "api/v1/venue-records/": [("get", "competition.view"), ("post", "event.create")],
     "api/v1/team-records/": [("get", "competition.view"), ("post", "competition.create")],
@@ -81,12 +93,14 @@ SAMPLE_PATHS = {
     "<str:code>": "US",
     "<uuid:readiness_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:competition_id>": "00000000-0000-4000-8000-000000000000",
+    "<uuid:event_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:check_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:invitation_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:membership_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:notification_id>": "00000000-0000-4000-8000-000000000000",
 }
-# Golden actors whose role grants each permission (access migration 0002, readiness migration 0002).
+# Golden actors whose role grants each permission (access migration 0002, readiness migration 0002,
+# competitions migrations 0002 and 0009).
 HOLDERS = {
     "activity.view": {
         "director",
@@ -110,6 +124,9 @@ HOLDERS = {
     "competition.view": {"director", "coordinator"},
     "competition.create": {"director", "coordinator"},
     "event.create": {"director", "coordinator"},
+    "competition.manage_status": {"director", "coordinator"},
+    "event.manage_status": {"director", "coordinator"},
+    "event.run": {"director", "coordinator"},
 }
 
 

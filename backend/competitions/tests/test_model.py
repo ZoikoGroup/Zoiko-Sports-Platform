@@ -239,9 +239,11 @@ class EventVenueAndDateTests(TestCase):
             actual_start_at=now,
             actual_start_recorded_at=now,
             actual_start_source="event_lead",
+            actual_start_zone="America/Los_Angeles",
             actual_end_at=later,
             actual_end_recorded_at=later,
             actual_end_source="correction",
+            actual_end_zone="America/Los_Angeles",
         )
         with self.assertRaises(IntegrityError), transaction.atomic():
             Event.objects.filter(pk=event.pk).update(actual_end_at=now - timedelta(hours=1))

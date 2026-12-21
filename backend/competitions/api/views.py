@@ -4,7 +4,7 @@ The organization a competition belongs to always comes from the verified workspa
 context, never from the request body.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -26,12 +26,18 @@ from platform_core.workspace import HasWorkspaceContext, require_workspace_conte
 
 from .. import policies, selectors, services
 from .serializers import (
+    CancelImpactSerializer,
+    CompetitionCancelInputSerializer,
     CompetitionFilters,
     CompetitionInputSerializer,
     CompetitionSerializer,
+    EventAbandonInputSerializer,
+    EventCancelInputSerializer,
+    EventCorrectionInputSerializer,
     EventFilters,
     EventInputSerializer,
     EventSerializer,
+    EventTimeInputSerializer,
     NameFilters,
     TeamFilters,
     TeamInputSerializer,
@@ -40,11 +46,13 @@ from .serializers import (
     VenueOptionSerializer,
     VenueRecordInputSerializer,
     VenueRecordSerializer,
+    VersionInputSerializer,
 )
 
 CanView = RequirePermission(policies.VIEW)
 CanCreate = RequirePermission(policies.CREATE)
 CanCreateEvent = RequirePermission(policies.CREATE_EVENT)
+CanManageStatus = RequirePermission(policies.MANAGE_STATUS)
 
 
 def _field_error(field: str, message: str) -> ApiError:
@@ -366,3 +374,286 @@ class TeamListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         team = services.create_team(organization=organization, actor=request.user, **serializer.validated_data)
         return Response(TeamSerializer(team).data, status=status.HTTP_201_CREATED)
+
+
+# --- Lifecycle commands (P5.3) ---------------------------------------------------------
+#
+# One endpoint per status move. Each takes the record's `version` (409 version_conflict when it
+# moved on), needs an Idempotency-Key, and answers with the record as it is now. A move its status
+# doesn't allow answers 409 transition_not_allowed (with `allowed_actions`); an allowed move whose
+# guards fail answers 409 transition_blocked (with `reasons`).
+
+COMMAND_ERRORS = error_responses(400, 401, 403, 404, 409, 422)
+
+
+def _competition_command(
+    action: str,
+    *,
+    body: type[Any],
+    summary: str,
+    description: str,
+    run: Callable[[Any, Any, dict[str, Any]], Any],
+) -> type[APIView]:
+    """A POST endpoint for one competition status move, behind competition.manage_status."""
+
+    class CompetitionCommandView(APIView):
+        permission_classes = [IsAuthenticated, HasWorkspaceContext, CanManageStatus]
+
+        @extend_schema(
+            tags=["competitions"],
+            summary=summary,
+            description=description,
+            request=body,
+            parameters=[IDEMPOTENCY_KEY_PARAMETER],
+            responses={200: CompetitionSerializer, **COMMAND_ERRORS},
+        )
+        @idempotent(f"competition.{action}")
+        def post(self, request: Request, competition_id: UUID) -> Response:
+            context = require_workspace_context(request)
+            competition = selectors.visible_competition(context, competition_id)
+            if competition is None:
+                deny(visible=False)
+            serializer = body(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            run(competition, request.user, dict(serializer.validated_data))
+            return Response(CompetitionSerializer(selectors.visible_competition(context, competition_id)).data)
+
+    name = "Competition" + action.title().replace("_", "") + "View"
+    CompetitionCommandView.__name__ = CompetitionCommandView.__qualname__ = name
+    return CompetitionCommandView
+
+
+def _event_command(
+    action: str,
+    *,
+    permission: str,
+    body: type[Any],
+    summary: str,
+    description: str,
+    run: Callable[[Any, Any, dict[str, Any]], Any],
+) -> type[APIView]:
+    """A POST endpoint for one event status move or correction."""
+
+    class EventCommandView(APIView):
+        permission_classes = [IsAuthenticated, HasWorkspaceContext, RequirePermission(permission)]
+
+        @extend_schema(
+            tags=["competitions"],
+            summary=summary,
+            description=description,
+            request=body,
+            parameters=[IDEMPOTENCY_KEY_PARAMETER],
+            responses={200: EventSerializer, **COMMAND_ERRORS},
+        )
+        @idempotent(f"event.{action}")
+        def post(self, request: Request, event_id: UUID) -> Response:
+            context = require_workspace_context(request)
+            event = selectors.visible_event(context, event_id)
+            if event is None:
+                deny(visible=False)
+            serializer = body(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            run(event, request.user, dict(serializer.validated_data))
+            return Response(EventSerializer(selectors.visible_event(context, event_id)).data)
+
+    name = "Event" + action.title().replace("_", "") + "View"
+    EventCommandView.__name__ = EventCommandView.__qualname__ = name
+    return EventCommandView
+
+
+_NEEDS_STATUS = "Needs `competition.manage_status`; another organization's competition answers 404."
+_NEEDS_EVENT_STATUS = "Needs `event.manage_status`; another organization's event answers 404."
+_NEEDS_RUN = (
+    "Needs `event.run` (the event lead's permission until the D-062 roles; the assigned-lead check comes "
+    "with the duty roster, P12.2); another organization's event answers 404."
+)
+
+CompetitionActivateView = _competition_command(
+    "activate",
+    body=VersionInputSerializer,
+    summary="Activate a competition",
+    description=(
+        "Draft → Active (D-055 1.2). Refused with 409 transition_blocked, listing every reason, unless the "
+        "sport is enabled (the pilot sports), the country is a live market, both dates are set and every "
+        "event that is not canceled falls within them. " + _NEEDS_STATUS + " Audited; publishes "
+        "`competition.activated`."
+    ),
+    run=lambda competition, user, data: services.activate_competition(
+        competition=competition, version=data["version"], actor=user
+    ),
+)
+
+CompetitionCompleteView = _competition_command(
+    "complete",
+    body=VersionInputSerializer,
+    summary="Complete a competition",
+    description=(
+        "Active → Completed. Refused with 409 transition_blocked while any event is not completed, "
+        "abandoned or canceled. " + _NEEDS_STATUS + " Audited; publishes `competition.completed`."
+    ),
+    run=lambda competition, user, data: services.complete_competition(
+        competition=competition, version=data["version"], actor=user
+    ),
+)
+
+CompetitionCancelView = _competition_command(
+    "cancel",
+    body=CompetitionCancelInputSerializer,
+    summary="Cancel a competition",
+    description=(
+        "Draft or Active → Canceled, with a reason. Read GET .../cancel-preview/ first and send its "
+        "`open_events`: the events that have not started are canceled with it, each on its own record "
+        "(audited, `event.canceled` with cause competition_canceled); if that number changed, 409 "
+        "impact_changed. Refused with 409 transition_blocked while an event is in progress. "
+        + _NEEDS_STATUS
+        + " Audited; publishes `competition.canceled`."
+    ),
+    run=lambda competition, user, data: services.cancel_competition(
+        competition=competition,
+        version=data["version"],
+        reason=data["reason"],
+        open_events=data["open_events"],
+        actor=user,
+    ),
+)
+
+CompetitionArchiveView = _competition_command(
+    "archive",
+    body=VersionInputSerializer,
+    summary="Archive a competition",
+    description=(
+        "Completed or Canceled → Archived; `archived_from` keeps the outcome and nothing is deleted "
+        "(D-055 1.2). " + _NEEDS_STATUS + " Audited; publishes `competition.archived`."
+    ),
+    run=lambda competition, user, data: services.archive_competition(
+        competition=competition, version=data["version"], actor=user
+    ),
+)
+
+
+class CompetitionCancelPreviewView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkspaceContext, CanManageStatus]
+
+    @extend_schema(
+        tags=["competitions"],
+        summary="What canceling a competition would affect",
+        description=(
+            "The impact preview (Doc 01 §03): the events that have not started (canceled with the "
+            "competition), the events in progress (which block it) and how many have finished. Changes "
+            "nothing. " + _NEEDS_STATUS
+        ),
+        responses={200: CancelImpactSerializer, **error_responses(401, 403, 404)},
+    )
+    def get(self, request: Request, competition_id: UUID) -> Response:
+        competition = selectors.visible_competition(require_workspace_context(request), competition_id)
+        if competition is None:
+            deny(visible=False)
+        return Response(CancelImpactSerializer(selectors.cancel_impact(competition)).data)
+
+
+EventScheduleView = _event_command(
+    "schedule",
+    permission=policies.MANAGE_EVENT_STATUS,
+    body=VersionInputSerializer,
+    summary="Schedule a Draft event",
+    description=(
+        "Draft → Scheduled; not under a completed, canceled or archived competition (409 "
+        "competition_closed), and its local day must fall within the competition's dates. "
+        + _NEEDS_EVENT_STATUS
+        + " Audited; publishes `event.scheduled`."
+    ),
+    run=lambda event, user, data: services.schedule_draft_event(event=event, version=data["version"], actor=user),
+)
+
+EventCancelView = _event_command(
+    "cancel",
+    permission=policies.MANAGE_EVENT_STATUS,
+    body=EventCancelInputSerializer,
+    summary="Cancel an event before it starts",
+    description=(
+        "Draft or Scheduled → Canceled, with a reason and the time it takes effect (now by default, never in "
+        "the future); a canceled event never gets an end time (D-057). An event that started is abandoned "
+        "instead. " + _NEEDS_EVENT_STATUS + " Audited; publishes `event.canceled`."
+    ),
+    run=lambda event, user, data: services.cancel_event(
+        event=event,
+        version=data["version"],
+        reason=data["reason"],
+        effective_at=data.get("effective_at"),
+        actor=user,
+    ),
+)
+
+EventStartView = _event_command(
+    "start",
+    permission=policies.RUN_EVENT,
+    body=EventTimeInputSerializer,
+    summary="Record an event's actual start",
+    description=(
+        "Scheduled → In progress (D-057): the actual start (now by default, never in the future) and the zone "
+        "it was entered in. Only in an Active competition (409 transition_blocked otherwise). "
+        + _NEEDS_RUN
+        + " Audited; publishes `event.started`."
+    ),
+    run=lambda event, user, data: services.start_event(
+        event=event, version=data["version"], at=data.get("at"), time_zone=data.get("time_zone", ""), actor=user
+    ),
+)
+
+EventCompleteView = _event_command(
+    "complete",
+    permission=policies.RUN_EVENT,
+    body=EventTimeInputSerializer,
+    summary="Record an event's actual end",
+    description=(
+        "In progress → Completed (D-057): the actual end, on or after the start and never in the future. "
+        + _NEEDS_RUN
+        + " Audited; publishes `event.completed`."
+    ),
+    run=lambda event, user, data: services.complete_event(
+        event=event, version=data["version"], at=data.get("at"), time_zone=data.get("time_zone", ""), actor=user
+    ),
+)
+
+EventAbandonView = _event_command(
+    "abandon",
+    permission=policies.RUN_EVENT,
+    body=EventAbandonInputSerializer,
+    summary="Abandon an event that started",
+    description=(
+        "In progress → Abandoned (started, then stopped; D-057): the actual end and a reason. "
+        + _NEEDS_RUN
+        + " Audited; publishes `event.abandoned`."
+    ),
+    run=lambda event, user, data: services.abandon_event(
+        event=event,
+        version=data["version"],
+        reason=data["reason"],
+        at=data.get("at"),
+        time_zone=data.get("time_zone", ""),
+        actor=user,
+    ),
+)
+
+EventCorrectTimesView = _event_command(
+    "correct_times",
+    permission=policies.RUN_EVENT,
+    body=EventCorrectionInputSerializer,
+    summary="Correct an event's actual times",
+    description=(
+        "A second, independent event lead corrects the actual start and/or end of an event that started "
+        "(D-057), with a reason; the person who recorded a time can't correct it (409 "
+        "independent_lead_required). The status doesn't change; the previous times stay in the audit trail. "
+        + _NEEDS_RUN
+        + " Publishes `event.times_corrected`."
+    ),
+    run=lambda event, user, data: services.correct_event_times(
+        event=event,
+        version=data["version"],
+        reason=data["reason"],
+        actual_start_at=data.get("actual_start_at"),
+        actual_end_at=data.get("actual_end_at"),
+        time_zone=data.get("time_zone", ""),
+        actor=user,
+    ),
+)
