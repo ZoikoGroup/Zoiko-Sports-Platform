@@ -70,6 +70,7 @@
   - required checks must match the real job names, so a skipped job can't pass;
   - no force push or branch deletion; bypass only through a documented emergency process.
 - **Accepted when** (Doc 14 evidence): a settings export, a test pull request failing each gate, one compliant merge, and the administrators' names. A `CODEOWNERS` file is part of this work.
+- **C05 answered (2026-12-17, D-060):** protect `main` and release branches now, with the policy above plus no ordinary admin bypass and separate deploy credentials. Nothing is left for engineering: IT names the primary administrator and the backup and applies the rules.
 
 ## Acceptance criteria
 

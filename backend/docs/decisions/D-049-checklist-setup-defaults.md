@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | 🟡 Assumed |
+| Status | ♻ Superseded by D-056 |
 | Date | 2026-12-10 |
 | Decided by | Project lead (Engineering defaults) |
 | Phase | P12 (P12.12) |
@@ -34,3 +34,5 @@ competition_director and organizer_coordinator.
   rules; evidence policy), `SUGGESTED_CHECKS` becomes template data and P12.15 adds the version
   to each readiness record. Checklists already set up keep their checks.
 - Private checks stay the venue's to add once it has its own workspace (P12.11, P12.5).
+
+**Decided (2026-12-18, D-056):** organizer-owned versioned templates with the four pilot shared checks; the venue keeps its private checks. The suggested list stays until P12.12 and P12.15 add templates.

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | 🟡 Assumed |
+| Status | ♻ Superseded by D-055, D-056 |
 | Date | 2026-11-27 |
 | Decided by | Project lead (Engineering defaults) |
 | Phase | P12 (P12.1), P5 (P5.2 subset) |
@@ -54,3 +54,5 @@ level, venues per fixture, six check states with a separate Pass/Fail result, an
 update-request lifecycle (conflicts 1–4 and 8–10 in [specifications.md](../specifications.md)).
 These defaults stay until C01 and C06 close (D-048). The changes are planned in P5.2, P5.3 and
 P12.15.
+
+**Decided (2026-12-18):** the competition and event model in D-055, the readiness states, templates and history rule in D-056. These defaults stay in the code until P5.1–P5.3 and P12.15 replace them with upgrade migrations.

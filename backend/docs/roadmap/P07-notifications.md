@@ -2,7 +2,7 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P7 | 🔄 In progress | B | P4 (before P6 under D-051) | C07 (was GI2, GB3, GB6); D-054 | Notifications bell |
+| P7 | 🔄 In progress | B | P4 (before P6 under D-051) | C07 (answered: D-059); D-054 | Notifications bell |
 
 **Objective:** a delivered message is never treated as a confirmed one.
 
@@ -19,14 +19,12 @@
 
 Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 
-**Company decisions needed:**
-- **C07 (IT + Product):**
-  - the email provider (Doc 16 proposes Amazon SES if AWS is chosen);
-  - the sender domain with SPF, DKIM and DMARC;
-  - delivery webhooks and the suppression list;
-  - the recipient, acknowledgment and escalation policy.
-- Until then: in-app notices only; email behind an adapter with its switch off, and the console backend locally.
-- A new revision needs a new acknowledgment; earlier receipts are kept but never carried forward (Doc 04, Doc 06 K05). This replaces the open question GB6.
+**Company decisions (answered 2026-12-17, recorded 2026-12-18):**
+- **C07 → D-059:** the in-app inbox is authoritative; Amazon SES (transactional only) behind the existing adapter, with external sending off until IT verifies the sender domain (SPF, DKIM, DMARC), SES production access and bounce and complaint handling.
+- Triggers: fixture published, material revision or cancellation → High, in-app + email, acknowledgment of the exact revision; requests, approvals, evidence and corrections → Normal, in-app (email opt-in); failed or overdue mandatory shared check → High, in-app + email; competition publication and information → Info, in-app only.
+- Receipt due = max(publication, min(publication + 24 h, start − 6 h)); cancellation + 1 h; halfway reminder if ≥ 30 min remain; organizer told once at due; within 6 h of start, escalation every 30 min, at most twice, then manual.
+- A new revision needs a new acknowledgment; earlier receipts are kept but never carried forward (Doc 04, Doc 06 K05).
+- Built defaults (D-054, policy `D-054.1`) stay for the readiness triggers; D-059 becomes policy version 2 with P6, P12.14 and P7.5 (step 7 of D-063).
 
 ## Work packages (in order)
 
@@ -36,7 +34,7 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 | P7.2 | Sending pipeline: event → notices; access re-checked before sending; inbox; email adapter | ✅ Done | B | P7.1, P6.1 | PR #12 (readiness triggers; fixture triggers come with P6.1) |
 | P7.3 | Read versus acknowledged kept separate; acknowledgment tied to a person and a version | ✅ Done | B | P7.1 | PR #12 |
 | P7.4 | Badge and unread-count endpoints for cheap polling | ✅ Done | B | P7.1 | PR #12 |
-| P7.5 | Reminders, escalation and notification preferences | ⬜ Pending | B | P7.2, P7.3; C07 | |
+| P7.5 | Reminders, escalation and notification preferences | ⬜ Pending | B | P7.2, P7.3, P6.2; D-059 | |
 
 ### What is built (2026-12-16, D-054; merged in PR #12)
 
@@ -96,6 +94,7 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 - Within 6 h of the start, the duty lead is told every 30 minutes, at most twice; after that, outreach is manual.
 - Nothing is sent after supersession, resolution or revocation.
 - Preferences: required operational notices are always on in-app; optional notices can be switched on or off per channel. A change affects future notices only.
+- **Sources ready (P5.3, the wave 1 hand-off from Developer A, in PR #14):** `competition.activated`, `.completed`, `.canceled`, `.archived`; `event.started`, `.completed`, `.abandoned`, `.canceled` (with `cause` when its competition was canceled), `.times_corrected` ([contracts/events.md](../contracts/events.md)). Payloads carry IDs and UTC times only; read reasons through `competitions.selectors`.
 - **Accepted when:** Doc 04 N06 passes. Timing is computed in UTC; cooldown, expiry, waiver, role changes and duplicate suppression all hold.
 
 ## Exit criteria

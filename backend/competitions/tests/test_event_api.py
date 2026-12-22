@@ -33,7 +33,13 @@ class EventApiTests(TestCase):
         cls.golden = build_golden()
         cls.riverside = cls.golden.organizations["riverside"]
         cls.northfield = cls.golden.organizations["northfield"]
-        cls.cup = services.create_competition(organization=cls.riverside, name="Riverside Cup", sport="football")
+        cls.cup = services.create_competition(
+            organization=cls.riverside,
+            name="Riverside Cup",
+            sport="SOCCER",
+            country="US",
+            time_zone="America/Los_Angeles",
+        )
 
     def body(self, **changes) -> dict:
         return {
@@ -41,7 +47,6 @@ class EventApiTests(TestCase):
             "venue_id": str(self.northfield.public_id),
             "city": "Sacramento",
             "country": "US",
-            "region": "north_america",
             "time_zone": "America/Los_Angeles",
             "starts_at": "2027-03-06T19:00:00-08:00",
             **changes,
@@ -73,7 +78,9 @@ class EventApiTests(TestCase):
     def test_another_organizations_competition_is_not_found(self):
         """P5.6 / FSD T04: 404, never 403, for a competition the organization does not own."""
         other = create_organization(name="Elsewhere League", kind="organizer", verified=True)
-        theirs = services.create_competition(organization=other, name="Elsewhere Cup", sport="football")
+        theirs = services.create_competition(
+            organization=other, name="Elsewhere Cup", sport="SOCCER", country="US", time_zone="America/Los_Angeles"
+        )
         self.assertEqual(self.post("director", theirs, self.body()).status_code, 404)
         self.assertEqual(self.golden.client("director").get(url(theirs)).status_code, 404)
         self.assertEqual(self.post("director", str(uuid4()), self.body()).status_code, 404)
@@ -91,7 +98,6 @@ class EventApiTests(TestCase):
         cases = {
             "starts_at": {"starts_at": "2027-03-06T19:00:00"},
             "time_zone": {"time_zone": "PST"},
-            "region": {"region": "mars"},
             "country": {"country": "usa"},
         }
         for field, change in cases.items():
@@ -103,7 +109,7 @@ class EventApiTests(TestCase):
 
     def test_a_completed_or_cancelled_competition_takes_no_new_events(self):
         """Doc 14 §02: nothing new under a finished or cancelled parent."""
-        Competition.objects.filter(pk=self.cup.pk).update(status=Competition.Status.CANCELLED)
+        Competition.objects.filter(pk=self.cup.pk).update(status=Competition.Status.CANCELED)
         response = self.post("director", self.cup, self.body())
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()["error"]["code"], "competition_closed")

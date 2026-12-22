@@ -221,14 +221,28 @@ export interface CompetitionsData {
   updates: RecentUpdate[]
 }
 
-/** What the Create Competition form collects. Dates are calendar days as entered (YYYY-MM-DD). */
+/**
+ * What the Create Competition form collects (POST /api/v1/competitions/, backend P5.2, D-055 2.5).
+ * Optional text is '' when not given; dates are local calendar days (YYYY-MM-DD) or '' (optional in Draft).
+ */
 export interface NewCompetition {
   name: string
-  sport: SportId
-  country: CountryCode
+  /** A sport key of the reference catalogue (GET /api/v1/reference/sports/), e.g. SOCCER. */
+  sport: string
+  /** ISO 3166-1 alpha-2 code from the reference data. */
+  country: string
+  /** ISO 3166-2 code of the country, e.g. US-CA, or ''. */
+  subdivision: string
+  /** The competition's IANA time zone: its dates are days in this zone. */
+  timeZone: string
+  seasonLabel: string
+  description: string
   startDate: string
   endDate: string
 }
+
+/** Where an event takes place: a venue organization on the platform, or one of the organizer's venue records. */
+export type EventVenue = { kind: 'organization'; id: string } | { kind: 'record'; id: string }
 
 /** What the Create Event form collects. */
 /** An event to schedule (POST /api/v1/competitions/{id}/events/, backend P5.6). */
@@ -237,20 +251,73 @@ export interface NewCompetitionEvent {
   /** For the confirmation message only; not sent. */
   competitionName: string
   name: string
-  /** A venue organization from the venue options. */
-  venueId: string
+  /** A venue organization from the venue options, or one of the organizer's venue records (backend P5.2). */
+  venue: EventVenue
   city: string
-  country: CountryCode
-  region: RegionId
+  /** ISO 3166-1 alpha-2 code from the reference data; the server derives the event's region from it. */
+  country: string
   /** IANA time zone the date and time were entered in. */
   timeZone: string
   /** The start as an instant in UTC (RFC 3339), computed from the local date, time and zone. */
   startsAt: string
 }
 
+/** A sport the create forms offer (GET /api/v1/reference/sports/, backend P5.1). */
+export interface ReferenceSport {
+  /** Stable key, e.g. SOCCER. */
+  key: string
+  label: string
+  /** A pilot sport a competition may be activated with (D-055: Basketball, Soccer). */
+  enabled: boolean
+}
+
+/** A country the create forms offer (GET /api/v1/reference/countries/, backend P5.1). */
+export interface ReferenceCountry {
+  /** ISO 3166-1 alpha-2, e.g. US. */
+  code: string
+  name: string
+  /** The workspace region derived from UN M49; null where M49 gives none (events can't be scheduled there). */
+  region: RegionId | null
+  /** IANA zones listed for the country, in IANA's order (a selection aid, never the zone itself). */
+  timeZones: string[]
+  /** A live-creation market (D-055: the United States). */
+  enabled: boolean
+}
+
 /** A competition the organizer can add events to (GET /api/v1/competitions/, backend P5.6/P5.8). */
 export interface CompetitionOption {
   id: string
+  name: string
+}
+
+/** A competition that still takes events: Draft or Active (backend P5.2). Dates are local days or null. */
+export interface EventCompetitionOption {
+  id: string
+  name: string
+  timeZone: string
+  startDate: string | null
+  endDate: string | null
+}
+
+/** A venue not on the platform yet that the organizer keeps a record of (GET /api/v1/venue-records/, backend P5.2). */
+export interface VenueRecordOption {
+  id: string
+  name: string
+  city: string
+  country: string
+}
+
+/** A venue record to add (POST /api/v1/venue-records/, backend P5.2). */
+export interface NewVenueRecord {
+  name: string
+  city: string
+  country: string
+  timeZone: string
+}
+
+/** An ISO 3166-2 subdivision of a country (GET /api/v1/reference/countries/{code}/, backend P5.1). */
+export interface ReferenceSubdivision {
+  code: string
   name: string
 }
 

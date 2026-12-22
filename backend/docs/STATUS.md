@@ -1,12 +1,27 @@
 # Status
 
-Updated 2026-12-17:
-- `main` = `27cb9ab`: PR #9 (P12.1 refinements, P5.6, P5.8, security fixes S1, S7, S9), PR #10
-  (P12.10–P12.13) and **PR #12, merged 2026-12-16**: P4.6 activity feed filters, P12.16 Team &
-  Access (D-053), the schema audit (D-046 follow-up), the P12.13 scale proof and **P7.1–P7.4
-  notifications** (D-054). Nothing is open; `vivekkumar` holds no unmerged work.
-- Stage 0 (tracker) and Stage 1 (P12.13 proof, notifications core) are complete. The next step
-  starts on the project lead's go-ahead.
+Updated 2026-12-21:
+- `main` = `cc2b579`: PR #9 (P12.1 refinements, P5.6, P5.8, security fixes S1, S7, S9), PR #10
+  (P12.10–P12.13), PR #12 (P4.6, P12.16 Team & Access, schema audit, P12.13 proof, **P7.1–P7.4
+  notifications**) and **PR #13** (docs matched to main; Vite 8.4.4 for the critical `npm audit`
+  advisory).
+- **The company decisions C01–C13 are answered** (CTO directive, 2026-12-17), recorded as
+  D-055 to D-061, with engineering defaults for the gaps in D-062 (🟡) and a new implementation
+  order in D-063 (📝, for the project lead's approval). They supersede D-024, D-026, D-039, D-047,
+  D-049 and D-053. Formal ratification and some owner evidence are still due (table at the end).
+- **2026-12-19, step 3 started (Developer A): P5.1 reference data is built and in review** on branch
+  `vivekkumar` (new `reference` module: 24 sports, 249 countries, UN M49 regions, US subdivisions,
+  IANA zones, versioned imports, 4 read endpoints; competition sport and event country are now
+  reference keys and the event region is derived). It is in PR #14.
+- **2026-12-21, step 3 continued: P5.2 the competition model is built and in review** on branch
+  `vivekkumar` (D-055 states and fields for competitions and events, actual start and end (D-057),
+  venue records and reference teams with their endpoints, event-participation and link-request
+  tables (D-058), events at venue records; upgrade migrations 0005–0007). Pushed as `e4a5f06` into PR #14.
+- **2026-12-21, step 3 continued: P5.3 lifecycle as data is built and in review** on branch
+  `vivekkumar` (the D-055 moves as one table; activate, complete, cancel with an impact preview and
+  archive for competitions; schedule and cancel for events; the event lead's start, complete,
+  abandon and corrections by a second lead (D-057); 11 endpoints, 3 permissions, 9 lifecycle
+  events). Pushed as `14d37bb` into PR #14.
 - Evidence: see "Latest evidence" at the end of this page.
 
 ## In one paragraph
@@ -18,31 +33,36 @@ create competitions and events; events by local date; venue choices), the readin
 organizer review, server-side filters, capped queue, checklist set-up and the venue's own side,
 the Organizer frontend's designed pages, Team & Access and the notifications core. Three pages
 run fully on live data: Venues & Readiness (Organizer), Venue Readiness (the Venue workspace)
-and Team & Access (members, invitations, role changes and ending access; access requests wait
-for C03). The **notification bell** is live in both workspaces. Competitions (both create
+and Team & Access (members, invitations, role changes and ending access; access requests and the
+11 roles come in step 2, D-058). The **notification bell** is live in both workspaces. Competitions (both create
 forms), Event-Day, Participating Organizations and Reports (competition filter) are partly live;
 Overview, Action Center and Fixtures show "not available". The activity feed filters by kind and
 by record (P4.6), and the schema audit of 2026-12-15 found every table in line with the code; the
 notifications module (P7.1–P7.4, D-054) added 4 more, 34 in all (architecture.md, "Database
-today"). Readiness events (evidence submitted, changes requested, update requested) reach the
+today"). In review in PR #14 (step 3): the `reference` module (P5.1), the D-055 competition model
+with venue and team records (P5.2) and the status moves with the event lead's commands (P5.3);
+with them there are 43 tables, 60 API paths and 18 permissions. Readiness events (evidence submitted, changes requested, update requested) reach the
 people whose role covers the work, and an update request asks the venue to confirm receipt.
-Every remaining Phase 1 feature is specified by the 16 close-out documents (D-048), but **none of
-the company decisions C01–C13 is closed**. The work now goes module by module from the page
-designs (D-051): each module uses the documented defaults where a decision is open and changes
-when the decision closes. Backend development is paused; each module starts on the project
-lead's go-ahead.
+Every remaining Phase 1 feature is specified by the 16 close-out documents (D-048), and **every
+company decision C01–C13 is now answered** (D-055 to D-061, 2026-12-18): nothing blocks building
+the backend. Live use still waits for owner evidence (AWS account and budget, the SES domain,
+Legal's retention schedule, a penetration-test provider, the real pilot parties). Of the three built
+defaults that change, competition and event lifecycles already follow D-055 (P5.2, P5.3, in
+review); the 7 seed roles still become Doc 08's 11 (D-058) and readiness moves to Doc 03's states
+(D-056). The work goes module by
+module in the D-063 order; each step starts on the project lead's go-ahead.
 
 ## Completion, with the evidence
 
 | Measure | Result | Evidence |
 |---|---|---|
-| Phase 1 work packages done (P0–P12) | **49 of 94 = 52%** (PR #12 merged: P7.1–P7.4 and P12.13 ✅, 2026-12-17) | [ROADMAP.md](ROADMAP.md) (generated by `check_tracker`) |
-| Same, counting the 3 started packages (P5.2, P5.4 in progress; P12.12 waits for C06) as half | **54%** | P05, P12 phase files |
-| Foundation and platform core (P0–P4) | 38 of 39 = **97%** (P0.9 `main` protection waits for a repository admin, C05) | P00–P04 phase files |
+| Phase 1 work packages done (P0–P12) | **49 of 95 = 52%** (P11.9 retention added 2026-12-18, D-060) | [ROADMAP.md](ROADMAP.md) (generated by `check_tracker`) |
+| Same, counting the 2 started packages (P5.4 in progress; P12.12 waits for D-056's templates) as half | **53%** | P05, P12 phase files |
+| Foundation and platform core (P0–P4) | 38 of 39 = **97%** (P0.9 `main` protection: C05 decided, IT must apply it) | P00–P04 phase files |
 | Domain features (P5, P6, P12) | 7 done + 3 started of 30 = **about 28%** | P05, P06, P12 phase files |
-| Platform services (P7 notifications, P8 Action Centre, P9 Overview and search, P10 live updates) | 4 of 17 = **24%** (P7.1–P7.4; P7.5 waits for C07) | P07–P10 phase files |
-| Production readiness (P11) | 0 of 8 = **0%** (Docker stack is the interim staging, D-021) | [roadmap/P11-production-readiness.md](roadmap/P11-production-readiness.md) |
-| Frontend data connections | **17 of 34** Organizer `endpoints.ts` entries (50%); the Venue workspace's 3 calls all connected | `frontend/src/features/organizer/api/endpoints.ts`, `frontend/src/features/venue/api.ts` |
+| Platform services (P7 notifications, P8 Action Centre, P9 Overview and search, P10 live updates) | 4 of 17 = **24%** (P7.1–P7.4; P7.5 next in step 7, D-059) | P07–P10 phase files |
+| Production readiness (P11) | 0 of 9 = **0%** (Docker stack is the interim staging, D-021) | [roadmap/P11-production-readiness.md](roadmap/P11-production-readiness.md) |
+| Frontend data connections | **22 of 39** Organizer `endpoints.ts` entries (56%; `sports` and `countries` added with P5.1, `venueRecords`, `createVenueRecord` and `country` with P5.2); the Venue workspace's 3 calls all connected | `frontend/src/features/organizer/api/endpoints.ts`, `frontend/src/features/venue/api.ts` |
 | Close-out documents with any backend | 5 of 16 partly (01, 03, 08, 09, 14); none complete | [specifications.md](specifications.md) |
 
 The foundation is nearly finished, so the 52% overstates what a user can do: by visible
@@ -56,12 +76,12 @@ work done.
 | Area | ✅ Built and tested | 🟡 Partly built | ⬜ Not built |
 |---|---|---|---|
 | Platform | Kernel conventions (errors, IDs, idempotency, paging, time, versions), OpenAPI in CI, module boundaries, tracker check, JSON logs, health probes | — | Shared cache, server push (P10); monitoring, managed hosting, backups (P11) |
-| Identity | Sign-in, registration, email verification, password reset, sessions, workspace choice and switching, invitations (operator-created; self-service for organizers on Team & Access), role changes and ending access (P12.16, D-053) | Federated sign-in (listed, not connected, C12) | Access requests, reviews and scoped grants (P12.3, C03); MFA (P12.6) |
-| Access and audit | Roles and permissions as data, deny by default, permission matrix, append-only audit | 7 seed roles (Doc 08 has 11, C03) | Participation as the second gate (P5.5); staff realm (P12.6) |
-| Events between modules | Outbox, worker, retries, dead letters, event catalogue, activity feed; notifications as a consumer: notices, inbox, read versus acknowledged, unread badge, the bell (P7.1–P7.4, D-054) | Email copies built but off until C07 (`NOTIFICATIONS_EMAIL_ENABLED`) | Reminders and preferences (P7.5, C07); fixture triggers (P6.1); work items, counters as consumers (P8–P9) |
-| Competitions | `Competition`, `Event`; list, filter, details and create both over HTTP; events by local date; venue choices; both create forms connected (P5.6, P5.8) | P5.2, P5.4 (🔄) | Reference data (P5.1), lifecycle (P5.3), participation (P5.5), screen endpoint (P5.7), edits and cancellation |
+| Identity | Sign-in, registration, email verification, password reset, sessions, workspace choice and switching, invitations (operator-created; self-service for organizers on Team & Access), role changes and ending access (P12.16, D-053) | Federated sign-in (listed, not connected; customer SSO deferred, D-060) | The 11 roles, scoped grants, step-up (P12.3, D-058); staff MFA (P12.6) |
+| Access and audit | Roles and permissions as data, deny by default, permission matrix, append-only audit | 7 seed roles (Doc 08's 11 decided, D-058; migration in step 2) | Participation as the second gate (P5.5); staff realm (P12.6) |
+| Events between modules | Outbox, worker, retries, dead letters, event catalogue, activity feed; notifications as a consumer: notices, inbox, read versus acknowledged, unread badge, the bell (P7.1–P7.4, D-054) | Email copies built but off until IT's SES gate (`NOTIFICATIONS_EMAIL_ENABLED`, D-059) | Reminders and preferences (P7.5, D-059); fixture triggers (P6.1); work items, counters as consumers (P8–P9) |
+| Competitions | `Competition`, `Event`; list, filter, details and create both over HTTP; events by local date; venue choices; both create forms connected (P5.6, P5.8) | P5.4 (🔄); reference data (P5.1), the D-055 model with venue and team records (P5.2) and the status moves with the event lead's commands (P5.3), 👀 in review | Participation (P5.5), screen endpoint (P5.7), edits (P5.4) |
 | Fixtures | — | — | All of P6 |
-| Readiness | Organizer view, update requests (P12.1); organizer review (P12.10); venue side: own checklist and evidence (P12.11, D-050); server filters and capped queue, proven at 500 pairs (P12.13) | Checklist set-up from a provisional item list (P12.12, D-049; templates wait for C06) | Queue hygiene (P12.9), overdue events (P12.14), Doc 03 model (P12.15), files (P12.8) |
+| Readiness | Organizer view, update requests (P12.1); organizer review (P12.10); venue side: own checklist and evidence (P12.11, D-050); server filters and capped queue, proven at 500 pairs (P12.13) | Checklist set-up from a provisional item list (P12.12, D-049; D-056 templates in step 5) | Queue hygiene (P12.9), overdue events (P12.14), Doc 03 model (P12.15), files (P12.8) |
 | Other modules | — | Venue workspace: Venue Readiness page only (P12.11) | Event day (P12.2), reports (P12.4), rest of the venue workspace and the club workspace (P12.5), staff console (P12.6), settings (P12.7) |
 
 ## What the built frontend needs from the backend
@@ -70,9 +90,12 @@ Full table, page by page: [architecture.md](architecture.md), "What the built pa
 the backend". The changes that affect the backend design, not just more endpoints:
 
 1. **Competitions read model.** The page needs dates, country, city, time zone, organization
-   count, events and history per competition; `Competition` has no dates or country (conflict 20,
-   C01/C02, P5.2, P5.7).
-2. **Status labels differ** between the page and the backend (conflict 19, C01, P5.3).
+   count, events and history per competition. Since P5.2 (👀) `Competition` has its country,
+   subdivision, zone and local dates (D-055); the rest comes with the screen endpoint (P5.7).
+2. **Status labels:** the backend has D-055's states since P5.2 (👀): Draft / Active / Completed /
+   Canceled / Archived for competitions, the event lifecycle with actual start and end (D-057);
+   the moves between them have endpoints since P5.3 (👀), each record listing its next `actions`;
+   the page maps its labels and shows the buttons when its list connects (P5.7).
 3. ✅ **Create Event:** venue choices endpoint and a form that collects a venue, a local time and
    a time zone (P5.8, done 2026-12-08).
 4. **Shell data:** the bell now polls its own small endpoint (`GET /api/v1/me/badges/`, P7.4,
@@ -89,8 +112,9 @@ the backend". The changes that affect the backend design, not just more endpoint
    when connected.
 8. ✅ **Per-record history:** the activity feed filters by kind and by record and returns each
    entry's target (P4.6, 2026-12-15); the Competitions details drawer connects with P5.7.
-9. **Team records:** Overview (registered teams) and Fixtures (home and away) need team
-   reference records, which no table holds (P5.2).
+9. **Team records:** Overview (registered teams) and Fixtures (home and away) need teams. Since
+   P5.2 (👀) `Team` holds a club's teams and organizers' reference teams (`team-records/`, D-062);
+   the team is the fixture participant (D-055, P6).
 
 ## Security gaps found in the code
 
@@ -99,92 +123,137 @@ found in the code". **Fixed 2026-12-08:** S1 (a forged `X-Forwarded-For` could b
 sign-in and invitation rate limits), S7 (production start without hosts and origins) and S9
 (mail timeout and port 465). Open: S2–S6 and S8, each with its work package.
 
-## Implementation order (module by module, D-051, 2026-12-10)
+## Implementation order (D-063, proposed 2026-12-18)
 
-Agreed with the project lead on 2026-12-10. It replaces the order of 2026-12-08, which grouped
-the work by company decision (D-035 is superseded). **Backend development is paused:** each step
-starts only on the project lead's explicit go-ahead ("Implement …").
+With C01–C13 answered (D-055 to D-061), the order follows the dependencies. It replaces D-051's
+order of 2026-12-10; D-051's method stays. **Proposed for the project lead's approval;** each
+step starts only on the explicit go-ahead ("Implement …").
 
-**How every module is built** (one pull request series per module):
-1. Contract: the design's fields and actions, each marked as existing data, missing data or
-   waiting on a company decision ([architecture.md](architecture.md), "What the built pages
-   need from the backend").
+**How every module is built** (one pull request series per module, D-051):
+1. Contract: the design's fields and actions, each marked as existing or missing data
+   ([architecture.md](architecture.md), "What the built pages need from the backend").
 2. Frontend page from the design; sample data only in browser-test mocks.
 3. Backend: tables, services, permissions (and the permission matrix), a screen endpoint shaped
-   like the page, write endpoints. An open company decision uses the documented default,
-   recorded as a 🟡 decision ([handover.md](handover.md) §2).
+   like the page, write endpoints. A gap the decisions leave open uses an engineering default,
+   recorded as a 🟡 decision (D-062).
 4. Connect the page to the API; browser tests on 3 viewports.
 5. Docs and tracker in the same pull request; CI green; merge.
 
-Modules that create data (invitations, notices, fixture approvals) come before the pages that
-collect it (Action Center, Overview). "→ page" marks where a page becomes fully live.
+A built default that a decision changes (roles, lifecycles, readiness states) changes with an
+upgrade migration (D-046) before later modules depend on it. "→ page" marks where a page
+becomes fully live.
 
 **Done before this order**
-- [x] **S1** rate-limit bypass, then S7, S9. Done 2026-12-08.
-- [x] **Merge `vivekkumar` → `main`.** Done 2026-12-09 (PR #9, `a209a2b`).
-- [x] **P5.8** venue choices, competition details, events by local date, server filters; "Create Event" connected. Done 2026-12-08, merged in PR #9. Follow-up: step 2.
-- [x] **P12.10** organizer review (Venues drawer, Event-Day "Needs Your Decision"). Done 2026-12-09, merged in PR #10: `POST /api/v1/readiness-checks/{id}/review/`, permission `readiness.review`.
-- [x] **P12.13** detail endpoint, capped queue, filter-aware totals. Done 2026-12-10 (PR #10): `GET /api/v1/venue-readiness/{id}/`; the queue is capped (50, at most 200). Targets proven 2026-12-16 (PR #12): 500 pairs in 35.5 KB, p95 223 ms, the same 5 board queries at 50 and 500 pairs; the details panel shows its loading state and retries.
-- [x] **P12.12** checklist set-up, built ahead on D-049, merged in PR #10: Set Up Readiness on the Venues page; templates wait for C06 (the row stays 👀 until then).
-- [x] **P12.11** venue access, built ahead on D-050, merged in PR #10: Venue Readiness page and evidence; the rest of the Venue workspace is step 10.
+- [x] S1, S7, S9 security fixes; P5.6 and P5.8 (create forms, venue choices, events by date).
+- [x] P12.1, P12.10–P12.13 readiness (organizer view and review, venue side, set-up, capped queue).
+- [x] P4.6 activity filters, P12.16 Team & Access first slice (D-053), P7.1–P7.4 notifications core (D-054).
+- [x] PR #9, #10, #12 and #13 merged; `main` = `cc2b579`.
 
 **Steps**
-- [x] 0. **Push and merge `vivekkumar`** (P12.10–P12.13, P4.6, P12.16, schema audit, P7.1–P7.4). Done: PR #10 merged 2026-12-11, PR #12 merged 2026-12-16 (`27cb9ab`).
-- [ ] 1. **Contract pass** (docs only): the project lead shares every remaining page design; each page's fields and actions go into [architecture.md](architecture.md) as exists / missing / needs a company decision.
-- [ ] 2. **Event-Day event list** on `GET /api/v1/events/` (frontend only; P5.8 follow-up).
-- [ ] 3. **P12.3** Team & Access and self-service invitations (P2.7; fixes S8) → **Team & Access**. Defaults until C03: 7 seed roles (D-039), 7-day invitations (D-026). First slice built as **P12.16** (✅ PR #12, D-053): team screen, invite, withdraw, change role, end access; still to come with C03: access requests and reviews, scoped and temporary grants.
-- [ ] 4. **P7.1–P7.5** notices, email, read versus acknowledged, unread counts, reminders → notification **bell**; invitation emails for step 3. Default until C07: the existing SMTP settings (S9). P7.1–P7.4 built 2026-12-16 (✅ PR #12, D-054): bell live in the Organizer and Venue workspaces; email off by default (`NOTIFICATIONS_EMAIL_ENABLED`); P7.5 reminders and preferences wait for C07.
-- [ ] 5. **P6.1–P6.5** fixtures, revisions, approvals, allowed actions, screen endpoint → **Fixtures & Schedule**. Defaults until C01, C06: Doc 02's proposed lifecycle on the existing `Event` (D-047). Risk: C01 may change the fixture model.
-- [ ] 6. **P8.1–P8.5** work items, sources (approvals, invitations, acknowledgments), totals, screen endpoint, shell counts, escalation; **P12.14** overdue readiness → **Action Center**, sidebar badge. Default until C08: Doc 05's priority rules.
-- [ ] 7. **P9.1–P9.3** counters, Overview screen endpoint, global search → **Overview**, top-bar search. Default until C08: Doc 06's KPI formulas; monthly trends and end times wait for C02.
-- [ ] 8. **P5.2** participation and reference organizations, **P5.4** invite / accept / revoke, **P5.5** participation as the second gate → **Participating Organizations** ("Send Invite" from steps 3–4). Default until C01: D-047.
-- [ ] 9. **P12.4** reports and exports, **P12.7** settings → **Reports & Analytics**, **Settings**. Export retention waits for C11.
-- [ ] 10. **P12.2** event-day sessions, run of show, exceptions → **Event-Day Coordination** (C08); **P12.5** with **P6.6** → rest of the Venue workspace, **Club workspace**; **P12.6** staff console with MFA (fixes S4; C12).
-- [ ] 11. **Competitions finish** (needs C01, C02): **P5.1** reference data, **P5.2** dates, country and event end, **P5.3** lifecycle as data (conflict 19), **P5.4** edit and cancel, **P5.7** screen endpoint with history → **Competitions & Events**.
-- [ ] 12. **Readiness follow-ups:** **P12.9** queue hygiene (finished-event window, proposed 24 h), **P12.15** Doc 03 model (C06), **P12.8** evidence files (C12).
-- [ ] 13. **P10** shared cache, conditional requests, server push, performance pass (fixes S2).
-- [ ] 14. **P11** production readiness: P11.7 contract freeze (C04), P11.1 security review, P11.3, P11.5, P11.6 database, environments and roles (S3, S5, S6; C10, C11), P11.4 monitoring, P11.2 load tests, P11.8 pilot rehearsal and GO / NO-GO (C09).
 
-**No specification (C13): frontend only.** Content & Resources, Communications, Sponsorships &
-Partners, Documents and Help, plus Fixtures "Import Schedule" and "Sync Calendar" (P13.1),
-Event-Day "Team Chat", Participants "Export Directory", contacts and reviews, "Upload Documents" and "Send
-Communication": the pages may be
-built from the designs and show "not available"; no backend until the company specifies them.
+| # | Step | Owner | Work packages | → page | Decisions | Also needs |
+|---|---|---|---|---|---|---|
+| 1 | Scope clean-up and contract baseline | B | Remove the D-061 routes and actions (server blocks them too); first slice of P11.7 (pinned OpenAPI, compatibility check); Event-Day event list on `GET /api/v1/events/` | Sidebar matches Phase 1 | D-060, D-061 | — |
+| 2 | Roles and identity | B | P12.3: Doc 08's 11 roles with the role migration, 72-hour invitations (resend revokes), Individual account-only, separation of duties, step-up for privileged grants, scoped grants; fixes S8 | **Team & Access** (full) | D-058, D-062 | — |
+| 3 | Reference data and the competition model | A | P5.1 (24 sports, ISO/M49, US/CA), P5.2 (no Edition; actual start and end; reference venues, clubs and teams), P5.3 lifecycles and event-lead commands, P5.4 edits and cancellation, P5.7 screen endpoint | **Competitions & Events** | D-055, D-057 | — |
+| 4 | Participation and linking | A | P5.4 participation, P5.5 participation as the second gate; the three-party link workflow | **Participating Organizations** | D-058 | — |
+| 5 | Readiness to Doc 03 | A | P12.15 (6 states and a result, not applicable, request lifecycle), P12.12 versioned templates and the 4 pilot checks, P12.9 queue hygiene (terminal + 24 h) | **Venues & Readiness** (full) | D-056 | — |
+| 6 | Fixtures & Schedule | A | P6.1–P6.5 fixtures, revisions, approvals, conflict checks (15-min buffer), publication guard; P6.6 venue confirmation and club consultation | **Fixtures & Schedule** | D-056 | — |
+| 7 | Notification policy | B | P7.5: the D-059 trigger table, receipt deadlines and reminders, preferences; SES adapter with sending off | Bell (full) | D-059 | IT: SES domain before sending is switched on |
+| 8 | Action Center | B | P8.1–P8.5 work items, sources, priorities, sort, escalation; P12.14 overdue readiness | **Action Center**, sidebar badge | D-057 | — |
+| 9 | Overview and search | B | P9.1–P9.3 counters K01–K05, Overview screen endpoint, global search | **Overview**, top-bar search | D-057 | — |
+| 10 | Event-Day Coordination | A | P12.2 sessions, milestones, exceptions, duty roster, response targets | **Event-Day Coordination** | D-057 | — |
+| 11 | Venue and Club workspaces | A | P12.5 on top of P6.6 | Venue and Club workspaces | D-056, D-058 | — |
+| 12 | Reports and Settings | B | P12.4 R01–R03 and CSV exports, P12.7 essential Settings | **Reports**, **Settings** | D-057, D-061 | — |
+| 13 | Staff console, files and retention | B (P12.8: A) | P12.6 staff realm with MFA (fixes S4), P12.8 S3 + GuardDuty evidence files (switch off), P11.9 retention, holds and purge (no live deletion) | Staff console; evidence upload | D-058, D-060 | Legal: signed retention periods; IT/Security: AWS region and contracts |
+| 14 | Live updates and performance | B | P10 shared cache, conditional requests, server push (≤ 10 s), performance pass (fixes S2) | All pages live | D-060 | — |
+| 15 | Production readiness and the pilot | A + B | P11.1 security review and pen test, P11.2 load tests, P11.3–P11.6 AWS us-west-2, recovery, monitoring, database roles (S3, S5, S6), P11.7 contract freeze, P11.8 rehearsal and GO / NO-GO | Pilot | D-060 | AWS account and budget; pen-test provider; real pilot parties (C09) |
+
+Steps 1–12 need nothing from outside engineering. Steps 13–15 can be built on synthetic data,
+with the switches off, while the owners supply their evidence.
+
+**Removed or deferred (D-061): no backend.** Content & Resources, Communications, Sponsorships
+& Partners, Documents and the in-app Help centre (a "Contact support" link stays); Fixtures
+"Import Schedule" and "Sync Calendar", Event-Day "Team Chat", Participants "Export Directory",
+standalone contacts and reviews, "Upload Documents" and "Send Communication". Sports Hub and
+Media are deferred to a later phase.
 
 ## Who is doing what
 
-One backend developer owns both tracks of D-034 (domain A and platform B) and follows the
-single sequence above. Add a line here if a second developer joins.
+Two backend developers split the D-063 order by the tracks of D-034 (updated 2026-12-18), so
+both work at once without waiting on each other. The "Owner" column of the steps table and of
+every phase file shows the split.
 
-- **Backend developer (A + B):** Done: step 0 and Stage 1 (PR #12 merged 2026-12-16) · Now: waiting for the go-ahead on the next step · Next: step 1, the contract pass for the Venue (14), Club & Team (15) and Internal Administration (16) designs once shared; step 2 (Event-Day event list); step 5 (P6 fixtures, after C01) · Waiting on decisions: the rest of step 3 (C03), P7.5 (C07) · Backend paused 2026-12-10: each step starts on the project lead's go-ahead · Blocked: C01, C02 (Stage 2); C06 (Stage 3); C03, C07, C08 (Stage 4); C09–C12 (Stage 5)
+- **Developer A** (branch `vivekkumar`): the domain chain on the existing code: competitions →
+  participation → readiness → fixtures → event day → venue and club workspaces → evidence files;
+  the security half of P11.
+- **Developer B** (second developer; own branch, name to add): roles, the scope clean-up and
+  self-contained platform modules: notifications policy, Action Center, Overview and search,
+  Settings, Reports, staff console, retention, live updates; the infrastructure half of P11.
 
+| Wave | Developer A | Developer B |
+|---|---|---|
+| 1 | Step 3: P5.1, P5.2, P5.3, P5.4 edits, P5.7 | Step 1 (scope clean-up, first slice of P11.7, Event-Day event list), then step 2 (P12.3 roles) |
+| 2 | Step 4: P5.4 participation, P5.5; then step 5: P12.15, P12.12, P12.9 | Step 7: P7.5; then step 8: P8.1–P8.5, P12.14 (readiness and invitation sources first) |
+| 3 | Step 6: P6.1–P6.6 | Step 9: P9.1–P9.3; then P12.7 Settings |
+| 4 | Step 10: P12.2; then step 11: P12.5 | Fixture triggers into P7.5, P8 and P9; P12.4 Reports; P12.6 staff console; P11.9 retention |
+| 5 | P12.8 evidence files | Step 14: P10.1–P10.4 |
+| 6 | P11.1 security review, P11.7 contract freeze, P11.8 rehearsal (with B) | P11.2 load tests, P11.3 recovery, P11.4 monitoring, P11.5 environments, P11.6 database roles, P11.8 (with A) |
+
+**Hand-offs**
+
+| When | From → to | What |
+|---|---|---|
+| Wave 1, B's first pull request | B → A | Doc 08's role catalogue and the 7 → 11 role mapping (D-062); A's P5 permissions use the new role codes, so this merges first |
+| End of wave 1 | A → B | Event lifecycle events and actual end (P5.3) for notifications and the Action Center |
+| End of wave 3 | A → B | Fixture events (change requested, approved, published) for P7.5, P8 and P9 |
+| End of wave 4 | A → B | The closed event-day session (P12.2) for the R03 report |
+
+**Working rules**
+1. One branch per developer; one pull request series per step; each reviews the other's pull
+   requests (the independent review of C05).
+2. Shared files: `openapi.yaml`, the permission matrix, `contracts/events.md`, phase files and this
+   page. Update from `main` before a pull request, then regenerate `openapi.yaml` and run
+   `check_tracker --write`.
+3. Each developer writes migrations only in the modules they own; a change to the other's module
+   goes through its owner.
+4. Each step starts on the project lead's go-ahead.
+
+**Now**
+- **Developer A:** Done: Stage 1 (PR #12), Vite fix (PR #13), decisions D-055 to D-063 (`c06c1e4`)
+  · In review (PR #14): step 3's P5.1, P5.2 and P5.3 · Next: P5.4 edits, then P5.7 (the rest of step 3).
+- **Developer B:** Next: step 1, then step 2 (roles) on the go-ahead.
+- Blocked: nothing for steps 1–12.
 ## Waiting on people outside the code
 
-The company decisions from Document 14. Owners are proposed by function; Leadership names the
-people. Details and defaults: [specifications.md](specifications.md).
+The company decisions are answered (D-055 to D-061). What is still due, by owner:
 
-| Decision | Owner | Blocks |
+| Item | Owner | Needed for |
 |---|---|---|
-| C01 Competition / edition / event / fixture model and lifecycles | Product | P5.2–P5.5, P6.1; conflicts 19, 20 |
-| C02 Sports list, countries and regions, create fields | Product | P5.1, P5.4 |
-| C03 Role catalogue (Doc 08's 11 roles); Individual; invitation lifetime | Security | P12.3 |
-| C04 Freeze the generated OpenAPI | Architect | P11.7 sign-off |
-| C05 Repository administrator; protect `main` | IT | P0.9 |
-| C06 Fixture change, venue confirmation, consultation and readiness policies | Product | P6, P12.12, P12.15 |
-| C07 Email provider and notification policy | IT + Product | P7.2, P7.5; "Send Invite" |
-| C08 Action priority rules and KPI definitions | Product | P8.5, P9, P12.2 |
-| C09 Pilot participants, dates and success measures | Leadership | P11.2, P11.8 |
-| C10 Hosting provider, region, budget, recovery targets | IT + Leadership | P11.3, P11.5, P11.6 |
-| C11 Privacy, retention, data location, penetration test | Legal + Security | P11.1, P12.4, P12.8 |
-| C12 SSO, file storage and malware scanning, staff MFA | IT + Security | P12.6, P12.8 |
-| C13 Reconcile the 21 Organizer routes with the approved pages | Product + Design | P12.7; pages with no specification; Import Schedule and Sync Calendar on Fixtures |
-| How long a finished event stays in the readiness queue (proposal: 24 hours after start) | Product | P12.9 |
-| Share every remaining page design (step 1 of the order) | Project lead | Steps 1–14 |
-| Go-ahead for each step (backend paused 2026-12-10) | Project lead | Each step |
+| Ratify the directive's decisions formally (they are recorded as the CTO's direction) | Product, Architect, Security, Legal, IT, Leadership | Records only; building goes ahead |
+| Approve the implementation order D-063 and the engineering defaults D-062 | Project lead | Step 1 onward |
+| Go-ahead for each step | Project lead | Each step |
+| Name the repository administrator and backup; apply the `main` protection (C05) | IT | P0.9 |
+| SES sending domain (SPF, DKIM, DMARC), bounce and complaint handling | IT | Turning email on (step 7) |
+| AWS accounts, us-west-2 region record, measured latency, quote, signed monthly ceiling | IT + Finance | Steps 13, 15 |
+| Signed retention periods, privacy notices, data map, processor contracts | Legal | Live deletion (P11.9); pilot |
+| Independent penetration-test provider | Security | P11.1 |
+| Real pilot organizer, venue, two clubs, dates, scorecard owner | Leadership | P11.2, P11.8 |
+| Eligible live-update events for the pilot (default in P10) | Product | Step 14 |
 | Confirm D-033 (workflow), D-034 (two tracks), D-048 (document baseline) | Project lead | Planning |
 | Archive the stale remote branch `feature/admin-dashboard` (Nov 3 prototype, unrelated, never merge) | Its owner | — |
 
 ## Latest evidence
+
+2026-12-21, P5.3 (branch `vivekkumar`, committed as `14d37bb`, in PR #14):
+- Backend `scripts/ci.sh` (image skipped): ruff, mypy, Django checks, tracker, event catalogue (9 new lifecycle events), migrations (`0008`, `0009`), OpenAPI (zero warnings, 60 paths), **572 tests OK** (3 skipped), **97% coverage**, `pip-audit` clean.
+- No frontend change (the status actions come with P5.7).
+- Development database (also the Docker stack's): `competitions 0008` and `0009` applied (43 tables, 104 CHECK constraints, 71 foreign keys, 18 permissions); the stack was rebuilt on the new code and is healthy on ports 8000 and 8080; the new routes answer 401 when not signed in.
+
+2026-12-21, P5.2 (branch `vivekkumar`, committed as `e4a5f06`):
+- Backend `scripts/ci.sh` (image skipped): ruff, mypy, Django checks, tracker, event catalogue (`event.scheduled` v2), migrations, OpenAPI (zero warnings, 49 paths), **537 tests OK** (3 skipped), **97% coverage**, `pip-audit` clean.
+- Frontend: lint, type check, build clean; `npm audit` 0 vulnerabilities. Browser tests, full run: **355 passed, 16 skipped, 4 failed**: the 4 are event-day tests on tablet and mobile that pick "Riverside Cup: Quarter-final · In 9 days"; the run crossed midnight in Chicago (the event's zone), so the label read "In 8 days". They pass when rerun.
+- Development database (also the Docker stack's): `competitions 0005`–`0007` applied, all 8 competitions kept (7 Active with dates from their events, 1 Draft); the stack is healthy on ports 8000 and 8080.
 
 2026-12-17, `main` = `27cb9ab` after PR #12:
 - GitHub checks on `10a50d4` before the merge: backend, frontend and browser tests green.

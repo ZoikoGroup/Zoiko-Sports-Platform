@@ -45,7 +45,6 @@ class Venue:
     event: str
     city: str
     country: str
-    region: str
     time_zone: str
     in_days: int
     local_hour: tuple[int, int]
@@ -59,7 +58,6 @@ VENUES = (
         "Riverside Cup: Opening Round",
         "Sacramento",
         "US",
-        "north_america",
         "America/Los_Angeles",
         6,
         (19, 0),
@@ -89,7 +87,6 @@ VENUES = (
         "Riverside Cup: Group Stage",
         "Bristol",
         "GB",
-        "europe",
         "Europe/London",
         13,
         (15, 0),
@@ -108,7 +105,6 @@ VENUES = (
         "Riverside Cup: Quarter-final",
         "Chicago",
         "US",
-        "north_america",
         "America/Chicago",
         9,
         (18, 30),
@@ -133,7 +129,6 @@ VENUES = (
         "Riverside Cup: Exhibition Match",
         "Melbourne",
         "AU",
-        "oceania",
         "Australia/Melbourne",
         20,
         (19, 30),
@@ -151,7 +146,6 @@ VENUES = (
         "Riverside Cup: Semi-final",
         "Singapore",
         "SG",
-        "asia",
         "Asia/Singapore",
         16,
         (20, 0),
@@ -183,7 +177,14 @@ def _due(now: datetime, days: float, time_zone: str) -> datetime:
 def seed(organizer: Any, organizations: dict[str, Any]) -> list[str]:
     """Create the demo competition, events and readiness; returns the venues set up now."""
     now = timezone.now()
-    competition = ensure_competition(organization=organizer, name=COMPETITION, sport="football")
+    competition = ensure_competition(
+        organization=organizer,
+        name=COMPETITION,
+        sport="SOCCER",
+        country="US",
+        subdivision="US-CA",
+        time_zone="America/Los_Angeles",
+    )
     created = []
     for spec in VENUES:
         venue = organizations.get(spec.name) or ensure_organization(
@@ -196,7 +197,6 @@ def seed(organizer: Any, organizations: dict[str, Any]) -> list[str]:
             venue=venue,
             city=spec.city,
             country=spec.country,
-            region=spec.region,
             time_zone=spec.time_zone,
             starts_at=local_to_utc(day, time(*spec.local_hour), spec.time_zone),
         )

@@ -358,9 +358,9 @@ user = User(email="${email}", full_name="Rory Review", is_active=True)
 user.set_password("${DEMO_PASSWORD}")
 user.save()
 grant_membership(user=user, organization=league, role="competition_director")
-cup = ensure_competition(organization=league, name="Review Cup ${stamp}", sport="football")
+cup = ensure_competition(organization=league, name="Review Cup ${stamp}", sport="SOCCER", country="US", time_zone="America/Los_Angeles")
 final = schedule_event(competition=cup, name="Review Cup: Final", venue=ground, city="Leeds", country="GB",
-                       region="europe", time_zone="Europe/London", starts_at=timezone.now() + timedelta(days=3))
+                       time_zone="Europe/London", starts_at=timezone.now() + timedelta(days=3))
 readiness, _ = open_readiness(event=final, checks=[CheckSpec("Fire safety certificate"), CheckSpec("Stewarding plan")])
 for check in readiness.checks.order_by("position"):
     submit_evidence(check, title=f"{check.title}: evidence pack")
@@ -438,9 +438,9 @@ user = User(email="${email}", full_name="Sam Setup", is_active=True)
 user.set_password("${DEMO_PASSWORD}")
 user.save()
 grant_membership(user=user, organization=league, role="competition_director")
-cup = ensure_competition(organization=league, name="Setup Cup ${stamp}", sport="cricket")
+cup = ensure_competition(organization=league, name="Setup Cup ${stamp}", sport="CRICKET", country="US", time_zone="America/Los_Angeles")
 schedule_event(competition=cup, name="Setup Cup: Match 1", venue=ground, city="Hyderabad", country="IN",
-               region="asia", time_zone="Asia/Kolkata", starts_at=timezone.now() + timedelta(days=5))
+                       time_zone="Asia/Kolkata", starts_at=timezone.now() + timedelta(days=5))
 `
   manage('shell', '-c', script)
   return { email, venue }

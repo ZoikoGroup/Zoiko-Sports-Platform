@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | 🟡 Assumed |
+| Status | ♻ Superseded by D-058 |
 | Date | 2026-12-15 |
 | Decided by | Engineering |
 | Phase | P12 (P12.16) |
@@ -40,3 +40,5 @@ Until C03 closes:
   `remove_member`; endpoints under `/api/v1/invitations/` and `/api/v1/memberships/`; the screen
   `GET /api/v1/organizer/team-access/`. New event `membership.role_changed` (activity feed).
 - C03 replaces these defaults: scoped grants, approvals, ownership and the 11 roles (P12.3).
+
+**Decided (2026-12-18, D-058):** owners, ACCESS_ADMIN delegation limits, privileged grants with step-up and a second approver, scoped and temporary grants. These defaults stay until P12.3.

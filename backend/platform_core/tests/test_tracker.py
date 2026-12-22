@@ -259,9 +259,12 @@ class CommandTests(TrackerTestCase):
             call_command("check_tracker", "--docs", str(self.root / "nowhere"))
 
     def test_backend_modules_are_the_installed_project_apps(self):
-        modules = {path.name for path in backend_modules(Path(settings.BASE_DIR).resolve())}
-        self.assertTrue({"accounts", "organizations", "platform_core"} <= modules)
-        self.assertNotIn("reference", modules)  # test-only module
+        base = Path(settings.BASE_DIR).resolve()
+        paths = backend_modules(base)
+        modules = {path.name for path in paths}
+        self.assertTrue({"accounts", "organizations", "platform_core", "reference"} <= modules)
+        # Only top-level modules: not the test-only platform_core/tests/reference/.
+        self.assertEqual({path.parent for path in paths}, {base})
         self.assertNotIn("auth", modules)  # Django's own apps live outside the project
 
 

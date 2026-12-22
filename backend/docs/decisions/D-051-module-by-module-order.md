@@ -42,3 +42,5 @@ P12.12).
   (step 5) if C01 changes the fixture model; P8 and P9 (steps 6, 7) if C08 changes priority
   rules or KPI formulas.
 - A merged page shows live data or "not available", never sample data.
+
+**Update (2026-12-18):** the order is replaced by D-063 now that C01–C13 are answered; the method above stays.

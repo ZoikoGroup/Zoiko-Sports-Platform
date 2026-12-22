@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | 🟡 Assumed |
+| Status | ♻ Superseded by D-058 |
 | Date | 2026-11-26 |
 | Decided by | Engineering |
 | Phase | P3 |
@@ -25,3 +25,5 @@ Seed the roles the documents name: competition_director, organizer_coordinator, 
 venue contributor, readiness reviewer, team coordinator, event participant). Document 14 asks
 Security to adopt them (C03). The seed stays until C03 closes. P12.3 then migrates existing
 memberships to the new codes (D-048; conflict 11 in [specifications.md](../specifications.md)).
+
+**Decided (2026-12-18, D-058):** Doc 08's 11 roles. The seed stays until P12.3 migrates every membership with the mapping of D-062.

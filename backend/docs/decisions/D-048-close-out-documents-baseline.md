@@ -37,3 +37,5 @@ states, roles, sports keys and performance targets ([specifications.md](../speci
   Documents, Help) stay disabled until C13 closes.
 - When a C-decision closes, write a decision file naming it, then change the code and this
   documentation in the same pull request.
+
+**Update (2026-12-18):** the CTO answered C01–C13 (decision response of 2026-12-15, directive of 2026-12-17), recorded in D-055 to D-061. Engineering builds on them now; Founder/Product ratification and each owner's evidence are still needed before the live pilot.

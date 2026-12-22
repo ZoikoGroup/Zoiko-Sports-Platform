@@ -19,3 +19,5 @@ Protect `main` with a ruleset: pull requests only, required checks, one approvin
 ## Consequences
 
 Needs a repository admin (P0.9 is blocked until then). Required checks: `backend`, `frontend`, `e2e`, `tracker` (D-038).
+
+**Update (2026-12-18):** C05 is answered in D-060: protect main and release branches now; IT names the administrator and a backup.

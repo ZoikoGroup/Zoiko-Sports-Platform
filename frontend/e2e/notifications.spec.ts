@@ -35,9 +35,9 @@ def person(email, name, organization, role):
     return user
 person("${people.venue}", "Lakshmi Venue", ground, "venue_manager")
 director = person("${people.director}", "Arjun Director", league, "competition_director")
-cup = ensure_competition(organization=league, name="Notice Cup ${stamp}", sport="cricket")
+cup = ensure_competition(organization=league, name="Notice Cup ${stamp}", sport="CRICKET", country="US", time_zone="America/Los_Angeles")
 match = schedule_event(competition=cup, name="Notice Cup: Final", venue=ground, city="Chennai", country="IN",
-                       region="asia", time_zone="Asia/Kolkata", starts_at=timezone.now() + timedelta(days=5))
+                       time_zone="Asia/Kolkata", starts_at=timezone.now() + timedelta(days=5))
 readiness, _ = open_readiness(event=match, checks=[CheckSpec("Stewarding plan"), CheckSpec("Fire safety certificate")])
 submit_evidence(readiness.checks.get(title="Stewarding plan"), title="Stewarding plan v1")
 context = WorkspaceContext(id=str(league.public_id), account_type="organization", organization_id=league.pk)

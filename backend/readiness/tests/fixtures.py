@@ -35,12 +35,15 @@ def schedule(
     golden: Golden, *, venue: Any = None, name: str = "Opening Round", organizer: Any = None, **overrides: Any
 ):
     competition = create_competition(
-        organization=organizer or golden.organizations["riverside"], name=f"{name} Cup", sport="football"
+        organization=organizer or golden.organizations["riverside"],
+        name=f"{name} Cup",
+        sport="SOCCER",
+        country="US",
+        time_zone="America/Los_Angeles",
     )
     details = {
         "city": "Sacramento",
         "country": "US",
-        "region": "north_america",
         "time_zone": "America/Los_Angeles",
         "starts_at": NOW + timedelta(days=6),
         **overrides,

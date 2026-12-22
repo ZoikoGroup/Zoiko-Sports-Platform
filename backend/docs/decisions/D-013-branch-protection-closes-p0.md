@@ -19,3 +19,5 @@ Close it (a repository admin, about five minutes). No exception is recorded.
 ## Consequences
 
 P0 stays 🔄 until P0.9 is done.
+
+**Update (2026-12-18):** C05 answered (D-060); P0.9 now waits only for IT to act.
