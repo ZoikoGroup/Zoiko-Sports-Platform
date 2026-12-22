@@ -19,7 +19,7 @@ Venues & Readiness page.
 
 | Function | Kind | What it does |
 |---|---|---|
-| `services.open_readiness(event, checks)` | write | The venue's checklist (1–100 `CheckSpec`s); returns `(readiness, created)` |
+| `services.open_readiness(event, checks)` | write | The venue's checklist (1–100 `CheckSpec`s); returns `(readiness, created)`; 409 `venue_not_on_platform` for an event at an unlinked venue record (P5.2) |
 | `services.submit_evidence(check, title)` | write | Check → submitted (409 once accepted) |
 | `services.review_check(check, accepted, note)` | write | Submitted → accepted, or changes_requested with a note (409 otherwise) |
 | `services.request_update(readiness, message, actor, context)` | write | The organizer asks the venue (message 1–500 characters) |
@@ -35,7 +35,7 @@ Venues & Readiness page.
 |---|---|
 | `POST /api/v1/venue-readiness/{id}/update-requests/` | `{"message": "Upload the renewed certificate."}` → 201 `{"id", "readiness_id", "message", "created_at"}`. Needs `readiness.request_update` and an `Idempotency-Key`; another organizer's readiness answers 404 |
 | `GET /api/v1/venue-readiness/{id}/` | One record's shared checks for the organizer's details panel (P12.13). Needs `readiness.view` |
-| `GET /api/v1/venue-readiness/setup-options/` | Upcoming events whose venue has no checklist, and the suggested checks (P12.12, D-049). Needs `readiness.setup` |
+| `GET /api/v1/venue-readiness/setup-options/` | Upcoming events at a venue organization whose venue has no checklist, and the suggested checks (P12.12, D-049; events at venue records are left out, P5.2). Needs `readiness.setup` |
 | `POST /api/v1/venue-readiness/` | `{"event_id", "checks": [{"title", "critical"}], "due_at"}` → 201 the new readiness, or 200 the existing one (P12.12). Needs `readiness.setup` and an `Idempotency-Key`; a cancelled or started event 409 `event_not_upcoming` |
 | `POST /api/v1/readiness-checks/{id}/evidence/` | `{"title": "Fire NOC 2026"}` → 201 `{"id", "check_id", "title", "check_state", "created_at"}` (P12.11, D-050). Needs `readiness.submit` and an `Idempotency-Key`; another venue's check 404; an accepted check 409 `check_already_accepted` |
 | `POST /api/v1/readiness-checks/{id}/review/` | `{"accepted": true}` or `{"accepted": false, "note": "The report is unsigned."}` → 200 `{"id", "readiness_id", "title", "state", "note", "reviewed_at"}` (P12.10). Needs `readiness.review` and an `Idempotency-Key`; a private or another organizer's check answers 404; a check that is not submitted 409 `check_not_submitted` |

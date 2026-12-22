@@ -65,7 +65,7 @@ const fromReadiness = (r: VenueReadiness): EventDayRow => ({
 })
 
 /**
- * The page's events: every event that is not cancelled, with its venue readiness when there is
+ * The page's events: every event that is scheduled or under way (not a draft, not canceled), with its venue readiness when there is
  * one, plus readiness rows for events outside the events read (beyond 92 days). With no events
  * read (null), the readiness rows alone.
  */
@@ -74,7 +74,7 @@ export function eventDayRows(events: CalendarEvent[] | null, readiness: VenueRea
   for (const r of readiness) if (!byEvent.has(r.eventId)) byEvent.set(r.eventId, r)
   if (events === null) return [...byEvent.values()].map(fromReadiness)
   const rows: EventDayRow[] = events
-    .filter((e) => e.status !== 'cancelled')
+    .filter((e) => e.status !== 'canceled' && e.status !== 'draft')
     .map((e) => ({
       eventId: e.id,
       event: e.name,

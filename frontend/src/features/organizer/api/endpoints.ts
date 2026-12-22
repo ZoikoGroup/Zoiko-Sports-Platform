@@ -9,8 +9,11 @@
  * read per readiness record from P12.13). The Event-Day page also
  * reads `venues` (readiness) and `eventsByDate` (events) until `eventDay` exists (backend P12.2), and
  * Participating Organizations lists the venues from `venues` until `participants` exists.
- * `createCompetition` and `createEvent` are connected (backend P5.6), and the Create Event form
- * reads its choices from `competitionOptions` and `venueOptions` (P5.8). The Competitions
+ * `createCompetition` and `createEvent` are connected (backend P5.6; the competition's place, zone,
+ * season and dates and events at venue records with P5.2), and the Create Event form reads its choices
+ * from `competitionOptions`, `venueOptions` (P5.8) and `venueRecords` (P5.2); `createVenueRecord` adds
+ * a venue that is not on the platform yet. Both create forms offer the sports, countries, subdivisions
+ * and time zones of the reference data (`sports`, `countries`, `country`, P5.1). The Competitions
  * page's list waits for its screen endpoint (P5.7). `eventsByDate` (P5.8) lists the
  * organizer's events by local date; the Event-Day page lists today's events from it.
  * `readinessSetupOptions` and `setUpReadiness` give an upcoming event's venue its checklist (P12.12).
@@ -45,6 +48,13 @@ interface OrganizerEndpoints {
   createEvent: OperationFor<[competitionId: string]> | null
   competitionOptions: Operation | null
   venueOptions: Operation | null
+  /** The organizer's venue records, and adding one (backend P5.2, D-055 1.4). */
+  venueRecords: Operation | null
+  createVenueRecord: Operation | null
+  /** Reference data the create forms offer: Doc 14's sports, ISO countries with their zones, one country's subdivisions (backend P5.1). */
+  sports: Operation | null
+  countries: Operation | null
+  country: OperationFor<[code: string]> | null
   /** The organizer's events whose local start date is in [from, to] (YYYY-MM-DD). */
   eventsByDate: OperationFor<[from: string, to: string]> | null
   // Fixtures & Schedule actions.
@@ -100,6 +110,11 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
   // The API's largest page (100): enough for a form's choices at pilot scale.
   competitionOptions: { method: 'GET', path: '/api/v1/competitions/?page_size=100' },
   venueOptions: { method: 'GET', path: '/api/v1/events/venue-options/?page_size=100' },
+  venueRecords: { method: 'GET', path: '/api/v1/venue-records/?page_size=100' },
+  createVenueRecord: { method: 'POST', path: '/api/v1/venue-records/' },
+  sports: { method: 'GET', path: '/api/v1/reference/sports/' },
+  countries: { method: 'GET', path: '/api/v1/reference/countries/' },
+  country: (code) => ({ method: 'GET', path: `/api/v1/reference/countries/${encodeURIComponent(code)}/` }),
   eventsByDate: (from, to) => ({
     method: 'GET',
     path: `/api/v1/events/?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&page_size=100`,

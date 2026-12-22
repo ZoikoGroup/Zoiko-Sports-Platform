@@ -15,8 +15,17 @@ organization (public UUID, the visibility scope), occurred-at time and correlati
 
 | Event | Version | Payload | Meaning |
 |---|---|---|---|
+| `competition.activated` | 1 | `competition_id`, `organization_id`, `start_date`, `end_date` | A Draft competition became Active (its local start and end dates are set). |
+| `competition.archived` | 1 | `competition_id`, `organization_id`, `outcome` | A completed or canceled competition was archived; outcome is completed or canceled. |
+| `competition.canceled` | 1 | `competition_id`, `organization_id`, `canceled_at`, `canceled_events` | A Draft or Active competition was canceled (canceled_at in UTC); canceled_events is how many of its events that had not started were canceled with it (each also publishes event.canceled). |
+| `competition.completed` | 1 | `competition_id`, `organization_id` | An Active competition was completed; every event in it had finished. |
 | `competition.created` | 1 | `competition_id`, `organization_id`, `sport` | An organizer created a competition. |
-| `event.scheduled` | 1 | `event_id`, `competition_id`, `organization_id`, `venue_id`, `starts_at` | An event of a competition was scheduled at a venue (starts_at in UTC). |
+| `event.abandoned` | 1 | `event_id`, `competition_id`, `organization_id`, `actual_start_at`, `actual_end_at` | The event started and was stopped (actual end in UTC); the event is Abandoned. |
+| `event.canceled` | 1 | `event_id`, `competition_id`, `organization_id`, `canceled_at`, optional `cause` | An event that had not started was canceled, effective at canceled_at (UTC). cause is competition_canceled when its competition's cancellation canceled it. |
+| `event.completed` | 1 | `event_id`, `competition_id`, `organization_id`, `actual_start_at`, `actual_end_at` | The event lead recorded the event's actual end (UTC); the event is Completed. |
+| `event.scheduled` | 2 | `event_id`, `competition_id`, `organization_id`, `starts_at`, optional `venue_id`, `venue_record_id` | An event of a competition was scheduled (starts_at in UTC) at a venue organization (venue_id), an organizer's venue record (venue_record_id), or a linked record (both). Also published when a Draft event is moved to Scheduled (P5.3). |
+| `event.started` | 1 | `event_id`, `competition_id`, `organization_id`, `actual_start_at` | The event lead recorded the event's actual start (UTC); the event is In progress. |
+| `event.times_corrected` | 1 | `event_id`, `competition_id`, `organization_id`, `actual_start_at`, optional `actual_end_at` | A second, independent event lead corrected the event's actual start and/or end (UTC). |
 
 ## Published by `organizations`
 

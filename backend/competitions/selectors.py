@@ -1,13 +1,16 @@
 """Read operations of the competitions module (the public read interface).
 
 Competitions are listed through GET /api/v1/competitions/ (P5.6, P5.8) and the
-organizer's events by local date through GET /api/v1/events/ (P5.8). Venue readiness
-reaches events through its own foreign key and scopes them with
+organizer's events by local date through GET /api/v1/events/ (P5.8); the organizer's venue
+records and teams through GET /api/v1/venue-records/ and /api/v1/team-records/ (P5.2); what a
+competition's cancellation would affect through cancel_impact (P5.3). Venue
+readiness reaches events through its own foreign key and scopes them with
 access.selectors.scope_to_context; its checklist set-up (P12.12) lists upcoming_events and
 checks one with visible_event.
 """
 
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 from uuid import UUID
 
 from django.db.models import Count, DateField, DateTimeField, Exists, F, Func, Max, Min, OuterRef, QuerySet
@@ -16,10 +19,13 @@ from django.db.models.functions import Cast
 from access.selectors import scope_to_context
 from platform_core.workspace import WorkspaceContext
 
-from .models import Competition, Event, Region
+from . import lifecycle
+from .models import Competition, Event, EventParticipation, Region, Team, VenueRecord
 
 # The six operating regions as (value, label) pairs, for other modules' region filters.
 REGION_CHOICES: list[tuple[str, str]] = list(Region.choices)
+
+_EVENT_RELATIONS = ("competition", "venue", "venue_record")
 
 
 def visible_competitions(
@@ -38,7 +44,7 @@ def visible_competitions(
     if q:
         competitions = competitions.filter(name__icontains=q)
     if sport:
-        competitions = competitions.filter(sport=sport)
+        competitions = competitions.filter(sport_id=sport.strip().upper())
     if status:
         competitions = competitions.filter(status=status)
     if region:
@@ -53,7 +59,7 @@ def visible_competition(context: WorkspaceContext | None, public_id: UUID) -> Co
 
 def competition_events(competition: Competition) -> QuerySet[Event]:
     """A competition's events with their venues, soonest first."""
-    return competition.events.select_related("competition", "venue").order_by("starts_at", "pk")
+    return competition.events.select_related(*_EVENT_RELATIONS).order_by("starts_at", "pk")
 
 
 def organizer_events(
@@ -72,7 +78,7 @@ def organizer_events(
     UTC+14) keeps the (competition, starts_at) index useful before the exact local-date test.
     """
     events = scope_to_context(
-        Event.objects.select_related("competition", "venue"), context, owner_field="competition__organization_id"
+        Event.objects.select_related(*_EVENT_RELATIONS), context, owner_field="competition__organization_id"
     )
     events = events.filter(
         starts_at__gte=datetime.combine(date_from - timedelta(days=1), time.min, tzinfo=UTC),
@@ -94,7 +100,7 @@ def organizer_events(
 def upcoming_events(context: WorkspaceContext | None, *, now: datetime) -> QuerySet[Event]:
     """The organization's scheduled events that have not started yet, soonest first, with venues."""
     events = scope_to_context(
-        Event.objects.select_related("competition", "venue"), context, owner_field="competition__organization_id"
+        Event.objects.select_related(*_EVENT_RELATIONS), context, owner_field="competition__organization_id"
     )
     return events.filter(status=Event.Status.SCHEDULED, starts_at__gt=now).order_by("starts_at", "pk")
 
@@ -102,7 +108,7 @@ def upcoming_events(context: WorkspaceContext | None, *, now: datetime) -> Query
 def visible_event(context: WorkspaceContext | None, public_id: UUID) -> Event | None:
     """One of the organization's events (any status), or None (unknown and not visible look the same: 404)."""
     events = scope_to_context(
-        Event.objects.select_related("competition__organization", "venue"),
+        Event.objects.select_related("competition__organization", "venue", "venue_record"),
         context,
         owner_field="competition__organization_id",
     )
@@ -121,3 +127,54 @@ def event_names(public_ids: list[str]) -> dict[str, str]:
         str(public_id): name
         for public_id, name in Event.objects.filter(public_id__in=valid).values_list("public_id", "name")
     }
+
+
+def cancel_impact(competition: Competition) -> dict[str, Any]:
+    """What canceling `competition` would do (P5.3, Doc 01 §03 impact preview).
+
+    `events_to_cancel`: the events that have not started (Draft, Scheduled), which the cancellation
+    cancels one by one; `blocking_events`: events in progress, which stop the cancellation;
+    `finished_events`: how many are already completed, abandoned or canceled (left as they are).
+    `open_events` is the number the cancel request must repeat.
+    """
+    rows = list(competition_events(competition))
+    to_cancel = [event for event in rows if event.status in lifecycle.EVENT_OPEN]
+    blocking = [event for event in rows if event.status == Event.Status.IN_PROGRESS]
+    return {
+        "competition_id": competition.public_id,
+        "status": competition.status,
+        "can_cancel": competition.status in lifecycle.transition_sources("competition", "cancel") and not blocking,
+        "open_events": len(to_cancel),
+        "events_to_cancel": to_cancel,
+        "blocking_events": blocking,
+        "finished_events": sum(1 for event in rows if event.status in lifecycle.EVENT_FINAL),
+    }
+
+
+# --- Venue records, teams and participation ------------------------------------------
+
+
+def venue_records(context: WorkspaceContext | None, *, q: str = "") -> QuerySet[VenueRecord]:
+    """The organization's venue records by name (none without an organization context)."""
+    records = scope_to_context(VenueRecord.objects.select_related("linked_organization"), context)
+    return records.filter(name__icontains=q) if q else records
+
+
+def visible_venue_record(context: WorkspaceContext | None, public_id: UUID) -> VenueRecord | None:
+    """One of the organization's venue records, or None (another organization's looks unknown: 404)."""
+    return venue_records(context).filter(public_id=public_id).first()
+
+
+def teams(context: WorkspaceContext | None, *, q: str = "", sport: str = "") -> QuerySet[Team]:
+    """The teams the organization holds (a club's own, an organizer's reference teams), by name."""
+    held = scope_to_context(Team.objects.select_related("linked_organization"), context)
+    if q:
+        held = held.filter(name__icontains=q)
+    if sport:
+        held = held.filter(sport_id=sport.strip().upper())
+    return held
+
+
+def event_participations(event: Event) -> QuerySet[EventParticipation]:
+    """The organizations invited to an event, with their answers, oldest invitation first (P5.4, P5.5)."""
+    return event.participations.select_related("organization").order_by("invited_at", "pk")

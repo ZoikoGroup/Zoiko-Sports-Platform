@@ -30,7 +30,6 @@ class VenuesScreenTests(TestCase):
             cls.golden,
             name="Group Stage",
             venue=harbour,
-            region="europe",
             time_zone="Europe/London",
             city="Bristol",
             country="GB",

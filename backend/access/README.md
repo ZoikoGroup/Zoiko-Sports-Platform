@@ -26,7 +26,10 @@ from `readiness/migrations/0002_permissions.py` (P12.1, D-047); `readiness.revie
 `readiness/migrations/0003_review_permission.py` (P12.10); `readiness.setup` (competition director,
 organizer coordinator) from `readiness/migrations/0004_setup_permission.py` (P12.12, D-049);
 `readiness.venue_view` and `readiness.submit` (venue manager, venue staff) from
-`readiness/migrations/0005_venue_permissions.py` (P12.11, D-050).
+`readiness/migrations/0005_venue_permissions.py` (P12.11, D-050). The P5.3 lifecycle permissions
+come from `competitions/migrations/0009_lifecycle_permissions.py`; `0006_lifecycle_permissions`
+gives `competition.manage_status` and `event.manage_status` to `comp_manager` and `event.run` to
+`event_lead` (D-057), and takes them from the retired seed roles.
 
 ## Public interface (other modules may use)
 

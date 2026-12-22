@@ -5,10 +5,10 @@ How the backend is organised today, what each part does, and where the 16 close-
 [conventions.md](conventions.md); exact request and response shapes are in
 [`backend/openapi.yaml`](../openapi.yaml).
 
-Checked against the code on `main` (`27cb9ab`, PR #12 merged) on 2026-12-17: 11 modules
+Checked against the code on 2026-12-21 (`main` `cc2b579` plus P5.1–P5.3 on branch `vivekkumar`): 12 modules
 (`platform_core`, `accounts`, `organizations`, `access`, `audit`, `outbox`, `activity`,
-`competitions`, `readiness`, `notifications`, `workspaces`), 43 API paths in the contract plus
-2 health probes, 15 permissions, 35 tables; test counts are in the latest acceptance evidence
+`reference`, `competitions`, `readiness`, `notifications`, `workspaces`), 60 API paths in the contract plus
+2 health probes, 18 permissions, 44 tables; test counts are in the latest acceptance evidence
 ([STATUS.md](STATUS.md)).
 
 ## One app, modules inside it
@@ -44,10 +44,10 @@ module's `services`, `selectors` and `events` (D-041). Never its models, API or 
 | `audit` | ✅ | P3 | A | Append-only audit trail | ARCH, Doc 12 |
 | `outbox` | ✅ | P4 | B | Transactional outbox and worker | ARCH, Doc 15 |
 | `activity` | ✅ | P4 | B | Permission-scoped activity feed | ARCH |
-| `competitions` | 🟡 subset + API | P5 (started for P12.1, D-047; HTTP in P5.6, P5.8) | A | Competitions and events: list, filter, details and create over HTTP; events by local date; venue choices. Next participation, editions, transitions, edits | Docs 01, 14 |
+| `reference` | 🟡 built (P5.1, in review) | P5.1 | A | Sports (24 keys), countries (ISO 3166-1), US subdivisions (ISO 3166-2), regions (UN M49), time zones (IANA); versioned imports, read-only API | Docs 01, 14 (D-055) |
+| `competitions` | 🟡 subset + API | P5 (started for P12.1, D-047; HTTP in P5.6, P5.8) | A | Competitions and events: list, filter, details and create over HTTP; events by local date; venue choices; sport and country are reference keys (P5.1). Next participation, transitions, edits | Docs 01, 14 |
 | `readiness` | 🟡 organizer and venue sides | P12.1, P12.10–P12.13 | A | Venue readiness: checklist set-up, evidence records submitted by the venue, reviews, update requests | Doc 03 |
 | `workspaces` | 🟡 3 screens (Organizer Venues, Team & Access; Venue Readiness) | P5–P12 | page owner | Screen endpoints, one file per page; owns no tables | Docs 01–13 |
-| `reference` | ⬜ | P5.1 | A | Sports, countries (ISO 3166), regions (UN M49), time zones (IANA) | Docs 01, 14 (D-055: 24 sports, ISO/M49, US/CA) |
 | `scheduling`, `approvals` | ⬜ | P6 | A | Fixtures, immutable revisions, change requests, decisions, venue confirmation and club consultation | Docs 02, 09, 10 |
 | `notifications` | 🟡 P7.1–P7.4 | P7 | B | Notices from events, inbox and read state, acknowledgments with receipts, the bell's counts, email copies (off); next preferences and escalation (P7.5) | Doc 04 (D-054; policy D-059) |
 | `workitems` | ⬜ | P8 | B | The Action Centre engine: obligations, priority, assignment | Doc 05 |
@@ -80,15 +80,19 @@ response carries `X-Request-ID`.
 | Evidence | `POST readiness-checks/{check_id}/evidence/` (venue records evidence and submits the check) | `readiness.submit`; needs `Idempotency-Key` |
 | Update requests | `POST venue-readiness/{readiness_id}/update-requests/` | `readiness.request_update`; needs `Idempotency-Key` |
 | Readiness review | `POST readiness-checks/{check_id}/review/` (accept, or send back with a reason) | `readiness.review`; needs `Idempotency-Key` |
-| Competitions | `GET competitions/` (list; filters `q`, `sport`, `status`, `region`), `POST competitions/` (create), `GET competitions/{id}/` (details) | `competition.view` / `competition.create`; create needs `Idempotency-Key` |
-| Events of a competition | `GET competitions/{id}/events/` (list), `POST competitions/{id}/events/` (schedule) | `competition.view` / `event.create`; schedule needs `Idempotency-Key` |
+| Reference data | `GET reference/sports/`, `GET reference/countries/`, `GET reference/countries/{code}/` (with subdivisions), `GET reference/time-zones/` (`country`) | Signed in, in any workspace; `Cache-Control: private, max-age=300` |
+| Competitions | `GET competitions/` (list; filters `q`, `sport`, `status`, `region`), `POST competitions/` (create a Draft: name, sport, country, IANA zone; optional subdivision, season, description, local dates), `GET competitions/{id}/` (details) | `competition.view` / `competition.create`; create needs `Idempotency-Key` |
+| Events of a competition | `GET competitions/{id}/events/` (list), `POST competitions/{id}/events/` (schedule at `venue_id` or `venue_record_id`, within the competition's dates) | `competition.view` / `event.create`; schedule needs `Idempotency-Key` |
 | Events by date | `GET events/?from=&to=` (the organization's events by their own local start date; filters `competition`, `region`, `status`) | `competition.view` |
 | Venue choices | `GET events/venue-options/` (active venue organizations; `q`) | `event.create` |
+| Competition status moves | `POST competitions/{id}/activate/`, `…/complete/`, `…/cancel/` (reason and the preview's `open_events`), `…/archive/`; `GET competitions/{id}/cancel-preview/` (events canceled with it, events in progress that block it) | `competition.manage_status`; moves take `version` and need `Idempotency-Key` (P5.3) |
+| Event status moves | `POST events/{id}/schedule/` (Draft → Scheduled), `POST events/{id}/cancel/` (before the start: reason, effective time); the event lead's `POST events/{id}/start/`, `…/complete/`, `…/abandon/` (reason), `…/correct-times/` (a second lead, with a reason) | `event.manage_status` / `event.run`; take `version` and need `Idempotency-Key` (P5.3, D-057) |
+| Venue and team records | `GET venue-records/`, `POST venue-records/` (venues not on the platform, D-055 1.4); `GET team-records/` (`q`, `sport`), `POST team-records/` (reference teams, D-062) | `competition.view`; adding a venue record `event.create`, a team `competition.create`; creates need `Idempotency-Key` |
 | Team & Access | `GET organizer/team-access/` (screen endpoint), `POST invitations/` (invite), `POST invitations/{id}/revoke/`, `PATCH memberships/{id}/` (role, with `version`), `POST memberships/{id}/remove/` | `membership.view`; invite and withdraw `invitation.manage`, role and removal `membership.manage`; writes need `Idempotency-Key`; roles that manage access stay with Zoiko (D-053) |
 | Notifications | `GET me/notifications/` (`view` all / unread / acknowledgment), `GET me/notifications/{id}/`, `POST me/notifications/{id}/read/`, `…/unread/`, `POST me/notifications/read-all/` (watermark `as_of`), `POST me/notifications/{id}/acknowledge/` (`revision`), `GET me/badges/` (ETag, 304) | Signed in, in a workspace; only your own, in that workspace, while your role still grants what each is about (404 otherwise); acknowledge needs `Idempotency-Key` (D-054) |
 | Development only | `GET schema/` (OpenAPI page), Django admin | Off in production (D-019, D-043) |
 
-Not yet exposed as HTTP: editing or cancelling competitions and events (P5.3, P5.4), access requests
+Not yet exposed as HTTP: editing competitions and events (P5.4), access requests
 and reviews (P12.3, D-058), and organization settings (P12.7; operators use `manage.py organizations`
 and `manage.py access`).
 
@@ -101,11 +105,12 @@ integer keys stay internal (D-018). Fixed value sets have CHECK constraints (D-0
 |---|---|---|
 | `accounts` | `User` (email login, full name, Individual profile flag) | Email unique; Argon2id passwords (D-029) |
 | `organizations` | `Organization` (kind organizer / venue / club; status pending / active / suspended), `Membership` (user, organization, primary role; active / suspended / revoked, validity window, version), `MembershipRole` (membership, role: every role held, D-058), `Invitation` (invitee name, hashed token, role, expiry; pending / accepted / revoked) | New organizations start pending (D-025); invitations expire after 7 days (D-026; 72 hours from step 2, D-058); one pending invitation per email and organization |
-| `access` | `Permission`, `Role`, `RolePermission`, `ParticipationProfile`, `SharedField` | Doc 08's 11 roles (D-058, `access/migrations/0004_doc08_roles.py`; the 7 seed roles of D-039 kept unassignable) and 15 permissions (`readiness/migrations/0002_permissions.py` to `0005_venue_permissions.py`, `competitions/migrations/0002_permissions.py`); profiles club / venue / officials are ready for P5.5 |
+| `access` | `Permission`, `Role`, `RolePermission`, `ParticipationProfile`, `SharedField` | Doc 08's 11 roles (D-058, `access/migrations/0004_doc08_roles.py`; the 7 seed roles of D-039 kept unassignable) and 18 permissions (`readiness/migrations/0002_permissions.py` to `0005_venue_permissions.py`, `competitions/migrations/0002_permissions.py` and `0009_lifecycle_permissions.py`; `access/migrations/0006_lifecycle_permissions.py` gives the lifecycle ones to COMP_MANAGER and EVENT_LEAD); profiles club / venue / officials are ready for P5.5 |
 | `audit` | `AuditEntry` (time, action, outcome, actor, organization, role, target, versions, request ID, details) | Append-only: a database trigger refuses updates and deletes (`audit/migrations/0002_append_only.py`); identifiers only, no personal data (D-042) |
 | `outbox` | `OutboxEvent` (type, version, aggregate, organization, payload, time, request ID), `Delivery` (per consumer: pending / done / dead, attempts, next try, last error) | Written in the same transaction as the change; worker retries and dead-letters (D-040) |
 | `activity` | `ActivityEntry` (event, organization, kind, summary, target) | One row per event; replays create no duplicates; kind is an event name and a target is type plus identifier or nothing (D-046) |
-| `competitions` | `Competition` (organizer, name, sport code, status, version), `Event` (competition, venue organization, city, country, region, IANA zone, start, status, version) | D-047 defaults (superseded by D-055: no Edition, actual start and end, lifecycles from step 3); no fixtures or participation yet |
+| `reference` | `Sport` (key, label, aliases, participant model, enabled), `Region` (M49 code, level, parent), `Country` (alpha-2, alpha-3, numeric, M49 regions, operating region, enabled), `Subdivision` (ISO 3166-2, US only), `ReferenceImport` (dataset, version, checksum, counts) | Codes are primary keys and never reused: a code missing from a new file is retired, not deleted; every import is recorded with its checksum (P5.1) |
+| `competitions` | `Competition` (organizer, name, sport key, country, subdivision, IANA zone, season label, description, local dates, status, archived outcome, cancel reason and time, version), `Event` (competition, venue organization or venue record, city, country key, derived region, IANA zone, start, actual start and end with recorder, source and input zone, abandon reason, cancel reason and effective time, status, version), `VenueRecord`, `Team` (club or reference), `EventParticipation`, `LinkRequest` | D-055 states and rules as CHECK constraints (P5.2): Active needs dates, an event has a venue, actual times match the state (D-057); one participation per event and organization; one pending link request per record, approver not the proposer (D-058); the allowed moves are data in `competitions/lifecycle.py` and reasons match the state (P5.3) |
 | `readiness` | `VenueReadiness` (event, venue, owner organizer), `ReadinessCheck` (position, title, state, shared, critical, due, submitted, reviewed, note), `ReadinessEvidence` (record: title, by, when), `UpdateRequest` (message, requested by, organization) | 4 check states (D-047; Doc 03's states from step 5, D-056); private checks never read for the organizer; a venue reads only its own readiness, private checks too (D-050) |
 | `notifications` | `Notice` (event, rule, policy version, priority, state, organization, source and revision, target, title, body), `Recipient` (user or none, permission, read time), `Acknowledgment` (state, revision, policy version, role, time, reason), `EmailDelivery` (state, attempts, next try, error class) | One notice per event and rule; one recipient per person and notice, at most one "no eligible recipient" row; states and priority are CHECK constraints (D-046, D-054) |
 | `platform_core` | `IdempotencyRecord` (user, action, key, request fingerprint, stored response, expiry) | 24-hour keys (D-014) |
@@ -162,8 +167,37 @@ Added in step 2 (P12.3, D-058): `organizations_membershiprole` (membership casca
 1 unique constraint and 2 foreign keys. Totals: 35 tables, 46 unique constraints or indexes and
 40 foreign keys.
 
-Tables the documents add, by phase: reference data (P5.1); edition and event participation
-(P5.2); fixture, revision, change request, decision, venue confirmation and consultation
+Added in P5.1 (2026-12-19): `reference_sport`, `reference_region` (parent protect),
+`reference_country` (its three M49 regions protect), `reference_subdivision` (country protect) and
+`reference_referenceimport`. That is 19 more CHECK constraints, 1 more unique constraint (alpha-3) and
+5 more foreign keys, each indexed. `competitions_competition.sport` and `competitions_event.country`
+became foreign keys to the catalogue (protect) and lost their 2 format CHECK constraints; like the role
+codes, they have no index of their own: the catalogue is never deleted (codes retire) and lookups start
+from the organization or competition. The totals are now 39 tables, 66 CHECK constraints, 46 unique
+constraints or indexes and 45 foreign keys.
+
+Added in P5.2 (2026-12-21): `competitions_venuerecord` (organizer protect, linked organization set
+null), `competitions_team` (organization protect, sport protect), `competitions_eventparticipation`
+(event cascade, organization protect) and `competitions_linkrequest` (organization protect, venue
+record or team cascade, candidate protect); `competitions_competition` gained country and
+subdivision (protect) and `competitions_event` a venue record (protect) and the two actual-time
+recorders (set null). That is 26 more CHECK constraints (4 of them Django's non-negative version
+checks), 7 more unique constraints or indexes (2 partial) and 24 more foreign keys, each with an
+index that starts with it except the catalogue codes. Read from the database (`pg_constraint`), the
+totals are now 43 tables, 99 CHECK constraints (22 of them Django's non-negative checks on version
+and counter fields, not all counted in the earlier totals above), 53 unique constraints or indexes
+and 69 foreign keys.
+
+Added in P5.3 (2026-12-21): `competitions_competition` gained the cancel reason, time and actor and
+`competitions_event` the input zones, the abandon reason and the cancel reason, time and actor; the two
+`canceled_by` columns are foreign keys to the user (set null), each indexed. That is 5 more CHECK
+constraints (cancel recorded, twice; abandon reason; two input zones) and 2 more foreign keys. Read from
+the database, the totals are now 43 tables, 104 CHECK constraints, 53 unique constraints or indexes and
+71 foreign keys.
+
+With step 2's table merged in, the totals are 44 tables, 104 CHECK constraints, 54 unique constraints or indexes and 73 foreign keys.
+
+Tables the documents add, by phase: fixture, revision, change request, decision, venue confirmation and consultation
 (P6); notification preference (P7.5);
 obligation, assignment and escalation history (P8); counters (P9); checklist template,
 submission and request lifecycle (P12.12, P12.15); coordination session, milestone and exception
@@ -297,14 +331,14 @@ nothing is missing for what the page shows today.
 |---|---|---|---|
 | Sign-in, workspace chooser, invitations | ✅ all 14 calls (`frontend/src/api/auth.ts`) | None for Phase 1 as built. Organizer invitations are self-service on Team & Access (P12.16); venue and club organizations still get their first member from an operator (`manage.py organizations invite`) | P12.3 (P2.7) |
 | Shell (sidebar badge, notification bell, top-bar search) | 🟡 Bell ✅ (`frontend/src/features/notifications/`: `me/badges/` polled every 60 s, inbox, read, read all, acknowledge; Organizer and Venue top bars, P7.4); sidebar badge and search read `overview` (null) | The Action Centre open count (P8.4); **server search** over competitions, teams, venues and organizations: the top bar searches only loaded Overview events and page names today (P9.2) | P8, P9 |
-| Overview | ✗ `overview` | One screen endpoint: header KPIs with % change, upcoming events with start/end/time zone, 12 monthly competition counts, participation totals, alerts, tasks by module, recent updates. **Note:** "end" times and monthly trends need competition and event end dates, which the tables do not have (P5.2; D-055) | P9.1, P5.2 |
+| Overview | ✗ `overview` | One screen endpoint: header KPIs with % change, upcoming events with start/end/time zone, 12 monthly competition counts, participation totals, alerts, tasks by module, recent updates. **Note:** competitions have local start and end dates and events actual end times since P5.2 (D-055, D-057); the counts are P9.1 | P9.1 |
 | Action Center | ✗ `actionCenter` | Screen endpoint with totals, the action queue (priority, due, module), approval groups, alerts and deadlines; **server paging** ("View all" expands only loaded rows) | P8.4 |
-| Competitions & Events | 🟡 `createCompetition`, `createEvent` (with `competitionOptions`, `venueOptions`) | **Done in P5.8:** items (3) and (5) on the server side: venue choices, the Create Event form, server filters, details, event count and span. **Still needed:** (1) **Directory read model:** the list returns id, name, sport, status, version, created date, event count and first and last event start; the page also needs country, region, city, time zone, start and end dates, organization count, events and history: the P5.7 screen endpoint plus country and dates on `Competition` (D-055). (2) **Status values differ:** backend `planned/active/completed/cancelled` and `scheduled/completed/cancelled`; the page uses `draft/scheduled/preparing/active/completed` and `confirmed/planning/draft` (D-055 decides; P5.3 maps them, until then map in `organizerApi.ts`). (3) ✅ Create Event (P5.8); reference venues with P5.2 (D-055). (4) Create Competition saves only name and sport; country and dates come with P5.2 (D-055). (5) Server filters exist (P5.8); the page's counts (upcoming, awaiting review) come with the screen endpoint. (6) **Per-competition history:** the activity feed filters by record and returns the target (P4.6), but does not yet subscribe to competition and event events | P5.1, P5.2, P5.7 |
+| Competitions & Events | 🟡 `createCompetition`, `createEvent` (with `competitionOptions`, `venueOptions`, `venueRecords`, `createVenueRecord`, `country`) | **Done in P5.2:** country, subdivision, zone, season, description and dates saved; D-055 states; events at venue records, added from the Create Event form. **Done in P5.8:** items (3) and (5) on the server side: venue choices, the Create Event form, server filters, details, event count and span. **Still needed:** (1) **Directory read model:** the list returns the competition's own fields (country, zone, dates since P5.2), event count and first and last event start; the page also needs region, city, organization count, events and history: the P5.7 screen endpoint. (2) **Status values:** the backend has D-055's states since P5.2 (`draft/active/completed/canceled/archived`; events `draft/scheduled/in_progress/completed/abandoned/canceled`); the page's own labels (`draft/scheduled/preparing/active/completed`, `confirmed/planning/draft`) are mapped when the list connects (P5.7). **Done in P5.3:** each competition and event lists its next `actions`, and every status move has an endpoint (activate, complete, cancel with a preview, archive; schedule, cancel, start, complete, abandon, correct times); the drawer's buttons come with P5.7. (3) ✅ Create Event (P5.8, venue records P5.2). (4) ✅ Create Competition saves every D-055 2.5 field (P5.1, P5.2). (5) Server filters exist (P5.8); the page's counts (upcoming, awaiting review) come with the screen endpoint. (6) **Per-competition history:** the activity feed filters by record and returns the target (P4.6), but does not yet subscribe to competition and event events (P5.3 added the lifecycle events to subscribe to) | P5.7 |
 | Fixtures & Schedule | ✗ all 6 entries | Fixtures with published revisions, a pending change with base and expected versions (409/412 on stale), conflict list, recipients, and **the actions this user may take per fixture** (the page expects the server to say). Import Schedule and Sync Calendar are removed (D-061) | P6.1–P6.6 |
 | Venues & Readiness | ✅ `venues`, `readinessDetail`, `requestReadinessUpdate`, `reviewReadinessCheck`, `readinessSetupOptions`, `setUpReadiness` | Every field the page reads is returned. Checks can be reviewed (P12.10), filters and totals come from the server with a capped queue (P12.13), and a checklist can be set up for an upcoming event (P12.12). Still open: checklist templates (D-056), finished events leaving the queue (P12.9), the full Doc 03 model (P12.15) | P12.9, P12.15 |
 | Venue Readiness (Venue workspace) | ✅ `features/venue/api.ts`: readiness, checklist, evidence | Every field the page reads is returned (P12.11). Still open: evidence files (P12.8), allocation responses (P6.6), the rest of the Venue workspace (P12.5) | P12.5, P12.8 |
 | Event-Day Coordination | 🟡 via `venues` | Coordination sessions, run of show, exceptions and on-schedule status (`eventDay`, shape `EventDayData`); "Log exception" needs a write endpoint. The event list comes from readiness today, so events without readiness set-up are missing: the organizer's events by local date range now exist (`GET events/`, P5.8); connecting the page to them is the next step, before P12.2. "Team Chat" is removed (D-061) | P5.8 follow-up, P12.2 (D-057) |
-| Participating Organizations | 🟡 via `venues` | Clubs, federations and partners with participation status, contacts, reviews and activity (`participants`); "Add Organization" (reference organizations, P5.2/P5.4) and "Send Invite" (P12.3 with email, P7.2); "Export Directory", contacts and reviews are removed (D-061). **Frontend follow-up when connected:** the page's refresh re-reads only the venues data (`ParticipantsPage.tsx`, `refresh={venues.refresh}`), so it must also refresh `participants` | P5.2 participation, P12.3 (D-058) |
+| Participating Organizations | 🟡 via `venues` | Clubs, federations and partners with participation status, contacts, reviews and activity (`participants`); "Add Organization" (venue and team records exist since P5.2: `POST venue-records/`, `POST team-records/`) and "Send Invite" (P12.3 with email, P7.2); "Export Directory", contacts and reviews are removed (D-061). **Frontend follow-up when connected:** the page's refresh re-reads only the venues data (`ParticipantsPage.tsx`, `refresh={venues.refresh}`), so it must also refresh `participants` | P5.4 participation, P12.3 (D-058) |
 | Reports & Analytics | 🟡 competition filter via `competitionOptions` | Built 2026-12-14 from Dashboard 08. One screen endpoint for competition, region and period (`reports`, shape `ReportsData`): four headline figures with change against the prior period of the same length (events delivered, participant check-ins, on-time starts, participating organizations), a monthly trend (events, check-ins), participation share by region, insights and saved reports; "Create Report" (`createReport`) and "Export Report" (`exportReport`, PDF or CSV). Check-ins and on-time starts need event-day data (P12.2), organizations need participation (P5.2), monthly figures need event end dates (P5.2); KPI definitions decided (D-057), export retention P11.9 | P12.4, P9.1 (D-057, D-060) |
 | Team & Access | 🟡 **Connected (P12.16, D-053):** `teamAccess` (`GET organizer/team-access/`: counts, members and open invitations, roles as permission groups with member counts, the roles the signed-in member may give, `manageable` per row), `inviteTeamMember`, `revokeInvitation`, `changeMemberRole` and `removeMember` (membership `version`, D-046); recent access activity via `activityFeed`; competition filter via `competitionOptions` | Built 2026-12-14 from Dashboard 09. **Still needed:** access requests and reviews (`decideAccessRequest`, "Access Reviews Due"), grants scoped to competitions, events or regions with expiry, job titles, and the 11 Doc 08 roles: decided (D-058), built in step 2. Until then (D-053) roles that manage access are given only by Zoiko, nobody changes their own access, and every grant covers the whole organization. Demo: `access@zoikosports.test` | P12.3 (D-058) |
 | Settings and 10 other sidebar entries | Placeholder page (`ModulePage.tsx`) | Not built in the frontend yet; backend specified in P12.7; Content, Communications, Sponsorships, Documents and Help are removed (D-061) | P12 |
@@ -361,7 +395,7 @@ the designs have Content & Resources (Sports Hub, Media & Content): a frontend c
 
 | Design shows | Backend today | Needs |
 |---|---|---|
-| Sport tabs and directory (sport, category) | 🟡 free sport code on `Competition` | Sport catalogue (P5.1; 24 keys, D-055) |
+| Sport tabs and directory (sport, category) | 🟡 `Competition.sport` is a key of the 24-sport catalogue (P5.1, D-055); no category yet | Families and disciplines with formats (P6) |
 | Format per sport (League, Cup, Qualifier…), Configured / Review needed, configurations to review, format setup steps | ❌ | ❓ Doc 14 keeps sport separate from format and disables unsupported formats; no format catalogue is specified |
 | Upcoming highlights (event, local time and zone) | ✅ `GET events/` | Sport per event via its competition |
 | Resources & Tools (rules, guides, forms, accreditation, brand assets) | ❌ | Removed (D-061) |

@@ -128,7 +128,9 @@ export interface EventResponse {
   competition_id: string
   competition: string
   name: string
-  venue_id: string
+  /** Null when the event is at one of the organizer's venue records (P5.2). */
+  venue_id: string | null
+  venue_record_id: string | null
   venue: string
   city: string
   country: string
@@ -143,7 +145,8 @@ export const toCalendarEvent = (e: EventResponse): CalendarEvent => ({
   competitionId: e.competition_id,
   competition: e.competition,
   name: e.name,
-  venueId: e.venue_id,
+  // The venue's key for filters and tiles: the venue organization, else the venue record.
+  venueId: e.venue_id ?? e.venue_record_id ?? '',
   venue: e.venue,
   city: e.city,
   country: e.country,

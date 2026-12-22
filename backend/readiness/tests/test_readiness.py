@@ -201,7 +201,7 @@ class BoardTests(TestCase):
         self.assertTrue(all(a.time_zone == "America/Los_Angeles" for a in activity))
 
     def test_a_venue_sharing_nothing_is_pending_without_checks(self):
-        _, event = schedule(self.golden, name="Private Round", region="europe", time_zone="Europe/London")
+        _, event = schedule(self.golden, name="Private Round", country="GB", time_zone="Europe/London")
         services.open_readiness(event=event, checks=[CheckSpec("Internal only", shared=False)])
         rows = {row.record.event.name: row for row in self.board().rows}
         self.assertEqual((rows["Private Round"].status, rows["Private Round"].checks), ("pending_review", []))
@@ -221,7 +221,7 @@ class BoardTests(TestCase):
     def test_cancelled_events_leave_the_queue(self):
         from competitions.models import Event
 
-        Event.objects.filter(pk=self.ready.event.pk).update(status="cancelled")
+        Event.objects.filter(pk=self.ready.event.pk).update(status="canceled")
         self.assertEqual(self.board().rows, [])
 
     def test_check_titles_for_consumers(self):
@@ -301,7 +301,7 @@ class ReadinessDetailApiTests(TestCase):
     def test_a_cancelled_event_is_gone(self):
         from competitions.models import Event
 
-        Event.objects.filter(pk=self.ready.event.pk).update(status="cancelled")
+        Event.objects.filter(pk=self.ready.event.pk).update(status="canceled")
         self.assertEqual(self.get().status_code, 404)
 
 
@@ -510,7 +510,7 @@ class CheckReviewApiTests(TestCase):
         from competitions.models import Event
 
         check = self.submitted(SHARED[7])
-        Event.objects.filter(pk=self.ready.event.pk).update(status="cancelled")
+        Event.objects.filter(pk=self.ready.event.pk).update(status="canceled")
         self.assertEqual(self.post("director", check.public_id, {"accepted": True}).status_code, 404)
 
     def test_a_role_without_review_gets_403_on_a_visible_check(self):
@@ -539,7 +539,7 @@ class ReadinessSetupApiTests(TestCase):
         from competitions.models import Event
 
         _, event = schedule(self.golden, name="Called Off")
-        Event.objects.filter(pk=event.pk).update(status="cancelled")
+        Event.objects.filter(pk=event.pk).update(status="canceled")
         event.refresh_from_db()
         return event
 
@@ -771,7 +771,7 @@ class VenueSideApiTests(TestCase):
     def test_a_cancelled_event_leaves_the_venues_page(self):
         from competitions.models import Event
 
-        Event.objects.filter(pk=self.ready.event.pk).update(status="cancelled")
+        Event.objects.filter(pk=self.ready.event.pk).update(status="canceled")
         self.assertEqual(self.screen().json()["events"], [])
         self.assertEqual(self.detail().status_code, 404)
         self.assertEqual(self.submit(self.ready.check(SHARED[7]).public_id).status_code, 404)

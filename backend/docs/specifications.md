@@ -25,7 +25,7 @@ When sources disagree, the higher one wins (D-048):
 
 | # | Document (reference) | What it specifies | Work packages | Backend today |
 |---|---|---|---|---|
-| 01 | Competitions & Events (ZS-CO-WF-001) | Domain model, lifecycles, create competition and event, sport and geography catalogue; tests T01–T08 | P5.1–P5.7 | 🟡 `Competition` and `Event` subset (D-047); list, filter, details and create competitions and events over HTTP; events by local date; venue choices (P5.6, P5.8); no edits, transitions, participation or reference data |
+| 01 | Competitions & Events (ZS-CO-WF-001) | Domain model, lifecycles, create competition and event, sport and geography catalogue; tests T01–T08 | P5.1–P5.7 | 🟡 List, filter, details and create competitions and events over HTTP; events by local date; venue choices (P5.6, P5.8). In review (PR #14): reference data (P5.1), the D-055 model with venue and team records (P5.2), status moves with their guards and the event lead's commands (P5.3). Not yet: edits, participation, the screen endpoint |
 | 02 | Fixtures & Schedule (ZS-CO-WF-002) | Fixtures, immutable revisions, change requests, review, publication, conflicts, venue confirmation, club consultation | P6.1–P6.6 | ⬜ |
 | 03 | Venues & Readiness (ZS-CO-WF-003) | Organizer review, venue side, update-request lifecycle, check states, mandatory-only aggregation; tests R01–R10 | P12.1, P12.8–P12.15 | 🟡 Organizer view, update requests, review, set-up, server filters (P12.1, P12.10, P12.12, P12.13); venue side: own checklist and evidence (P12.11); no update-request lifecycle, check results or files |
 | 04 | Notifications & Acknowledgments (ZS-CO-WF-004) | Notices, delivery attempts, acknowledgment per revision, preferences, reminders and escalation; tests N01–N10 | P7.1–P7.5 | 🟡 Notices, inbox, read versus acknowledged, unread badge, bell, email copies off (P7.1–P7.4, D-054); reminders, escalation and preferences ⬜ (P7.5, D-059) |
@@ -107,8 +107,8 @@ code changes in the listed work package, with an upgrade migration where data ex
 | # | Topic | Code today | Decided | Decision → work package |
 |---|---|---|---|---|
 | 1 | Hierarchy | Competition → Event; no fixtures yet | Competition → Event → Fixture; no edition level | D-055 → P5.2, P6.1 |
-| 2 | Competition states | `planned`, `active`, `completed`, `cancelled` | Draft → Active / Canceled; Active → Completed / Canceled; Completed, Canceled → Archived | D-055 → P5.3 |
-| 3 | Event states | `scheduled`, `completed`, `cancelled` | Draft → Scheduled / Canceled; Scheduled → In progress / Canceled; In progress → Completed / Abandoned | D-055 → P5.3 |
+| 2 | Competition states | `planned`, `active`, `completed`, `cancelled` | Draft → Active / Canceled; Active → Completed / Canceled; Completed, Canceled → Archived | D-055 → P5.3 (👀 PR #14) |
+| 3 | Event states | `scheduled`, `completed`, `cancelled` | Draft → Scheduled / Canceled; Scheduled → In progress / Canceled; In progress → Completed / Abandoned | D-055 → P5.3 (👀 PR #14) |
 | 4 | Venue placement | One venue organization per event | Allocation per fixture on a venue resource; reference-only venues and teams allowed | D-055, D-056, D-062 → P5.2, P6.1 |
 | 5 | Sports | Free code (`football`) | Exactly 24 keys (`BASKETBALL`, `SOCCER`, `AM_FOOTBALL`…) | D-055 → P5.1 |
 | 6 | Regions | 6 fixed values on `Event`; the page groups them into 4 | UN M49 from the ISO 3166 country; versioned imports | D-055 → P5.1 |
@@ -124,8 +124,8 @@ code changes in the listed work package, with an upgrade migration where data ex
 | 16 | Pilot load | ARCH: 25 live events, 20,000 subscriptions, 500 events/s | 50 users, 10 req/s, 30/s bursts for 5 min, 2-hour soak | D-060 → P11.2 |
 | 17 | Stale edits | `409 version_conflict`, version sent in the body (D-015) | 409 or 412 with ETag / If-Match (Docs 02–13) | P5.4 adds ETag (D-015) |
 | 18 | Staff access | Django admin off (D-043), operator commands | Separate staff realm, MFA, 5 staff roles, case-based grants ≤ 60 min | D-058 → P12.6 |
-| 19 | Status labels on the pages | Backend: competition `planned/active/completed/cancelled`, event `scheduled/completed/cancelled` | The page follows D-055's lifecycles | D-055 → P5.3, then the page |
-| 20 | Competition and event dates | `Competition` has no dates or country; `Event` has a start only | Competition local start and end dates; event actual start and end recorded by the event lead | D-055, D-057 → P5.2, P5.3 |
+| 19 | Status labels on the pages | Backend: competition `planned/active/completed/cancelled`, event `scheduled/completed/cancelled` | The page follows D-055's lifecycles | D-055 → P5.3 (👀 PR #14), then the page (P5.7) |
+| 20 | Competition and event dates | `Competition` has no dates or country; `Event` has a start only | Competition local start and end dates; event actual start and end recorded by the event lead | D-055, D-057 → P5.2, P5.3 (👀 PR #14) |
 
 ## Document tests and where they run
 

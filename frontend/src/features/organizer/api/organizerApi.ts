@@ -19,12 +19,14 @@ import type {
   CalendarEvent,
   CompetitionOption,
   CompetitionsData,
+  EventCompetitionOption,
   EventDayData,
   FixtureChangeInput,
   FixturesData,
   NewCompetition,
   NewCompetitionEvent,
   NewFixture,
+  NewVenueRecord,
   NewReadinessSetup,
   NewParticipantOrganization,
   NewReport,
@@ -33,6 +35,10 @@ import type {
   ParticipantsData,
   PublishInput,
   ReadinessSetupOptions,
+  ReferenceCountry,
+  ReferenceSport,
+  ReferenceSubdivision,
+  RegionId,
   ReportExport,
   ReportsData,
   ReportsFilters,
@@ -43,6 +49,7 @@ import type {
   TeamRole,
   VenueOption,
   VenueReadiness,
+  VenueRecordOption,
   VenuesData,
   VenuesFilters,
 } from './types'
@@ -105,19 +112,30 @@ export const organizerApi = {
   participants: (signal?: AbortSignal) => call<ParticipantsData>(API.participants, undefined, { signal }),
 
   /**
-   * POST /api/v1/competitions/ (backend P5.6). The backend stores the name and the sport code
-   * (lower case with underscores: ice-hockey → ice_hockey); country and dates wait for C02.
+   * POST /api/v1/competitions/ (backend P5.6, P5.2): name, sport key, country, IANA zone and the
+   * optional subdivision, season label, description and local dates. It is created as a Draft.
    * One Idempotency-Key per submission.
    */
   createCompetition: (input: NewCompetition) =>
     call<unknown>(
       API.createCompetition,
-      { name: input.name.trim(), sport: input.sport.replace(/-/g, '_') },
+      {
+        name: input.name.trim(),
+        sport: input.sport,
+        country: input.country,
+        subdivision: input.subdivision,
+        time_zone: input.timeZone,
+        season_label: input.seasonLabel.trim(),
+        description: input.description.trim(),
+        start_date: input.startDate || null,
+        end_date: input.endDate || null,
+      },
       { headers: { 'Idempotency-Key': newIdempotencyKey() } },
     ),
   /**
-   * POST /api/v1/competitions/{id}/events/ (backend P5.6): the backend takes region codes with
-   * underscores (north-america → north_america) and the start as a UTC instant with its zone.
+   * POST /api/v1/competitions/{id}/events/ (backend P5.6): at a venue organization (`venue_id`) or at
+   * one of the organizer's venue records (`venue_record_id`, P5.2); the country is a reference code
+   * and the server derives the region from it (P5.1); the start is a UTC instant with its zone.
    * One Idempotency-Key per submission.
    */
   createEvent: (input: NewCompetitionEvent) =>
@@ -125,10 +143,9 @@ export const organizerApi = {
       at(API.createEvent, input.competitionId),
       {
         name: input.name.trim(),
-        venue_id: input.venueId,
+        ...(input.venue.kind === 'organization' ? { venue_id: input.venue.id } : { venue_record_id: input.venue.id }),
         city: input.city.trim(),
         country: input.country,
-        region: input.region.replace(/-/g, '_'),
         time_zone: input.timeZone,
         starts_at: input.startsAt,
       },
@@ -139,10 +156,58 @@ export const organizerApi = {
     call<Page<{ id: string; name: string }>>(API.competitionOptions, undefined, { signal }).then((page) =>
       page.results.map(({ id, name }) => ({ id, name })),
     ),
+  /** The competitions that still take events: Draft or Active (GET /api/v1/competitions/, backend P5.2). */
+  eventCompetitionOptions: (signal?: AbortSignal): Promise<EventCompetitionOption[]> =>
+    call<Page<{ id: string; name: string; status: string; time_zone: string; start_date: string | null; end_date: string | null }>>(
+      API.competitionOptions,
+      undefined,
+      { signal },
+    ).then((page) =>
+      page.results
+        .filter((c) => c.status === 'draft' || c.status === 'active')
+        .map((c) => ({ id: c.id, name: c.name, timeZone: c.time_zone, startDate: c.start_date, endDate: c.end_date })),
+    ),
+  /** The organizer's venue records, by name (GET /api/v1/venue-records/, backend P5.2). */
+  venueRecords: (signal?: AbortSignal): Promise<VenueRecordOption[]> =>
+    call<Page<VenueRecordOption>>(API.venueRecords, undefined, { signal }).then((page) =>
+      page.results.map(({ id, name, city, country }) => ({ id, name, city, country })),
+    ),
+  /** Records a venue that is not on the platform yet (POST /api/v1/venue-records/, backend P5.2). One key per submission. */
+  createVenueRecord: (input: NewVenueRecord): Promise<VenueRecordOption> =>
+    call<VenueRecordOption>(
+      API.createVenueRecord,
+      { name: input.name.trim(), city: input.city.trim(), country: input.country, time_zone: input.timeZone },
+      { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ).then(({ id, name, city, country }) => ({ id, name, city, country })),
   /** The venues an event can be scheduled at (GET /api/v1/events/venue-options/, backend P5.8). */
   venueOptions: (signal?: AbortSignal): Promise<VenueOption[]> =>
     call<Page<VenueOption>>(API.venueOptions, undefined, { signal }).then((page) =>
       page.results.map(({ id, name, country }) => ({ id, name, country })),
+    ),
+  /** Doc 14's sports by label (GET /api/v1/reference/sports/, backend P5.1). */
+  sports: (signal?: AbortSignal): Promise<ReferenceSport[]> =>
+    call<{ results: { key: string; label: string; enabled: boolean }[] }>(API.sports, undefined, { signal }).then((body) =>
+      body.results.map(({ key, label, enabled }) => ({ key, label, enabled })),
+    ),
+  /** ISO countries by name with their workspace region and IANA zones (GET /api/v1/reference/countries/, P5.1). */
+  countries: (signal?: AbortSignal): Promise<ReferenceCountry[]> =>
+    call<{ results: { code: string; name: string; operating_region: string | null; time_zones: string[]; enabled: boolean }[] }>(
+      API.countries,
+      undefined,
+      { signal },
+    ).then((body) =>
+      body.results.map((c) => ({
+        code: c.code,
+        name: c.name,
+        region: c.operating_region ? (c.operating_region.replace(/_/g, '-') as RegionId) : null,
+        timeZones: c.time_zones,
+        enabled: c.enabled,
+      })),
+    ),
+  /** One country's ISO 3166-2 subdivisions ([] where none are imported; GET /api/v1/reference/countries/{code}/, P5.1). */
+  subdivisions: (code: string, signal?: AbortSignal): Promise<ReferenceSubdivision[]> =>
+    call<{ subdivisions: { code: string; name: string }[] }>(at(API.country, code), undefined, { signal }).then((body) =>
+      body.subdivisions.map(({ code, name }) => ({ code, name })),
     ),
 
   createFixture: (input: NewFixture) => call<unknown>(API.createFixture, input),

@@ -94,6 +94,7 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 - Within 6 h of the start, the duty lead is told every 30 minutes, at most twice; after that, outreach is manual.
 - Nothing is sent after supersession, resolution or revocation.
 - Preferences: required operational notices are always on in-app; optional notices can be switched on or off per channel. A change affects future notices only.
+- **Sources ready (P5.3, the wave 1 hand-off from Developer A, in PR #14):** `competition.activated`, `.completed`, `.canceled`, `.archived`; `event.started`, `.completed`, `.abandoned`, `.canceled` (with `cause` when its competition was canceled), `.times_corrected` ([contracts/events.md](../contracts/events.md)). Payloads carry IDs and UTC times only; read reasons through `competitions.selectors`.
 - **Accepted when:** Doc 04 N06 passes. Timing is computed in UTC; cooldown, expiry, waiver, role changes and duplicate suppression all hold.
 
 ## Exit criteria

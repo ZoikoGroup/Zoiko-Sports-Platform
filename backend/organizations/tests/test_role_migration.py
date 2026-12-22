@@ -3,7 +3,8 @@
 Every member keeps exactly the access they had, except the two changes D-058 makes on
 purpose: a coordinator no longer reviews readiness (READINESS_REVIEWER does), and a venue
 manager, now also a readiness reviewer, holds the organizer-side readiness permissions
-(still scoped to records their organization owns).
+(still scoped to records their organization owns). The P5.3 lifecycle permissions, added after
+the starting point, arrive with the new roles (access 0006).
 """
 
 from datetime import timedelta
@@ -15,11 +16,18 @@ from django.test import TransactionTestCase
 from django.utils import timezone
 
 BEFORE = [("access", "0004_doc08_roles"), ("organizations", "0006_membership_roles")]
+# Added after BEFORE by P5.3 (competitions 0009) and put on Doc 08's roles by access 0006:
+# COMP_MANAGER moves statuses, EVENT_LEAD runs the event (D-057).
+LIFECYCLE = {"competition.manage_status", "event.manage_status", "event.run"}
 
 # Old role -> (new roles, primary first; permissions gained; permissions lost).
 EXPECTED = {
-    "competition_director": (["comp_manager", "schedule_reviewer", "event_lead", "readiness_reviewer"], set(), set()),
-    "organizer_coordinator": (["comp_manager"], set(), {"readiness.review"}),
+    "competition_director": (
+        ["comp_manager", "schedule_reviewer", "event_lead", "readiness_reviewer"],
+        LIFECYCLE,
+        set(),
+    ),
+    "organizer_coordinator": (["comp_manager"], LIFECYCLE - {"event.run"}, {"readiness.review"}),
     "officials_coordinator": (["event_participant"], set(), set()),
     "organization_access_manager": (["access_admin"], set(), set()),
     "venue_manager": (["venue_lead", "readiness_reviewer"], {"readiness.view", "readiness.review"}, set()),
