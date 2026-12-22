@@ -490,6 +490,44 @@ export interface VenueReadiness {
   checkList?: ReadinessCheck[]
 }
 
+/** An event of the organizer's competitions (GET /api/v1/events/, backend P5.8). */
+export interface CalendarEvent {
+  id: string
+  competitionId: string
+  competition: string
+  name: string
+  venueId: string
+  venue: string
+  city: string
+  /** ISO 3166-1 alpha-2 country code. */
+  country: string
+  region: RegionId
+  /** The event's IANA time zone. */
+  timeZone: string
+  startsAt: string
+  /** Backend EventStatus (D-055 1.3). */
+  status: 'draft' | 'scheduled' | 'in_progress' | 'completed' | 'abandoned' | 'canceled'
+}
+
+/**
+ * One event on the Event-Day page: the event itself, and its venue readiness when the venue has
+ * a checklist for it (null otherwise).
+ */
+export interface EventDayRow {
+  eventId: string
+  event: string
+  competitionId: string
+  competition: string
+  venueId: string
+  venue: string
+  city: string
+  country: string
+  region: RegionId
+  timeZone: string
+  startsAt: string
+  readiness: VenueReadiness | null
+}
+
 /** The four summary figures: organization totals from the server. */
 export interface VenueSummary {
   totalVenues: number
@@ -799,7 +837,10 @@ export interface TeamMember {
   email: string
   /** What they do, in the organization's words ("Venue and logistics"); optional. */
   title: string | null
+  /** The primary role. */
   role: TeamRole
+  /** Every role held, primary first (a member may hold several, D-058). */
+  roles: TeamRole[]
   /** The permission group the role belongs to; null when it has none. */
   group: { id: string; name: string } | null
   /** Regions their grants cover; empty means every region. */

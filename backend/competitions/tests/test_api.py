@@ -43,7 +43,7 @@ class CompetitionApiTests(TestCase):
         self.assertEqual(competition.organization, self.golden.organizations["riverside"])
         entry = AuditEntry.objects.get(action="competition.created", target_id=body["id"])
         self.assertEqual(entry.actor_id, self.golden.users["director"].public_id)
-        self.assertEqual(entry.role, "competition_director")
+        self.assertEqual(entry.role, "comp_manager")
         event = OutboxEvent.objects.get(type="competition.created", aggregate_id=body["id"])
         self.assertEqual(event.organization_id, self.golden.organizations["riverside"].public_id)
 

@@ -5537,6 +5537,12 @@ button.org-vr-attention__row:hover {
   gap: 4px;
 }
 
+.org-ed-no-checklist {
+  color: var(--org-ink-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 .org-ed-source,
 .org-ed-pending {
   margin: 0;

@@ -185,7 +185,8 @@ class MembershipDetailView(APIView):
         tags=TEAM_TAGS,
         summary="Change a member's role",
         description=(
-            "Gives a member of the acting organization another role. Refused: your own membership (403 "
+            "Gives a member of the acting organization another role (`role`), or the exact set of roles they "
+            "should hold, primary first (`roles`, D-058). Refused: your own membership (403 "
             "`own_access`), a member whose role manages access and a role that manages access (D-053: Zoiko "
             "only; 403 `protected_member` / 400). `version` must be the member's current version (409 "
             "`version_conflict` otherwise). Applies from the member's next request. Needs `membership.manage`. "

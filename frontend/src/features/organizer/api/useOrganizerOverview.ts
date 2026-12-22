@@ -78,6 +78,12 @@ interface DetailRead {
 
 const READINESS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** The organizer's events whose local start date is in [from, to] (backend P5.8). */
+export function useEventsByDate(from: string, to: string) {
+  const load = useCallback((signal: AbortSignal) => organizerApi.eventsByDate(from, to, signal), [from, to])
+  return useResource(load, "We couldn't load your events. Please try again.")
+}
+
 /** Event-day coordination data (backend P12.2: not connected yet). */
 export const useEventDay = () =>
   useResource(organizerApi.eventDay, "We couldn't load event-day coordination. Please try again.")

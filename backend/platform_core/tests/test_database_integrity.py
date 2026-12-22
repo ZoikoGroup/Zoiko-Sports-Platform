@@ -34,7 +34,7 @@ class OrganizationRulesTests(Rejects, TestCase):
             name="Riverside", kind="organizer", status="active", verified_at=timezone.now()
         )
         self.user = User.objects.create_user("maya@example.com", "x")
-        self.role = Role.objects.get(code="competition_director")
+        self.role = Role.objects.get(code="comp_manager")
         self.membership = Membership.objects.create(user=self.user, organization=self.organization, role=self.role)
 
     def update(self, model, **values):

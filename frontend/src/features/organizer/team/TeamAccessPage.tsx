@@ -42,6 +42,7 @@ import {
   REQUEST_TITLES,
   teamPermissions,
   type DirectoryFilters,
+  roleNames,
   type TeamPermissions,
 } from './team'
 import { AccessActivityDialog, AccessRequestDialog, InviteMemberDialog, MemberDrawer } from './TeamDialogs'
@@ -103,7 +104,7 @@ function TeamDirectory({ data, competitions, competitionsNote, canView, onOpen }
   const [filters, setFilters] = useState<DirectoryFilters>(NO_FILTERS)
   const [expanded, setExpanded] = useState(false)
   const roles = useMemo(
-    () => [...new Map([...data.assignableRoles, ...data.members.map((m) => m.role)].map((r) => [r.code, r.name]))].map(([code, name]) => ({ code, name })),
+    () => [...new Map([...data.assignableRoles, ...data.members.flatMap((m) => m.roles)].map((r) => [r.code, r.name]))].map(([code, name]) => ({ code, name })),
     [data],
   )
   const rows = filterMembers(data.members, filters)
@@ -219,7 +220,7 @@ function TeamDirectory({ data, competitions, competitionsNote, canView, onOpen }
                           </span>
                         </span>
                       </th>
-                      <td>{m.role.name}</td>
+                      <td>{roleNames(m)}</td>
                       <td>{m.group?.name ?? <span className="org-po-muted">None</span>}</td>
                       <td>{regionText(m.regions)}</td>
                       <td>

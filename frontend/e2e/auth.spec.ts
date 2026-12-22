@@ -260,7 +260,7 @@ test.describe('invitations', () => {
     await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible()
 
     // A Zoiko operator invites the address to Club A (tokens are emailed, never printed).
-    const output = manage('organizations', 'invite', organizationId('Club A'), '--email', email, '--role', 'club_coordinator')
+    const output = manage('organizations', 'invite', organizationId('Club A'), '--email', email, '--role', 'team_coordinator')
     expect(output).toContain('emailed')
     const link = await invitationLinkFromEmail(email)
 
@@ -287,7 +287,7 @@ test.describe('invitations', () => {
 
   test('an invitation cannot be accepted by a different account', async ({ page }) => {
     const email = uniqueEmail('intended')
-    manage('organizations', 'invite', organizationId('Northfield Arena'), '--email', email, '--role', 'venue_staff')
+    manage('organizations', 'invite', organizationId('Northfield Arena'), '--email', email, '--role', 'venue_contributor')
     await page.goto(await invitationLinkFromEmail(email))
     await expect(page.getByTestId('invitation-organization')).toHaveText('Northfield Arena')
     await page.getByRole('button', { name: 'Sign in to accept' }).click()

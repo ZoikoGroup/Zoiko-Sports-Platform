@@ -99,34 +99,38 @@ SAMPLE_PATHS = {
     "<uuid:membership_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:notification_id>": "00000000-0000-4000-8000-000000000000",
 }
-# Golden actors whose role grants each permission (access migration 0002, readiness migration 0002,
-# competitions migrations 0002 and 0009).
+# Golden actors whose roles grant each permission (Doc 08 roles: access migrations 0004 and 0006,
+# D-058, D-062; the lifecycle permissions of competitions migration 0009).
+CLUBS = {"club_a", "club_b", "club_c"}
 HOLDERS = {
     "activity.view": {
         "director",
         "coordinator",
         "officials",
         "access_manager",
+        "owner",
+        "viewer",
+        "venue_lead",
         "venue_staff",
-        "club_a",
-        "club_b",
-        "club_c",
+        *CLUBS,
     },
-    "membership.view": {"director", "coordinator", "access_manager", "club_a", "club_b", "club_c"},
-    "membership.manage": {"access_manager"},
-    "invitation.manage": {"access_manager"},
-    "readiness.view": {"director", "coordinator"},
+    "membership.view": {"director", "coordinator", "access_manager", "owner", "viewer", "venue_lead", *CLUBS},
+    "membership.manage": {"access_manager", "owner"},
+    "invitation.manage": {"access_manager", "owner"},
+    "readiness.view": {"director", "coordinator", "reviewer", "venue_lead"},
     "readiness.request_update": {"director", "coordinator"},
-    "readiness.review": {"director", "coordinator"},
+    # Reviewing is READINESS_REVIEWER's alone (D-058), not the competition manager's.
+    "readiness.review": {"director", "reviewer", "venue_lead"},
     "readiness.setup": {"director", "coordinator"},
-    "readiness.venue_view": {"venue_staff"},
-    "readiness.submit": {"venue_staff"},
+    "readiness.venue_view": {"venue_lead", "venue_staff"},
+    "readiness.submit": {"venue_lead", "venue_staff"},
     "competition.view": {"director", "coordinator"},
     "competition.create": {"director", "coordinator"},
     "event.create": {"director", "coordinator"},
     "competition.manage_status": {"director", "coordinator"},
     "event.manage_status": {"director", "coordinator"},
-    "event.run": {"director", "coordinator"},
+    # Running an event on the day is EVENT_LEAD's (D-057); the coordinator is COMP_MANAGER only.
+    "event.run": {"director"},
 }
 
 
@@ -212,6 +216,25 @@ class UninvitedOrganizationTests(TestCase):
     def test_session_lists_only_the_permissions_of_the_active_role(self):
         session = self.golden.client("officials").get("/api/v1/me/").json()
         self.assertEqual(session["permissions"], ["activity.view", "organization.view"])
-        self.assertEqual(session["context"]["role_name"], "Officials coordinator")
+        self.assertEqual(session["context"]["role_name"], "Event participant")
+        self.assertEqual(session["context"]["roles"], [{"code": "event_participant", "name": "Event participant"}])
         self.assertEqual(self.golden.client("legacy").get("/api/v1/me/").json()["permissions"], [])
         self.assertEqual(self.golden.client("individual").get("/api/v1/me/").json()["permissions"], [])
+
+    def test_a_member_with_several_roles_gets_their_union(self):
+        session = self.golden.client("venue_lead").get("/api/v1/me/").json()
+        self.assertEqual(session["context"]["role"], "venue_lead")
+        self.assertEqual([r["code"] for r in session["context"]["roles"]], ["venue_lead", "readiness_reviewer"])
+        self.assertEqual(
+            session["permissions"],
+            [
+                "activity.view",
+                "audit.view",
+                "membership.view",
+                "organization.view",
+                "readiness.review",
+                "readiness.submit",
+                "readiness.venue_view",
+                "readiness.view",
+            ],
+        )

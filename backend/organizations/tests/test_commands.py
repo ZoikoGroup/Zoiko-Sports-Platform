@@ -29,7 +29,7 @@ class OrganizationCommandTests(TestCase):
 
         # Pending: cannot invite yet, and members would get nothing.
         with self.assertRaisesMessage(CommandError, "verified"):
-            run("invite", str(organization.public_id), "--email", "maya@example.com", "--role", "competition_director")
+            run("invite", str(organization.public_id), "--email", "maya@example.com", "--role", "comp_manager")
 
         run("verify", str(organization.public_id))
         organization.refresh_from_db()
@@ -37,9 +37,7 @@ class OrganizationCommandTests(TestCase):
         self.assertIsNotNone(organization.verified_at)
 
         with self.captureOnCommitCallbacks(execute=True):
-            output = run(
-                "invite", str(organization.public_id), "--email", "maya@example.com", "--role", "competition_director"
-            )
+            output = run("invite", str(organization.public_id), "--email", "maya@example.com", "--role", "comp_manager")
         match = re.search(r"#token=([\w-]+)", str(mail.outbox[-1].body))
         assert match is not None
         token = match.group(1)
@@ -64,13 +62,13 @@ class OrganizationCommandTests(TestCase):
     def test_revoke_invitation_and_suspend_member(self):
         organization = services.create_organization(name="Club A", kind="club", verified=True)
         invitation, _ = services.create_invitation(
-            organization=organization, email="c@example.com", role="club_coordinator"
+            organization=organization, email="c@example.com", role="team_coordinator"
         )
         self.assertIn("revoked", run("revoke-invitation", str(invitation.public_id)))
         self.assertEqual(Invitation.objects.get().status, Invitation.Status.REVOKED)
 
         member = make_user("m@example.com")
-        services.grant_membership(user=member, organization=organization, role="club_coordinator")
+        services.grant_membership(user=member, organization=organization, role="team_coordinator")
         run("remove-member", str(organization.public_id), "--email", "m@example.com", "--suspend")
         self.assertEqual(Membership.objects.get(user=member).status, Membership.Status.SUSPENDED)
 

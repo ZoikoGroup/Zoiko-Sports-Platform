@@ -34,7 +34,7 @@ def token_from_email() -> str:
 
 
 class InvitationIssueTests(GoldenEventTestCase):
-    def invite(self, email="casey@example.com", role="club_coordinator", organization=None):
+    def invite(self, email="casey@example.com", role="team_coordinator", organization=None):
         with self.captureOnCommitCallbacks(execute=True):
             return services.create_invitation(organization=organization or self.club, email=email, role=role)
 
@@ -60,7 +60,7 @@ class InvitationIssueTests(GoldenEventTestCase):
 
     def test_reinviting_replaces_the_earlier_link(self):
         first, first_token = self.invite()
-        second, _ = self.invite(role="organization_access_manager")
+        second, _ = self.invite(role="access_admin")
         first.refresh_from_db()
         self.assertEqual(first.status, Invitation.Status.REVOKED)
         self.assertEqual(Invitation.objects.filter(status=Invitation.Status.PENDING).get(), second)
@@ -76,7 +76,7 @@ class InvitationIssueTests(GoldenEventTestCase):
                 Organization.objects.filter(pk=organization.pk).update(status=Organization.Status.SUSPENDED)
                 organization.refresh_from_db()
             with self.subTest(status=organization.status), self.assertRaises(ApiError) as raised:
-                services.create_invitation(organization=organization, email="x@example.com", role="club_coordinator")
+                services.create_invitation(organization=organization, email="x@example.com", role="team_coordinator")
             self.assertEqual(raised.exception.code, "organization_unavailable")
 
     def test_role_and_email_are_validated(self):
@@ -95,7 +95,7 @@ class InvitationApiTests(GoldenEventTestCase):
         super().setUp()
         with self.captureOnCommitCallbacks(execute=True):
             self.invitation, self.token = services.create_invitation(
-                organization=self.club, email="casey@example.com", role="club_coordinator"
+                organization=self.club, email="casey@example.com", role="team_coordinator"
             )
 
     def accept(self, token=None):
@@ -104,7 +104,7 @@ class InvitationApiTests(GoldenEventTestCase):
     def test_preview_shows_what_is_offered_without_signing_in(self):
         data = self.post(f"{INVITATIONS}/preview/", {"token": self.token}).data
         self.assertEqual(data["organization"], {"name": "Club A", "kind": "club"})
-        self.assertEqual((data["account_type"], data["role"], data["state"]), ("club", "club_coordinator", "pending"))
+        self.assertEqual((data["account_type"], data["role"], data["state"]), ("club", "team_coordinator", "pending"))
         self.assertEqual(data["email"], "c****@example.com")
 
     def test_preview_of_an_unknown_token_is_invalid(self):
@@ -123,7 +123,7 @@ class InvitationApiTests(GoldenEventTestCase):
         self.login("casey@example.com")
         data = self.accept().data
         self.assertEqual(data["context"]["organization"]["name"], "Club A")
-        self.assertEqual(data["context"]["role"], "club_coordinator")
+        self.assertEqual(data["context"]["role"], "team_coordinator")
         membership = Membership.objects.get(user=user, organization=self.club)
         self.assertEqual(membership.status, Membership.Status.ACTIVE)
         self.invitation.refresh_from_db()
@@ -173,13 +173,13 @@ class InvitationApiTests(GoldenEventTestCase):
         self.assertEqual((response.status_code, response.data["error"]["code"]), (409, "already_member"))
 
     def test_a_removed_member_can_be_invited_back_with_the_new_role(self):
-        user = make_user("casey@example.com", self.club, role="organization_access_manager")
+        user = make_user("casey@example.com", self.club, role="access_admin")
         Membership.objects.filter(user=user).update(status=Membership.Status.REVOKED, valid_to=timezone.now())
         self.login("casey@example.com")
         self.assertEqual(self.accept().status_code, 200)
         membership = Membership.objects.get(user=user, organization=self.club)
         self.assertEqual(
-            (membership.status, membership.role_id, membership.valid_to), ("active", "club_coordinator", None)
+            (membership.status, membership.role_id, membership.valid_to), ("active", "team_coordinator", None)
         )
 
     def test_accepting_rotates_the_session(self):
@@ -225,7 +225,7 @@ class InvitationConcurrencyTests(ApiClientMixin, TransactionTestCase):
         for round_number in range(5):
             email = f"casey{round_number}@example.com"
             user = make_user(email)
-            _, token = services.create_invitation(organization=self.club, email=email, role="club_coordinator")
+            _, token = services.create_invitation(organization=self.club, email=email, role="team_coordinator")
             results = self.race([lambda t=token, u=user: services.accept_invitation(token=t, user=u)] * 4)
             successes = [r for r in results if isinstance(r, Membership)]
             failures = [r for r in results if isinstance(r, ApiError)]
@@ -235,7 +235,7 @@ class InvitationConcurrencyTests(ApiClientMixin, TransactionTestCase):
 
     def test_simultaneous_invitations_to_one_address_leave_one_valid_link(self):
         results = self.race(
-            [lambda: services.create_invitation(organization=self.club, email="x@example.com", role="club_coordinator")]
+            [lambda: services.create_invitation(organization=self.club, email="x@example.com", role="team_coordinator")]
             * 4
         )
         self.assertTrue(all(isinstance(r, tuple) for r in results), results)
@@ -246,7 +246,7 @@ class InvitationConcurrencyTests(ApiClientMixin, TransactionTestCase):
 
     def test_two_browsers_accepting_through_the_api(self):
         user = make_user("casey@example.com")
-        _, token = services.create_invitation(organization=self.club, email=user.email, role="club_coordinator")
+        _, token = services.create_invitation(organization=self.club, email=user.email, role="team_coordinator")
         clients = []
         for _ in range(2):
             helper = ApiClientMixin()

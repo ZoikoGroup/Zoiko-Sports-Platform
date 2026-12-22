@@ -144,7 +144,7 @@ class PolicyEngineTests(TestCase):
         with request_context("req-1"), self.assertNumQueries(1):
             selectors.permissions_for(director)
             selectors.permissions_for(director)
-        services.revoke_permission("competition_director", "audit.view")
+        services.revoke_permission("event_lead", "audit.view")  # the director's only role with it
         with request_context("req-2"):
             self.assertNotIn("audit.view", selectors.permissions_for(director))
         with self.assertNumQueries(2):  # outside a request nothing is cached
@@ -160,52 +160,54 @@ class CatalogueTests(TestCase):
         cls.golden = build_golden()
 
     def test_roles_are_offered_only_for_their_kind_of_organization(self):
-        self.assertIsNotNone(selectors.assignable_role("venue_manager", "venue"))
-        self.assertIsNone(selectors.assignable_role("venue_manager", "club"))
-        self.assertIsNotNone(selectors.assignable_role("organization_access_manager", "club"))
+        self.assertIsNotNone(selectors.assignable_role("venue_lead", "venue"))
+        self.assertIsNone(selectors.assignable_role("venue_lead", "club"))
+        self.assertIsNotNone(selectors.assignable_role("access_admin", "club"))
         self.assertIsNone(selectors.assignable_role("coach", "organizer"))  # legacy: not offered
         codes = [r.code for r in selectors.assignable_roles("club")]
-        self.assertIn("club_coordinator", codes)
-        self.assertNotIn("venue_manager", codes)
-        self.assertEqual(selectors.role_names(["venue_staff", "missing"]), {"venue_staff": "Venue staff"})
+        self.assertIn("team_coordinator", codes)
+        self.assertNotIn("venue_lead", codes)
+        self.assertEqual(
+            selectors.role_names(["venue_contributor", "missing"]), {"venue_contributor": "Venue contributor"}
+        )
 
     def test_memberships_and_invitations_accept_only_catalogue_roles(self):
         club = self.golden.organizations["club_a"]
         user = self.golden.users["club_b"]
-        for bad in ("venue_manager", "made_up_role", "coach"):
+        for bad in ("venue_lead", "made_up_role", "coach"):
             with self.subTest(role=bad), self.assertRaises(ApiError) as raised:
                 org_services.grant_membership(user=user, organization=club, role=bad)
             self.assertEqual(raised.exception.code, "validation_error")
-            self.assertIn("club_coordinator", (raised.exception.fields or {})["role"][0])
+            self.assertIn("team_coordinator", (raised.exception.fields or {})["role"][0])
         with self.assertRaises(ApiError):
-            org_services.create_invitation(organization=club, email="x@example.com", role="venue_staff")
+            org_services.create_invitation(organization=club, email="x@example.com", role="venue_contributor")
 
     def test_granting_and_revoking_is_audited_and_takes_effect(self):
-        self.assertTrue(services.grant_permission("venue_staff", "audit.view"))
-        self.assertFalse(services.grant_permission("venue_staff", "audit.view"))
-        self.assertIn("audit.view", selectors.role_permissions("venue_staff"))
-        self.assertTrue(services.revoke_permission("venue_staff", "audit.view"))
-        self.assertFalse(services.revoke_permission("venue_staff", "audit.view"))
+        self.assertTrue(services.grant_permission("venue_contributor", "audit.view"))
+        self.assertFalse(services.grant_permission("venue_contributor", "audit.view"))
+        self.assertIn("audit.view", selectors.role_permissions("venue_contributor"))
+        self.assertTrue(services.revoke_permission("venue_contributor", "audit.view"))
+        self.assertFalse(services.revoke_permission("venue_contributor", "audit.view"))
         actions = list(
-            AuditEntry.objects.filter(target_id="venue_staff").order_by("id").values_list("action", flat=True)
+            AuditEntry.objects.filter(target_id="venue_contributor").order_by("id").values_list("action", flat=True)
         )
         self.assertEqual(actions, ["access.permission_granted", "access.permission_revoked"])
         with self.assertRaises(ApiError) as raised:
-            services.grant_permission("venue_staff", "nope.nope")
+            services.grant_permission("venue_contributor", "nope.nope")
         self.assertEqual(raised.exception.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_operator_command(self):
         out = StringIO()
         call_command("access", "roles", stdout=out)
         listing = out.getvalue()
-        self.assertIn("venue_manager — Venue manager [venue]", listing)
+        self.assertIn("venue_lead — Venue lead [venue]", listing)
         self.assertIn("coach (legacy, not offered)", listing)
         out = StringIO()
-        call_command("access", "grant", "venue_staff", "membership.view", stdout=out)
+        call_command("access", "grant", "venue_contributor", "membership.view", stdout=out)
         self.assertIn("granted", out.getvalue())
         out = StringIO()
-        call_command("access", "grant", "venue_staff", "membership.view", stdout=out)
+        call_command("access", "grant", "venue_contributor", "membership.view", stdout=out)
         self.assertIn("Nothing changed", out.getvalue())
-        call_command("access", "revoke", "venue_staff", "membership.view", stdout=StringIO())
+        call_command("access", "revoke", "venue_contributor", "membership.view", stdout=StringIO())
         with self.assertRaisesMessage(CommandError, "Unknown role"):
             call_command("access", "grant", "nobody", "membership.view")

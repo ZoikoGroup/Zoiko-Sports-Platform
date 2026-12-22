@@ -1,5 +1,6 @@
-// Event-Day Coordination. Events, venues, start times and readiness are live (backend P12.1,
-// read from GET /api/v1/organizer/venues/); coordination sessions, run of show and exceptions
+// Event-Day Coordination. Events are live from GET /api/v1/events/ (backend P5.8), each with its
+// venue readiness when the venue has a checklist (backend P12.1, GET /api/v1/organizer/venues/);
+// coordination sessions, run of show and exceptions
 // are not built yet (backend P12.2), so those parts show their "not connected" state.
 //
 // The demo seed's events are 6–20 days ahead (backend/accounts/management/demo_readiness.py), so
@@ -54,7 +55,7 @@ arena = ensure_organization(name="Day Arena ${stamp}", kind="venue")
 user = User(email="${email}", full_name="Dana Day", is_active=True)
 user.set_password("${DEMO_PASSWORD}")
 user.save()
-grant_membership(user=user, organization=league, role="competition_director")
+grant_membership(user=user, organization=league, role=("comp_manager", "schedule_reviewer", "event_lead", "readiness_reviewer"))
 cup = ensure_competition(organization=league, name="Day Cup ${stamp}", sport="SOCCER", country="US", time_zone="America/Los_Angeles")
 place = dict(venue=arena, city="Riverbend", country="US", time_zone=zone)
 morning = schedule_event(competition=cup, name="Day Cup: Morning Match", starts_at=now - timedelta(hours=1), **place)
@@ -80,6 +81,38 @@ print(zone)
 `
   const zone = manage('shell', '-c', script).trim().split(/\r?\n/).pop()
   return { email, zone }
+}
+
+/** A real organizer with one event today whose venue has no readiness checklist. */
+function seedOrganizerWithEventWithoutChecklist() {
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1e6)}`
+  const email = `bare-director-${stamp}@example.com`
+  const script = `
+from datetime import timedelta
+from zoneinfo import ZoneInfo
+from django.utils import timezone
+from accounts.models import User
+from organizations.services import ensure_organization, grant_membership
+from competitions.services import ensure_competition, schedule_event
+
+now = timezone.now()
+zones = ["Pacific/Kiritimati", "Pacific/Auckland", "Australia/Sydney", "Asia/Tokyo", "Asia/Kolkata", "Asia/Dubai",
+         "Europe/Berlin", "Europe/London", "Atlantic/Azores", "America/Sao_Paulo", "America/New_York",
+         "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu",
+         "Pacific/Pago_Pago"]
+zone = next(z for z in zones if 7 <= now.astimezone(ZoneInfo(z)).hour <= 19)
+league = ensure_organization(name="Bare League ${stamp}", kind="organizer")
+arena = ensure_organization(name="Bare Arena ${stamp}", kind="venue")
+user = User(email="${email}", full_name="Bea Bare", is_active=True)
+user.set_password("${DEMO_PASSWORD}")
+user.save()
+grant_membership(user=user, organization=league, role=("comp_manager", "schedule_reviewer", "event_lead", "readiness_reviewer"))
+cup = ensure_competition(organization=league, name="Bare Cup ${stamp}", sport="SOCCER", country="US", time_zone="America/Los_Angeles")
+schedule_event(competition=cup, name="Bare Cup: Friendly", venue=arena, city="Riverbend", country="US",
+               time_zone=zone, starts_at=now + timedelta(hours=2))
+`
+  manage('shell', '-c', script)
+  return { email }
 }
 
 test.describe('event-day coordination (demo organizer: no events today)', () => {
@@ -237,6 +270,17 @@ test.describe('event-day coordination (demo organizer: no events today)', () => 
     await expect(page.getByTestId('ed-event')).toContainText(NEXT_EVENT)
   })
 
+  test('without the events list, the page falls back to events whose venue shares readiness', async ({ page }) => {
+    await page.route(/\/api\/v1\/events\/\?/, (route) =>
+      route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 'permission_denied', message: 'Not allowed.' } }) }),
+    )
+    await signInAsOrganizer(page)
+    await openEventDay(page)
+    await expect(page.getByTestId('ed-partial')).toContainText('Venues and readiness are live.')
+    await expect(page.getByTestId('ed-source')).toContainText('Showing only events whose venue shares readiness with you')
+    await expect(page.getByTestId('ed-event')).toContainText(NEXT_EVENT)
+  })
+
   test('the page renders in the dark theme', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('zs.theme', 'dark'))
     await signInAsOrganizer(page)
@@ -304,5 +348,33 @@ test.describe('event-day coordination (an organizer with events today)', () => {
 
     // Riverside's demo events belong to another organizer and never appear.
     await expect(page.getByText('Riverside Cup')).toHaveCount(0)
+  })
+
+  test('an event whose venue has no checklist still appears today', async ({ page }) => {
+    test.setTimeout(120_000)
+    const { email } = seedOrganizerWithEventWithoutChecklist()
+    await page.goto('/login')
+    await signIn(page, email)
+    await expect(page).toHaveURL(/\/organizer\/overview$/)
+    await openEventDay(page)
+
+    await expect(page.getByTestId('ed-stat-today')).toContainText('1')
+    const rows = page.getByTestId('ed-event-row')
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText('Bare Cup: Friendly')
+    await expect(rows.getByTestId('ed-no-readiness')).toHaveText('No checklist')
+    await expect(page.getByTestId('ed-source')).toHaveCount(0)
+
+    // Selected by default; nothing to decide, and the checklist says why it is empty.
+    await expect(page.getByTestId('ed-event')).toContainText('Bare Cup: Friendly')
+    await expect(page.getByTestId('ed-decisions')).toContainText('Nothing needs your decision for this event.')
+    await expect(page.getByTestId('ed-decisions').getByRole('link', { name: /Open readiness/ })).toHaveCount(0)
+    await expect(page.getByTestId('ed-no-checklist')).toBeVisible()
+    await expect(page.getByTestId('ed-check-venue')).toContainText('Not available')
+
+    // A readiness filter keeps only events with that readiness.
+    await page.getByRole('combobox', { name: 'Readiness' }).selectOption('ready')
+    await expect(rows).toHaveCount(0)
+    await expect(page.getByText('No events match these filters.')).toBeVisible()
   })
 })

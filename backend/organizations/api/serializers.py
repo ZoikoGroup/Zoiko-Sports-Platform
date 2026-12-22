@@ -1,10 +1,19 @@
 """Request and response shapes of the organizations API (invitations, Team & Access)."""
 
+from typing import Any
+
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from platform_core.concurrency import VersionField
 
 from ..models import Organization
+
+
+class RoleSerializer(serializers.Serializer):
+    code = serializers.CharField(help_text="Role code from the catalogue, e.g. venue_lead.")
+    name = serializers.CharField()
+
 
 INVITATION_STATES = [
     ("pending", "Can be accepted."),
@@ -58,8 +67,9 @@ class TeamEntrySerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=TEAM_ENTRY_KINDS)
     name = serializers.CharField(help_text="Empty for an invitation sent without a name.")
     email = serializers.CharField()
-    role = serializers.CharField(help_text="Role code from the catalogue.")
+    role = serializers.CharField(help_text="The primary role's code from the catalogue.")
     role_name = serializers.CharField()
+    roles = serializers.SerializerMethodField(help_text="Every role held, primary first (D-058).")
     status = serializers.ChoiceField(choices=TEAM_STATUSES)
     expires_at = serializers.DateTimeField(
         allow_null=True, help_text="A member's access end (null: none), or when an invitation expires."
@@ -67,6 +77,10 @@ class TeamEntrySerializer(serializers.Serializer):
     version = serializers.IntegerField(
         allow_null=True, help_text="A member's version, stated by edits; null for invitations."
     )
+
+    @extend_schema_field(RoleSerializer(many=True))
+    def get_roles(self, entry: Any) -> list[dict[str, str]]:
+        return [{"code": code, "name": name} for code, name in entry.roles]
 
 
 class InviteInputSerializer(serializers.Serializer):
@@ -85,8 +99,22 @@ class InviteInputSerializer(serializers.Serializer):
 
 
 class MemberRoleInputSerializer(serializers.Serializer):
-    role = serializers.CharField(max_length=60, help_text="The new role (one that does not manage access).")
+    role = serializers.CharField(
+        max_length=60, required=False, help_text="The new role (one that does not manage access); or send `roles`."
+    )
+    roles = serializers.ListField(
+        child=serializers.CharField(max_length=60),
+        required=False,
+        min_length=1,
+        max_length=11,
+        help_text="Every role the member should hold, primary first (D-058); none may manage access.",
+    )
     version = VersionField()
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if ("role" in attrs) == ("roles" in attrs):
+            raise serializers.ValidationError({"role": ["Send either role or roles."]})
+        return {"role": attrs.get("roles") or attrs["role"], "version": attrs["version"]}
 
 
 class MemberRemoveInputSerializer(serializers.Serializer):

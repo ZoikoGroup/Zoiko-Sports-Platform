@@ -32,7 +32,7 @@ Content & Resources, Sponsorships & Partners, Documents and Help. C13 removed th
 |---|---|---|---|---|---|
 | P12.1 | Venue readiness: checklists, evidence records, update requests, Venues & Readiness page | ✅ Done | A | P5, P8 (built ahead on D-047) | PR #7 |
 | P12.2 | Event-day exceptions | ⬜ Pending | A | P5, P8 | |
-| P12.3 | Participating Organizations and Team & Access (self-service invitations) | ⬜ Pending | B | P3, P5 | |
+| P12.3 | Participating Organizations and Team & Access (self-service invitations) | 👀 In review (part 1: role catalogue; part 2, Team & Access live, next) | B | P3, P5 | PR #15 |
 | P12.4 | Reports and audit exports | ⬜ Pending | B | P3.7, P9 | |
 | P12.5 | Venue and Club & Team workspaces | ⬜ Pending | A | P5–P8 | |
 | P12.6 | Internal Administration (staff console) | ⬜ Pending | B | P3 | |
@@ -117,7 +117,7 @@ Backend layers:
 | Models and migrations | `readiness` 0001 (`VenueReadiness`, `ReadinessCheck`, `ReadinessEvidence`, `UpdateRequest`, CHECK constraints for states and times), then the review, set-up and venue permissions | `competitions` 0001 (`Competition`, `Event`): the P5.2 subset only | Checklist templates and versions (P12.12, P12.15; D-056); `EventParticipation` (P5.2) |
 | Business logic | Statuses, severity, overdue, today in the event's zone, shared-only reads, filter-aware totals and a capped queue in 5 queries (`readiness/selectors.py`); state rules with row locks (`readiness/services.py`) | Queue scoping drops only cancelled events (P12.9); set-up uses the provisional D-049 item list | Overdue publishes no event (P12.14) |
 | Workflows | Organizer views readiness; asks for an update; accepts or sends back a submitted check (P12.10); sets up a checklist (P12.12); the venue reads its checklist and the organizer's requests and submits evidence (P12.11) | — | Venue responds to update requests (P12.15, D-056); evidence files (P12.8) |
-| Permissions | `readiness.view`, `readiness.request_update`, `readiness.review`, `readiness.setup` for competition director and organizer coordinator; `readiness.venue_view`, `readiness.submit` for venue manager and venue staff; every route in the permission matrix | — | Scoped and temporary grants (P12.3, D-058) |
+| Permissions | `readiness.view`, `readiness.request_update`, `readiness.review`, `readiness.setup` for competition manager (`readiness.review` for readiness reviewer); `readiness.venue_view`, `readiness.submit` for venue lead and venue contributor (D-058); every route in the permission matrix | — | Scoped and temporary grants (P12.3, D-058) |
 | Security | Scoped reads (404 for other organizers), 403 without permission, private checks never read for the organizer, audit of every write, no free text in audit or events, idempotent create | — | Rate limit on update requests (P12.9) |
 | Real-time | Update requests and reviews reach the venue's activity feed through the outbox worker; the page refreshes every 60 seconds while visible, on return to the tab, and on demand, and shows when it was updated (`venues/useAutoRefresh.ts`); notifications for submitted evidence, requested changes and update requests (P7, D-054, 2026-12-16) | — | Server push (P10); Action Centre items (P8, needs P12.14) |
 | Testing | `readiness/tests/test_readiness.py` (42 tests), `workspaces/tests/test_module.py` (9), `workspaces/tests/test_venues_scale.py` (500 venue-event pairs: size, queries, speed; P12.13), `competitions/tests/test_competitions.py`, permission matrix, seed test in `accounts/tests.py`, `frontend/e2e/organizer/venues.spec.ts` (20 tests × 3 viewports: filters, region groups, refresh, failed refresh and load, review, set-up, dark theme, laptop width, permission-hidden action), `frontend/e2e/venue/readiness.spec.ts` | — | — |
@@ -325,11 +325,17 @@ review, 1 needing attention).
 - `GET /api/v1/organizer/team-access/` (`membership.view`): members and open invitations, roles as permission groups with member counts, the roles the signed-in member may give, and per row whether they may change it.
 - `POST /api/v1/invitations/` and `POST /api/v1/invitations/{id}/revoke/` (`invitation.manage`); `PATCH /api/v1/memberships/{id}/` (role) and `POST /api/v1/memberships/{id}/remove/` (`membership.manage`). All take an `Idempotency-Key`; membership edits state `version` (409 when stale).
 - Delegation defaults (D-053): roles that manage access stay with Zoiko, never your own access, whole-organization grants. New event `membership.role_changed`; the activity feed shows it.
-- Demo account `access@zoikosports.test` (Organization access manager at Riverside Invitational).
+- Demo account `access@zoikosports.test` (access administrator and owner at Riverside Invitational, since P12.3).
 - Not yet: access requests and reviews, scoped and temporary grants, the 11 roles (P12.3, D-058); invitation email beyond the console backend (P7.2, sending off until the IT gate, D-059).
 
 ### P12.3 Participating Organizations and Team & Access
 - **First slice delivered as P12.16** (D-053): the team screen, self-service invitations, role changes and ending access.
+- **Progress (2026-12-18, Developer B): role catalogue.**
+  - Doc 08's 11 roles with their permissions (`access/migrations/0004_doc08_roles.py`); the 7 seed roles kept unassignable without permissions (`0005_retire_seed_roles.py`).
+  - Several roles per member: `organizations.MembershipRole`; `Membership.role` stays the primary role; permissions are the union. Sessions (`contexts[].roles`), the team row (`roles`) and `PATCH /api/v1/memberships/{id}/` (`roles`) carry them; `membership.granted` and `membership.role_changed` gain optional `roles` / `previous_roles`.
+  - Mapping migration (D-062, `organizations/migrations/0007_doc08_role_mapping.py`): the earliest active access manager of each organization also becomes `org_owner`; organizations without one get no owner, and `manage.py organizations grant-owner` names one. Intended access changes: organizer coordinator (now competition manager) loses `readiness.review`; venue manager (now venue lead + readiness reviewer) gains `readiness.view` and `readiness.review`.
+  - Venue `readiness_reviewer` permissions follow the draft matrix until P12.15 refines them.
+  - Still to come in P12.3: invitations with several roles, scoped and temporary grants, access requests and reviews, owner transfer, step-up, 72-hour invitations.
 - **Specified by Doc 08** (role catalogue, capability and delegation matrix, WF-08A–C, tests A01–A08). Participating Organizations is only partly specified (venue and team references in Doc 01, event sharing in Doc 08, Doc 10).
 - **Decided (D-058):** Doc 08's 11 roles replace the 7 seed roles of D-039; migration mapping, step-up
   and the single-owner case in D-062.

@@ -8,6 +8,7 @@
     manage.py organizations invite <organization-id> --email person@example.com --role venue_manager [--expires-days 7]
     manage.py organizations revoke-invitation <invitation-id>
     manage.py organizations remove-member <organization-id> --email person@example.com [--suspend]
+    manage.py organizations grant-owner <organization-id> --email person@example.com
 
 IDs are the public UUIDs printed by `list` and `create`. Invitation tokens are
 emailed, never printed; every change is logged with the operator-visible IDs.
@@ -69,6 +70,12 @@ class Command(BaseCommand):
         remove.add_argument("organization")
         remove.add_argument("--email", required=True)
         remove.add_argument("--suspend", action="store_true", help="Suspend instead of revoking.")
+
+        owner = commands.add_parser(
+            "grant-owner", help="Make an active member the organization's owner too (org_owner, D-058)."
+        )
+        owner.add_argument("organization")
+        owner.add_argument("--email", required=True)
 
     def handle(self, *args: Any, **options: Any) -> None:
         action = options["action"].replace("-", "_")
@@ -144,3 +151,12 @@ class Command(BaseCommand):
         if membership is None:
             raise CommandError("That account is not a member of this organization.")
         self.stdout.write(f"Membership {membership.public_id} is {membership.status}.")
+
+    def do_grant_owner(self, options: dict[str, Any]) -> None:
+        organization = self._organization(options["organization"])
+        user = get_user_model().objects.filter(email__iexact=options["email"].strip()).first()
+        if user is None:
+            raise CommandError("That account is not a member of this organization.")
+        membership = services.add_member_role(user=user, organization=organization, role="org_owner")
+        roles = ", ".join(services.roles_of(membership))
+        self.stdout.write(f"Membership {membership.public_id} holds: {roles}.")

@@ -28,7 +28,7 @@ import {
 import type { ReactNode, RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import { StadiumIcon } from '../../../components/icons'
-import type { MilestoneState, RunOfShowItem, VenueReadiness } from '../api/types'
+import type { EventDayRow, MilestoneState, RunOfShowItem } from '../api/types'
 import { useAvailability } from '../components/availability'
 import { EmptyMessage, Metric } from '../components/DataState'
 import { FieldSelect } from '../components/FieldSelect'
@@ -83,9 +83,9 @@ export function SummaryCards({ figures }: { figures: EventDayFigures }) {
 /* ------------------------------------------------------- Selected event bar */
 
 interface SelectedEventProps {
-  event: VenueReadiness | null
+  event: EventDayRow | null
   /** Today's and later events, for "Change Selected Event". */
-  options: VenueReadiness[]
+  options: EventDayRow[]
   now: Date
   onChange: (eventId: string) => void
 }
@@ -155,7 +155,7 @@ const MILESTONE_LABELS: Record<MilestoneState, string> = {
 }
 
 interface RunOfShowProps {
-  event: VenueReadiness | null
+  event: EventDayRow | null
   /** The event's milestones, or null while event-day coordination is not connected. */
   milestones: RunOfShowItem[] | null
   onViewTimeline: () => void
@@ -216,7 +216,7 @@ export function RunOfShow({ event, milestones, onViewTimeline }: RunOfShowProps)
 /* ------------------------------------------------------- Needs your decision */
 
 interface DecisionsProps {
-  event: VenueReadiness | null
+  event: EventDayRow | null
   items: DecisionItem[]
   canRequest: boolean
   /** The active role may accept or send back checks (readiness.review); otherwise review items only open the record. */
@@ -239,8 +239,8 @@ export function Decisions({ event, items, canRequest, canReview, coordinationLiv
             </span>
           )}
         </h2>
-        {event && (
-          <Link className="org-card__link" to={readinessLink(event.id)}>
+        {event?.readiness && (
+          <Link className="org-card__link" to={readinessLink(event.readiness.id)}>
             Open readiness <ArrowRight size={16} aria-hidden="true" />
           </Link>
         )}
@@ -285,7 +285,7 @@ export function Decisions({ event, items, canRequest, canReview, coordinationLiv
 
 /* -------------------------------------------------------- Event-day checklist */
 
-export function Checklist({ event, venue }: { event: VenueReadiness | null; venue: { complete: number; total: number } | null }) {
+export function Checklist({ event, venue }: { event: EventDayRow | null; venue: { complete: number; total: number } | null }) {
   const live = useAvailability() === 'live'
   const share = venue ? percent(venue.complete, venue.total) : null
   return (
@@ -319,8 +319,8 @@ export function Checklist({ event, venue }: { event: VenueReadiness | null; venu
                   ) : (
                     <Circle size={20} aria-hidden="true" className="org-ed-checklist__mark" />
                   )}
-                  {section.connected ? (
-                    <Link to={readinessLink(event.id)} className="org-ed-checklist__label">
+                  {section.connected && event.readiness ? (
+                    <Link to={readinessLink(event.readiness.id)} className="org-ed-checklist__label">
                       {section.label}
                     </Link>
                   ) : (
@@ -340,6 +340,11 @@ export function Checklist({ event, venue }: { event: VenueReadiness | null; venu
               )
             })}
           </ul>
+          {live && !event.readiness && (
+            <p className="org-ed-pending" data-testid="ed-no-checklist">
+              This event&apos;s venue has no readiness checklist yet.
+            </p>
+          )}
           {live && <p className="org-ed-pending">Staffing, safety, media and post-event items appear when event-day coordination is connected.</p>}
         </>
       )}
@@ -349,7 +354,7 @@ export function Checklist({ event, venue }: { event: VenueReadiness | null; venu
 
 /* ---------------------------------------------------------------- Next event */
 
-export function NextEvent({ event, now, onSelect }: { event: VenueReadiness | null; now: Date; onSelect: (eventId: string) => void }) {
+export function NextEvent({ event, now, onSelect }: { event: EventDayRow | null; now: Date; onSelect: (eventId: string) => void }) {
   return (
     <section className="org-card org-ed-next" aria-labelledby="ed-next-title" data-testid="ed-next">
       <header className="org-card__head">

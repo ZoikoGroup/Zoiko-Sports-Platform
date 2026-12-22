@@ -8,7 +8,7 @@ How the backend is organised today, what each part does, and where the 16 close-
 Checked against the code on 2026-12-21 (`main` `cc2b579` plus P5.1–P5.3 on branch `vivekkumar`): 12 modules
 (`platform_core`, `accounts`, `organizations`, `access`, `audit`, `outbox`, `activity`,
 `reference`, `competitions`, `readiness`, `notifications`, `workspaces`), 60 API paths in the contract plus
-2 health probes, 18 permissions, 43 tables; test counts are in the latest acceptance evidence
+2 health probes, 18 permissions, 44 tables; test counts are in the latest acceptance evidence
 ([STATUS.md](STATUS.md)).
 
 ## One app, modules inside it
@@ -104,8 +104,8 @@ integer keys stay internal (D-018). Fixed value sets have CHECK constraints (D-0
 | Module | Tables | Key rules |
 |---|---|---|
 | `accounts` | `User` (email login, full name, Individual profile flag) | Email unique; Argon2id passwords (D-029) |
-| `organizations` | `Organization` (kind organizer / venue / club; status pending / active / suspended), `Membership` (user, organization, role; active / suspended / revoked, validity window, version), `Invitation` (invitee name, hashed token, role, expiry; pending / accepted / revoked) | New organizations start pending (D-025); invitations expire after 7 days (D-026; 72 hours from step 2, D-058); one pending invitation per email and organization |
-| `access` | `Permission`, `Role`, `RolePermission`, `ParticipationProfile`, `SharedField` | 7 seed roles and 18 permissions (D-039; Doc 08's 11 roles from step 2, D-058, `readiness/migrations/0002_permissions.py` to `0005_venue_permissions.py`, `competitions/migrations/0002_permissions.py` and `0009_lifecycle_permissions.py`); profiles club / venue / officials are ready for P5.5 |
+| `organizations` | `Organization` (kind organizer / venue / club; status pending / active / suspended), `Membership` (user, organization, primary role; active / suspended / revoked, validity window, version), `MembershipRole` (membership, role: every role held, D-058), `Invitation` (invitee name, hashed token, role, expiry; pending / accepted / revoked) | New organizations start pending (D-025); invitations expire after 7 days (D-026; 72 hours from step 2, D-058); one pending invitation per email and organization |
+| `access` | `Permission`, `Role`, `RolePermission`, `ParticipationProfile`, `SharedField` | Doc 08's 11 roles (D-058, `access/migrations/0004_doc08_roles.py`; the 7 seed roles of D-039 kept unassignable) and 18 permissions (`readiness/migrations/0002_permissions.py` to `0005_venue_permissions.py`, `competitions/migrations/0002_permissions.py` and `0009_lifecycle_permissions.py`; `access/migrations/0006_lifecycle_permissions.py` gives the lifecycle ones to COMP_MANAGER and EVENT_LEAD); profiles club / venue / officials are ready for P5.5 |
 | `audit` | `AuditEntry` (time, action, outcome, actor, organization, role, target, versions, request ID, details) | Append-only: a database trigger refuses updates and deletes (`audit/migrations/0002_append_only.py`); identifiers only, no personal data (D-042) |
 | `outbox` | `OutboxEvent` (type, version, aggregate, organization, payload, time, request ID), `Delivery` (per consumer: pending / done / dead, attempts, next try, last error) | Written in the same transaction as the change; worker retries and dead-letters (D-040) |
 | `activity` | `ActivityEntry` (event, organization, kind, summary, target) | One row per event; replays create no duplicates; kind is an event name and a target is type plus identifier or nothing (D-046) |
@@ -163,6 +163,10 @@ cascade; user cascade, null for "no eligible recipient"), `notifications_acknowl
 unique constraints (1 partial) and 4 more foreign keys, each indexed. The totals are now 34 tables,
 49 CHECK constraints, 45 unique constraints or indexes and 38 foreign keys.
 
+Added in step 2 (P12.3, D-058): `organizations_membershiprole` (membership cascade, role protect),
+1 unique constraint and 2 foreign keys. Totals: 35 tables, 46 unique constraints or indexes and
+40 foreign keys.
+
 Added in P5.1 (2026-12-19): `reference_sport`, `reference_region` (parent protect),
 `reference_country` (its three M49 regions protect), `reference_subdivision` (country protect) and
 `reference_referenceimport`. That is 19 more CHECK constraints, 1 more unique constraint (alpha-3) and
@@ -190,6 +194,8 @@ Added in P5.3 (2026-12-21): `competitions_competition` gained the cancel reason,
 constraints (cancel recorded, twice; abandon reason; two input zones) and 2 more foreign keys. Read from
 the database, the totals are now 43 tables, 104 CHECK constraints, 53 unique constraints or indexes and
 71 foreign keys.
+
+With step 2's table merged in, the totals are 44 tables, 104 CHECK constraints, 54 unique constraints or indexes and 73 foreign keys.
 
 Tables the documents add, by phase: fixture, revision, change request, decision, venue confirmation and consultation
 (P6); notification preference (P7.5);
@@ -304,7 +310,7 @@ C10 is decided (D-060): AWS, us-west-2 evaluated first. Nothing is procured unti
   Today 17 of the 34 entries are connected: `venues`, `requestReadinessUpdate` (P12.1),
   `reviewReadinessCheck` (P12.10), `readinessDetail` (P12.13), `readinessSetupOptions`,
   `setUpReadiness` (P12.12), `createCompetition`, `createEvent` (P5.6), `competitionOptions`,
-  `venueOptions`, `eventsByDate` (P5.8; Event-Day reads it next), `activityFeed` (P4.4, filtered
+  `venueOptions`, `eventsByDate` (P5.8; the Event-Day page), `activityFeed` (P4.4, filtered
   by kind since P4.6), and `teamAccess`, `inviteTeamMember`, `revokeInvitation`,
   `changeMemberRole`, `removeMember` (P12.16). The other 17 are `null`,
   and their pages show an empty or "not available" state, never sample data.

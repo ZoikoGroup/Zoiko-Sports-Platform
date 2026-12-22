@@ -9,13 +9,14 @@ from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
-from access.tests.golden import Golden, build_golden
+from access.tests.golden import PASSWORD, Golden, build_golden
 from competitions import services
 from competitions.models import Competition, Event
-from organizations.services import create_organization
+from organizations.services import create_organization, grant_membership
 from platform_core.timeutils import to_local
 
 ZONE = "America/Los_Angeles"
@@ -27,6 +28,11 @@ class LifecycleApiTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.golden = build_golden()
+        # A second event lead at Riverside: running an event is EVENT_LEAD's (D-057, access migration 0006).
+        lead = get_user_model().objects.create_user("lead@golden.test", PASSWORD, full_name="Second Lead")
+        grant_membership(user=lead, organization=cls.golden.organizations["riverside"], role="event_lead")
+        cls.golden.users["lead"] = lead
+        cls.golden.acting["lead"] = "riverside"
 
     def competition(self, organization: Any = None, **details: Any) -> Competition:
         today = to_local(timezone.now(), ZONE).date()
@@ -81,7 +87,7 @@ class LifecycleApiTests(TestCase):
             ("in_progress", "event_lead", "Europe/London"),
         )
         self.assertEqual(started.json()["actions"], ["complete", "abandon"])
-        ended = self.run_event("coordinator", event, "complete")
+        ended = self.run_event("lead", event, "complete")
         self.assertEqual((ended.status_code, ended.json()["status"]), (200, "completed"), ended.content)
 
         completed = self.move("coordinator", cup, "complete")
@@ -174,7 +180,7 @@ class LifecycleApiTests(TestCase):
         earlier = (timezone.now() - timedelta(minutes=40)).isoformat()
         own = self.run_event("director", event, "correct-times", reason="Typo", actual_start_at=earlier)
         self.assertEqual((own.status_code, own.json()["error"]["code"]), (409, "independent_lead_required"))
-        other = self.run_event("coordinator", event, "correct-times", reason="Typo", actual_start_at=earlier)
+        other = self.run_event("lead", event, "correct-times", reason="Typo", actual_start_at=earlier)
         self.assertEqual(other.status_code, 200, other.content)
         self.assertEqual((other.json()["status"], other.json()["actual_start_source"]), ("in_progress", "correction"))
 
@@ -195,6 +201,8 @@ class LifecycleApiTests(TestCase):
             with self.subTest(actor=actor):
                 self.assertEqual(self.move(actor, cup, "activate").status_code, 403)
                 self.assertEqual(self.run_event(actor, event, "start").status_code, 403)
+        # COMP_MANAGER alone moves statuses but does not run an event on the day (D-057).
+        self.assertEqual(self.run_event("coordinator", event, "start").status_code, 403)
         self.assertEqual(Competition.objects.get(pk=cup.pk).status, "draft")
 
     def test_lists_and_details_show_the_next_actions(self):

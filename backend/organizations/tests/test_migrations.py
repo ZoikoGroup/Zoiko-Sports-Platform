@@ -53,9 +53,10 @@ class MoveOrganizationsMigrationTests(TransactionTestCase):
         self.assertNotEqual(river.public_id, old_club.public_id)
 
         membership = NewMembership.objects.get(user_id=maya.pk)
+        # The seed role became Doc 08's roles on the way (organizations 0007, D-062).
         self.assertEqual(
             (membership.organization_id, membership.role_id, membership.status),
-            (riverside.pk, "competition_director", "active"),
+            (riverside.pk, "comp_manager", "active"),
         )
         self.assertIsNotNone(membership.public_id)
         self.assertEqual(NewMembership.objects.count(), 2)

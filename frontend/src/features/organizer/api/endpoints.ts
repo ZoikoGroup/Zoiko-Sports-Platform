@@ -7,7 +7,7 @@
  *
  * Connected: Venues & Readiness (backend P12.1, decision D-047; filters, totals and the details
  * read per readiness record from P12.13). The Event-Day page also
- * reads `venues` (events, start times, readiness) until `eventDay` exists (backend P12.2), and
+ * reads `venues` (readiness) and `eventsByDate` (events) until `eventDay` exists (backend P12.2), and
  * Participating Organizations lists the venues from `venues` until `participants` exists.
  * `createCompetition` and `createEvent` are connected (backend P5.6; the competition's place, zone,
  * season and dates and events at venue records with P5.2), and the Create Event form reads its choices
@@ -15,7 +15,7 @@
  * a venue that is not on the platform yet. Both create forms offer the sports, countries, subdivisions
  * and time zones of the reference data (`sports`, `countries`, `country`, P5.1). The Competitions
  * page's list waits for its screen endpoint (P5.7). `eventsByDate` (P5.8) lists the
- * organizer's events by local date; the Event-Day page connects to it next.
+ * organizer's events by local date; the Event-Day page lists today's events from it.
  * `readinessSetupOptions` and `setUpReadiness` give an upcoming event's venue its checklist (P12.12).
  * Reports & Analytics reads its competition filter from `competitionOptions`; its figures, saved
  * reports and exports wait for the reports module (P12.4) and the Overview counters (P9).

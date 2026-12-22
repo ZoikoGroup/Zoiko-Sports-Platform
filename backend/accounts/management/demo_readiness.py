@@ -167,11 +167,20 @@ def _ago(now: datetime, days: float, time_zone: str) -> datetime:
     return max(midnight, now - timedelta(hours=2))
 
 
+DUE_MARGIN = timedelta(hours=2)  # longer than a full browser-test run
+
+
 def _due(now: datetime, days: float, time_zone: str) -> datetime:
-    """In `days` days; 0 means later today in the venue's time zone (just before midnight)."""
+    """In `days` days; 0 means later today in the venue's time zone (just before midnight).
+
+    Never less than DUE_MARGIN away: seeded just before the venue's midnight, a check "due today"
+    would turn overdue minutes later and change the demo's attention figures in the middle of a
+    browser-test run (a run that started at 23:56 in Los Angeles counted Northfield Arena as
+    needing attention halfway through).
+    """
     if days:
         return now + timedelta(days=days)
-    return max(local_to_utc(to_local(now, time_zone).date(), time(23, 59), time_zone), now)
+    return max(local_to_utc(to_local(now, time_zone).date(), time(23, 59), time_zone), now + DUE_MARGIN)
 
 
 def seed(organizer: Any, organizations: dict[str, Any]) -> list[str]:

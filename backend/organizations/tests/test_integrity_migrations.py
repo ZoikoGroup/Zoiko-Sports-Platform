@@ -107,7 +107,8 @@ class IntegrityMigrationTests(TransactionTestCase):
             public_id=uuid4(),
         )
 
-        new = self.migrate(self.latest())
+        # Up to 0005 only: organizations 0007 (Doc 08 roles) raises the version of every member it moves.
+        new = self.migrate([("organizations", "0005_team_access")])
         membership = new.get_model("organizations", "Membership").objects.get(user_id=user.pk)
         self.assertEqual((membership.version, membership.status), (1, "active"))
         self.assertEqual(new.get_model("organizations", "Invitation").objects.get(email="raj@club.com").name, "")

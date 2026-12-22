@@ -2721,9 +2721,10 @@ paths:
   /api/v1/memberships/{membership_id}/:
     patch:
       operationId: memberships_partial_update
-      description: 'Gives a member of the acting organization another role. Refused:
-        your own membership (403 `own_access`), a member whose role manages access
-        and a role that manages access (D-053: Zoiko only; 403 `protected_member`
+      description: 'Gives a member of the acting organization another role (`role`),
+        or the exact set of roles they should hold, primary first (`roles`, D-058).
+        Refused: your own membership (403 `own_access`), a member whose role manages
+        access and a role that manages access (D-053: Zoiko only; 403 `protected_member`
         / 400). `version` must be the member''s current version (409 `version_conflict`
         otherwise). Applies from the member''s next request. Needs `membership.manage`.
         Audited; publishes `membership.role_changed`.'
@@ -4571,6 +4572,16 @@ components:
       - id
       - kind
       - name
+    ContextRole:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
     ContextStatusEnum:
       enum:
       - active
@@ -5527,8 +5538,18 @@ components:
         role:
           type: string
           minLength: 1
-          description: The new role (one that does not manage access).
+          description: The new role (one that does not manage access); or send `roles`.
           maxLength: 60
+        roles:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
+          description: Every role the member should hold, primary first (D-058); none
+            may manage access.
+          maxItems: 11
+          minItems: 1
         version:
           type: integer
           minimum: 1
@@ -5867,6 +5888,17 @@ components:
       - message
       - organizer
       - readiness_id
+    Role:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Role code from the catalogue, e.g. venue_lead.
+        name:
+          type: string
+      required:
+      - code
+      - name
     Session:
       type: object
       description: '`authenticated` is always present; the other fields only when
@@ -5894,8 +5926,8 @@ components:
           type: array
           items:
             type: string
-          description: Permission codes the active context's role grants (empty without
-            an organization context).
+          description: Permission codes the active context's roles grant together
+            (empty without an organization context).
       required:
       - authenticated
     SessionUser:
@@ -6209,9 +6241,15 @@ components:
           type: string
         role:
           type: string
-          description: Role code from the catalogue.
+          description: The primary role's code from the catalogue.
         role_name:
           type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+          readOnly: true
+          description: Every role held, primary first (D-058).
         status:
           $ref: '#/components/schemas/TeamEntryStatusEnum'
         expires_at:
@@ -6232,6 +6270,7 @@ components:
       - name
       - role
       - role_name
+      - roles
       - status
       - version
     TeamEntryKindEnum:
@@ -6266,7 +6305,7 @@ components:
           type: string
         members:
           type: integer
-          description: Active members with this role.
+          description: Active members holding this role (a member may hold several).
       required:
       - description
       - id
@@ -6317,7 +6356,14 @@ components:
         email:
           type: string
         role:
-          $ref: '#/components/schemas/TeamRole'
+          allOf:
+          - $ref: '#/components/schemas/TeamRole'
+          description: The primary role.
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRole'
+          description: Every role held, primary first (D-058).
         status:
           $ref: '#/components/schemas/TeamMemberStatusEnum'
         expires_at:
@@ -6337,7 +6383,7 @@ components:
           type: boolean
           description: 'The signed-in member may change this row: their role grants
             membership.manage (invitation.manage for invitations), it is not their
-            own, and the member''s role does not manage access (D-053).'
+            own, and none of the member''s roles manages access (D-053).'
       required:
       - email
       - expires_at
@@ -6347,6 +6393,7 @@ components:
       - manageable
       - name
       - role
+      - roles
       - status
       - version
     TeamMemberKindEnum:
@@ -6971,17 +7018,24 @@ components:
         role:
           type: string
           nullable: true
-          description: Role code from the catalogue, e.g. venue_manager.
+          description: The primary role's code from the catalogue, e.g. venue_lead.
         role_name:
           type: string
           nullable: true
-          description: The role's display name, e.g. Venue manager.
+          description: The primary role's display name, e.g. Venue lead.
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContextRole'
+          description: Every role held in this context, primary first (D-058); empty
+            for Individual.
       required:
       - account_type
       - id
       - organization
       - role
       - role_name
+      - roles
   securitySchemes:
     cookieAuth:
       type: apiKey

@@ -2,10 +2,12 @@ import { newIdempotencyKey } from '../../../api/client'
 import { call, type OperationFor } from '../../../api/resource'
 import { ORGANIZER_ENDPOINTS as API } from './endpoints'
 import {
+  toCalendarEvent,
   toReadinessDetail,
   toReadinessSetupOptions,
   toVenuesData,
   venuesQuery,
+  type EventResponse,
   type ReadinessDetailResponse,
   type ReadinessSetupOptionsResponse,
   type VenuesResponse,
@@ -14,6 +16,7 @@ import type {
   AccessActivityItem,
   AccessDecision,
   ActionCenterData,
+  CalendarEvent,
   CompetitionOption,
   CompetitionsData,
   EventCompetitionOption,
@@ -70,6 +73,9 @@ interface Page<T> {
  * Actions resolve when the server has accepted them; screens then refresh
  * their data from the server instead of predicting the result locally.
  */
+/** Pages of 100 the events list follows: 500 events, far beyond the pilot's scale. */
+const MAX_EVENT_PAGES = 5
+
 const at = <Args extends unknown[]>(operation: OperationFor<Args> | null, ...args: Args) => (operation ? operation(...args) : null)
 
 export const organizerApi = {
@@ -83,6 +89,25 @@ export const organizerApi = {
   /** One venue's readiness for one event with its checks: the details panel (backend P12.13). */
   readinessDetail: (readinessId: string, signal?: AbortSignal): Promise<VenueReadiness> =>
     call<ReadinessDetailResponse>(at(API.readinessDetail, readinessId), undefined, { signal }).then(toReadinessDetail),
+  /**
+   * The organizer's events whose local start date is in [from, to] (YYYY-MM-DD, at most 92 days;
+   * GET /api/v1/events/, backend P5.8), soonest first. Follows the cursor pages, at most
+   * MAX_EVENT_PAGES of 100.
+   */
+  eventsByDate: async (from: string, to: string, signal?: AbortSignal): Promise<CalendarEvent[]> => {
+    const first = at(API.eventsByDate, from, to)
+    if (!first) return call<never>(null)
+    const events: CalendarEvent[] = []
+    let cursor: string | null = null
+    for (let page = 0; page < MAX_EVENT_PAGES; page++) {
+      const operation = cursor ? { ...first, path: `${first.path}&cursor=${encodeURIComponent(cursor)}` } : first
+      const response: Page<EventResponse> = await call<Page<EventResponse>>(operation, undefined, { signal })
+      events.push(...response.results.map(toCalendarEvent))
+      cursor = response.next ? new URL(response.next, window.location.origin).searchParams.get('cursor') : null
+      if (!cursor) break
+    }
+    return events
+  },
   eventDay: (signal?: AbortSignal) => call<EventDayData>(API.eventDay, undefined, { signal }),
   participants: (signal?: AbortSignal) => call<ParticipantsData>(API.participants, undefined, { signal }),
 
@@ -282,6 +307,7 @@ interface TeamAccessResponse {
     name: string
     email: string
     role: TeamRole
+    roles?: TeamRole[]
     status: MemberStatus
     expires_at: string | null
     version: number | null
@@ -311,6 +337,7 @@ function toTeamAccessData(response: TeamAccessResponse): TeamAccessData {
       email: m.email,
       title: null,
       role: m.role,
+      roles: m.roles?.length ? m.roles : [m.role],
       group: { id: m.role.code, name: m.role.name },
       regions: [],
       competitions: [],

@@ -39,6 +39,7 @@ def context_data(context: WorkspaceContext | None) -> dict[str, Any] | None:
         "organization": organization,
         "role": context.role or None,
         "role_name": context.role_name or None,
+        "roles": [{"code": code, "name": name} for code, name in zip(context.roles, context.role_names, strict=True)],
     }
 
 
@@ -71,7 +72,7 @@ def session_payload(request: Any) -> dict[str, Any]:
         "contexts": [context_data(c) for c in contexts],
         "context_status": context_status(active, contexts),
         "context_ended": active is None and bool(request.session.get(CONTEXT_ENDED_SESSION_KEY)),
-        # What the active context's role may do (access catalogue), so the app shows only permitted actions.
+        # What the active context's roles may do together (access catalogue), so the app shows only permitted actions.
         "permissions": sorted(permissions_for(active)),
     }
 

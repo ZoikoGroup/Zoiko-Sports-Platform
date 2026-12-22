@@ -4,7 +4,7 @@ The worker runs `send_due()` on every loop (platform_core.jobs). Each due copy i
 claimed with SELECT … FOR UPDATE SKIP LOCKED, so several workers never send one twice.
 Right before sending it checks again (Doc 04 §07):
 - the notice is still active (superseded, retracted or expired → canceled);
-- the person is still active and their role in the organization still grants the
+- the person is still active and their roles in the organization still grant the
   notice's permission (otherwise → canceled).
 
 A send that raises is retried after 1 min, 5 min, 15 min, 1 h and 4 h, then marked
@@ -21,8 +21,8 @@ from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
-from access.selectors import role_permissions
-from organizations.selectors import current_role
+from access.selectors import permissions_for_roles
+from organizations.selectors import current_roles
 
 from .models import DeliveryState, EmailDelivery, NoticeState
 
@@ -43,8 +43,8 @@ def _still_allowed(delivery: EmailDelivery) -> bool:
     user = recipient.user
     if user is None or not user.is_active or not user.email:
         return False
-    role = current_role(user.pk, recipient.notice.organization_id)
-    return role is not None and recipient.permission in role_permissions(role)
+    roles = current_roles(user.pk, recipient.notice.organization_id)
+    return recipient.permission in permissions_for_roles(roles)
 
 
 def _message(delivery: EmailDelivery) -> tuple[str, str]:

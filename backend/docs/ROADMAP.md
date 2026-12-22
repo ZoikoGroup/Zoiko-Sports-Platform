@@ -27,7 +27,7 @@ Status: ⬜ Pending · 🔄 In progress · 👀 In review · ✅ Done · ⛔ Blo
 | P8 | [Work items: the Action Centre engine](roadmap/P08-action-centre.md) | ⬜ Pending | 0 / 5 | B | P6, P7 | C08 (answered: D-057) | Action Centre page, sidebar badge |
 | P9 | [Overview analytics and search](roadmap/P09-overview-search.md) | ⬜ Pending | 0 / 3 | B | P8 | C08 (answered: D-057) | Overview page, top-bar search |
 | P10 | [Live updates and performance](roadmap/P10-realtime-performance.md) | ⬜ Pending | 0 / 4 | B | P9 | Which events update live | Live page updates |
-| P11 | [Production hardening and release](roadmap/P11-production-readiness.md) | ⬜ Pending | 0 / 9 | A + B | P1–P10 | C04, C09, C10, C11, C12 (answered: D-060) | Controlled live pilot (gates G3/G4) |
+| P11 | [Production hardening and release](roadmap/P11-production-readiness.md) | 🔄 In progress | 0 / 9 | A + B | P1–P10 | C04, C09, C10, C11, C12 (answered: D-060) | Controlled live pilot (gates G3/G4) |
 | P12 | [Remaining Phase 1 modules](roadmap/P12-remaining-modules.md) | 🔄 In progress | 5 / 16 | A + B | Per module (D-063) | C03, C06, C08, C11–C13 (answered: D-056–D-061); D-053 | Remaining sidebar pages and workspaces |
 | P13 | [Later-phase platform](roadmap/P13-later-platform.md) | ⬜ Pending | 0 / 5 | — | Each module's master specification | Per module | Platform beyond Phase 1 |
 

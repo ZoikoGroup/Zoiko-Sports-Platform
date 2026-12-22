@@ -35,6 +35,10 @@ MESSAGE = "Private message: upload the renewed certificate by Friday."
 NOTE = "Private note: the certificate on file expired."
 
 
+# Everyone at Northfield whose roles cover the venue's readiness work (venue lead and contributor).
+VENUE_PEOPLE = {"venue_lead", "venue_staff"}
+
+
 def people(notice: Notice) -> set[str]:
     return {r.user.email.split("@")[0] for r in notice.recipients.select_related("user") if r.user}
 
@@ -107,7 +111,7 @@ class EngineTests(NotificationTestCase):
     def test_shared_evidence_tells_the_organizers_reviewers_only(self):
         self.submit()
         notice = self.notice("readiness.evidence_submitted")
-        self.assertEqual(people(notice), {"director", "coordinator"})
+        self.assertEqual(people(notice), {"director", "reviewer"})  # READINESS_REVIEWER holders (D-058)
         self.assertEqual(str(notice.organization_id), str(self.golden.organizations["riverside"].public_id))
         self.assertEqual(notice.title, f"Evidence submitted: {SHARED[1]}")
         self.assertEqual(notice.body, "Northfield Arena submitted evidence for Opening Round. Review it.")
@@ -125,18 +129,18 @@ class EngineTests(NotificationTestCase):
     def test_changes_requested_tells_the_venue_without_the_note(self):
         self.send_back(self.submit())
         notice = self.notice("readiness.changes_requested")
-        self.assertEqual(people(notice), {"venue_staff"})
+        self.assertEqual(people(notice), VENUE_PEOPLE)
         self.assertEqual(notice.title, f"Changes requested: {SHARED[1]}")
         self.assertNotIn("expired", notice.body)  # Doc 04 §07: no private notes (N10)
 
     def test_an_update_request_asks_the_venue_for_a_receipt_without_its_message(self):
         self.request_update()
         notice = self.notice("readiness.update_requested")
-        self.assertEqual(people(notice), {"venue_staff"})
+        self.assertEqual(people(notice), VENUE_PEOPLE)
         self.assertTrue(notice.requires_acknowledgment)
         self.assertEqual(notice.title, "Update requested for Opening Round")
         self.assertNotIn("Friday", notice.title + notice.body)
-        [ack] = Acknowledgment.objects.all()
+        ack = Acknowledgment.objects.get(recipient__user=self.golden.users["venue_staff"])
         self.assertEqual(
             (ack.state, ack.revision, ack.policy_version, ack.due_at), ("pending", 1, POLICY_VERSION, None)
         )
@@ -147,8 +151,8 @@ class EngineTests(NotificationTestCase):
         self.assertEqual(replay(include_done=True, consumer=services.CONSUMER, event_id=event.event_id), 1)
         deliver_due()
         self.assertEqual(Notice.objects.count(), 1)
-        self.assertEqual(Recipient.objects.count(), 1)
-        self.assertEqual(Acknowledgment.objects.count(), 1)
+        self.assertEqual(Recipient.objects.count(), len(VENUE_PEOPLE))
+        self.assertEqual(Acknowledgment.objects.count(), len(VENUE_PEOPLE))
 
     def test_nobody_to_tell_is_kept_as_an_unreached_row(self):
         from organizations.services import ensure_organization
@@ -202,7 +206,7 @@ class InboxApiTests(NotificationTestCase):
 
     def test_read_unread_and_the_views(self):
         self.submit()
-        client = self.golden.client("coordinator")
+        client = self.golden.client("reviewer")
         item = client.get(LIST).json()["results"][0]
         detail = client.get(f"{LIST}{item['id']}/").json()
         self.assertFalse(detail["read"])  # opening the detail read alone changes nothing
@@ -274,7 +278,7 @@ class ScopeTests(NotificationTestCase):
         org_services.change_member_role(
             organization=riverside,
             membership_id=membership.public_id,
-            role="officials_coordinator",
+            role="event_participant",
             version=membership.version,
             actor=self.golden.users["access_manager"],
         )
@@ -291,7 +295,7 @@ class ScopeTests(NotificationTestCase):
             status_value="suspended",
         )
         deliver_due()
-        ack = Acknowledgment.objects.get()
+        ack = Acknowledgment.objects.get(recipient__user=self.golden.users["venue_staff"])
         self.assertEqual((ack.state, ack.reason), ("revoked", services.ACCESS_REASON))
 
 
@@ -318,7 +322,7 @@ class AcknowledgmentTests(NotificationTestCase):
 
         receipt = self.ack(client, item["id"], 1).json()
         self.assertEqual(
-            (receipt["revision"], receipt["role"], receipt["policy_version"]), (1, "venue_staff", POLICY_VERSION)
+            (receipt["revision"], receipt["role"], receipt["policy_version"]), (1, "venue_contributor", POLICY_VERSION)
         )
         again = self.ack(client, item["id"], 1).json()  # a new key: a real second confirmation
         self.assertEqual(again["receipt_id"], receipt["receipt_id"])
@@ -355,7 +359,11 @@ class AcknowledgmentTests(NotificationTestCase):
 
         # A receipt given before a newer revision arrives stays as it was.
         self.resend(update)
-        states = list(Acknowledgment.objects.order_by("recipient__notice__revision").values_list("state", flat=True))
+        states = list(
+            Acknowledgment.objects.filter(recipient__user=self.golden.users["venue_staff"])
+            .order_by("recipient__notice__revision")
+            .values_list("state", flat=True)
+        )
         self.assertEqual(states, ["superseded", "acknowledged", "pending"])
 
     def test_a_notice_without_an_acknowledgment_and_a_missing_key(self):
@@ -384,14 +392,13 @@ class EmailTests(NotificationTestCase):
 
     def test_each_person_gets_one_email_without_private_text(self):
         self.request_update()
-        self.assertEqual(email.send_due(), 1)
+        self.assertEqual(email.send_due(), len(VENUE_PEOPLE))
         self.assertEqual(email.send_due(), 0)
-        [message] = mail.outbox
-        self.assertEqual(message.to, [self.golden.users["venue_staff"].email])
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), sorted(f"{p}@golden.test" for p in VENUE_PEOPLE))
+        message = mail.outbox[0]
         self.assertEqual(message.subject, "Zoiko Sports: Update requested for Opening Round")
         self.assertNotIn("Friday", message.body)
-        delivery = EmailDelivery.objects.get()
-        self.assertEqual((delivery.state, delivery.attempts), ("submitted", 1))
+        self.assertEqual(set(EmailDelivery.objects.values_list("state", "attempts")), {("submitted", 1)})
 
     def test_a_failing_provider_is_retried_then_marked_failed(self):
         self.submit()
@@ -415,9 +422,10 @@ class EmailTests(NotificationTestCase):
             status_value="suspended",
         )
         deliver_due()
-        self.assertEqual(EmailDelivery.objects.get().state, "canceled")
-        self.assertEqual(email.send_due(), 0)
-        self.assertEqual(mail.outbox, [])
+        staff = EmailDelivery.objects.get(recipient__user=self.golden.users["venue_staff"])
+        self.assertEqual(staff.state, "canceled")
+        self.assertEqual(email.send_due(), 1)  # only the venue lead, who still has access
+        self.assertEqual([m.to for m in mail.outbox], [[self.golden.users["venue_lead"].email]])
 
     def test_the_check_before_sending_cancels_what_is_no_longer_allowed(self):
         self.submit()
@@ -430,7 +438,7 @@ class EmailTests(NotificationTestCase):
     def test_the_worker_sends_due_emails_on_its_loop(self):
         self.request_update()
         Worker(poll_interval=0, batch_size=10).run(max_loops=1)
-        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(len(mail.outbox), len(VENUE_PEOPLE))
 
 
 class EmailOffTests(NotificationTestCase):

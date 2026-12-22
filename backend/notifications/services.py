@@ -18,10 +18,10 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 
-from access.selectors import role_permissions, roles_granting
+from access.selectors import permissions_for_roles, roles_granting
 from audit.services import record
 from organizations import events as org_events
-from organizations.selectors import current_role, members_with_roles
+from organizations.selectors import current_roles, members_with_roles
 from outbox.services import DeliveredEvent
 from platform_core.errors import ApiError
 from platform_core.workspace import WorkspaceContext
@@ -118,8 +118,7 @@ def recheck_access(user_public_id: str, organization_public_id: str) -> int:
     )
     if not rows:
         return 0
-    role = current_role(rows[0][1], organization_public_id)
-    allowed = role_permissions(role) if role else frozenset()
+    allowed = permissions_for_roles(current_roles(rows[0][1], organization_public_id))
     lost = [pk for pk, _, permission in rows if permission not in allowed]
     if not lost:
         return 0

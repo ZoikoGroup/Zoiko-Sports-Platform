@@ -2,7 +2,7 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P11 | ⬜ Pending | A + B | P1–P10 | C04, C09, C10, C11, C12 (answered: D-060) | Controlled live pilot (gates G3/G4) |
+| P11 | 🔄 In progress | A + B | P1–P10 | C04, C09, C10, C11, C12 (answered: D-060) | Controlled live pilot (gates G3/G4) |
 
 **Objective:** ready for a controlled live pilot.
 
@@ -49,7 +49,7 @@ Older sources: ARCH §8/§9.5; FSD T19, T20, T29, T35, T36.
 | P11.4 | Full monitoring: tracing, metrics, error tracking, alerts (outbox lag, dead letters) | ⬜ Pending | B | P4 | |
 | P11.5 | Staging and production; zero-downtime migrations, rollback, runbooks, manual fallback | ⬜ Pending | B | C10 | |
 | P11.6 | Production database roles: a migration owner and an application role that cannot drop the audit trigger or truncate tables | ⬜ Pending | B | C10 | |
-| P11.7 | API contract freeze: pinned OpenAPI artifact, semantic review, compatibility check in CI | ⬜ Pending | B (first slice, step 1), then A (freeze) | P5–P10; C04 | |
+| P11.7 | API contract freeze: pinned OpenAPI artifact, semantic review, compatibility check in CI | 👀 In review (first slice: pinned baseline and CI check; the freeze follows, A) | B (first slice, step 1), then A (freeze) | P5–P10; C04 | PR #15 |
 | P11.8 | Pilot rehearsal and release evidence: the 8-step journey on staging; GO / NO-GO record | ⬜ Pending | A + B | P11.1–P11.7, P11.9; C09 | |
 | P11.9 | Retention by record class, legal holds and scheduled purge (C11) | ⬜ Pending | B | P4, P12.8; D-060 | |
 
@@ -107,6 +107,12 @@ Older sources: ARCH §8/§9.5; FSD T19, T20, T29, T35, T36.
   - C. Contract tests: schema validation, a compatibility diff against the frozen version, positive and negative authorization, stale and replayed writes.
   - D. Architect and Security sign the version; the frontend uses the same version.
 - **Accepted when:** a tagged, read-only contract file exists. CI fails on any breaking change that has no new version and approval.
+- **First slice delivered (2026-12-21, Developer B, D-063 step 1):** gate A and the compatibility part of gate C.
+  - Baseline `docs/contracts/openapi-baseline.yaml`: `openapi.yaml` exported from `main` at `cc2b579`, re-pinned on 2026-12-22 to `f86c675` (the merge of P5.1–P5.3, whose status renames and new required fields were approved in PR #14). `openapi-baseline.json` records the commit, contract version, generator (drf-spectacular 0.30.0) and SHA-256 (LF line endings).
+  - `python manage.py check_contract` (`platform_core/contract.py`) fails on a breaking change since the baseline, and on a baseline edited by hand. Breaking: an operation or success response removed; a public operation now needing sign-in; a request `old` accepted that `new` may refuse (new required parameter, body or property; parameter removed; narrower type, format, nullability, enum or limits); a response property removed or no longer always present, retyped, newly nullable, or a new enum value. Additions clients can ignore pass. CI runs it after the `openapi.yaml` check (`scripts/ci.sh`).
+  - Approving a breaking change: raise `info.version`, merge after review, then `python manage.py check_contract --pin <merge commit>`.
+  - Tests: `platform_core/tests/test_contract.py` (18).
+  - Still for the freeze (Developer A, step 15): gate B (Docs 01–13 mapped to operations), the rest of gate C (authorization and replay contract tests), gate D (signatures), and a tag.
 
 ### P11.8 Pilot rehearsal and release evidence
 - **Why:** Doc 16 defines the evidence for GO / NO-GO; no other work package produces it.

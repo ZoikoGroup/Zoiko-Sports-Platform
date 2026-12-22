@@ -34,8 +34,8 @@ organization (public UUID, the visibility scope), occurred-at time and correlati
 | `invitation.accepted` | 1 | `invitation_id`, `organization_id`, `membership_id`, `user_id`, `role` | An invitation was accepted: the person is now an active member with that role. |
 | `invitation.created` | 1 | `invitation_id`, `organization_id`, `role`, optional `invited_by` | Someone was invited to join an organization with a role. |
 | `invitation.revoked` | 1 | `invitation_id`, `organization_id` | A pending invitation was withdrawn (also when a newer one replaces it). |
-| `membership.granted` | 1 | `membership_id`, `organization_id`, `user_id`, `role` | A person was made an active member directly (operator or demo set-up), not by invitation. |
-| `membership.role_changed` | 1 | `membership_id`, `organization_id`, `user_id`, `role`, `previous_role` | A member was given another role in the organization (Team & Access). |
+| `membership.granted` | 1 | `membership_id`, `organization_id`, `user_id`, `role`, optional `roles` | A person was made an active member directly (operator or demo set-up), not by invitation. `role` is the primary role; `roles` lists every role held (D-058). |
+| `membership.role_changed` | 1 | `membership_id`, `organization_id`, `user_id`, `role`, `previous_role`, optional `roles`, `previous_roles` | A member's roles in the organization changed (Team & Access, operators). `role` is the primary role; `roles` and `previous_roles` list every role held after and before (D-058). |
 | `membership.status_changed` | 1 | `membership_id`, `organization_id`, `user_id`, `status`, `previous_status` | A membership was suspended, revoked or reactivated (by an operator or a re-invitation). |
 | `organization.status_changed` | 1 | `organization_id`, `status`, `previous_status` | An organization was verified, suspended or reinstated (pending, active, suspended). |
 

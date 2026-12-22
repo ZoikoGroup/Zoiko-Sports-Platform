@@ -27,19 +27,24 @@ ORGANIZATIONS = {
     "club_c": ("Club C", "club"),
 }
 
-# email -> (full name, [(organization key, role)])
-USERS = {
+# Doc 08 roles (D-058), as D-062 maps the earlier seed roles. The first role is the primary one.
+ORGANIZER_LEAD = ("comp_manager", "schedule_reviewer", "event_lead", "readiness_reviewer")
+VENUE_LEAD = ("venue_lead", "readiness_reviewer")
+CLUB_LEAD = ("team_coordinator",)
+
+# email -> (full name, [(organization key, roles)])
+USERS: dict[str, tuple[str, list[tuple[str, tuple[str, ...]]]]] = {
     "demo@zoikosports.test": (
         "Demo Operator",
-        [("organizer", "competition_director"), ("venue", "venue_manager"), ("club", "club_coordinator")],
+        [("organizer", ORGANIZER_LEAD), ("venue", VENUE_LEAD), ("club", CLUB_LEAD)],
     ),
-    "organizer@zoikosports.test": ("Olivia Organizer", [("organizer", "competition_director")]),
-    # Manages who has access to the organizer (Team & Access: invitations, roles, removals).
-    "access@zoikosports.test": ("Avery Access", [("organizer", "organization_access_manager")]),
-    "venue@zoikosports.test": ("Victor Venue", [("venue", "venue_manager")]),
-    "club@zoikosports.test": ("Casey Club", [("club", "club_coordinator")]),
-    "clubb@zoikosports.test": ("Bea Club B", [("club_b", "club_coordinator")]),
-    "clubc@zoikosports.test": ("Cam Club C", [("club_c", "club_coordinator")]),
+    "organizer@zoikosports.test": ("Olivia Organizer", [("organizer", ORGANIZER_LEAD)]),
+    # Owns the organizer and manages who has access (Team & Access: invitations, roles, removals).
+    "access@zoikosports.test": ("Avery Access", [("organizer", ("access_admin", "org_owner"))]),
+    "venue@zoikosports.test": ("Victor Venue", [("venue", VENUE_LEAD)]),
+    "club@zoikosports.test": ("Casey Club", [("club", CLUB_LEAD)]),
+    "clubb@zoikosports.test": ("Bea Club B", [("club_b", CLUB_LEAD)]),
+    "clubc@zoikosports.test": ("Cam Club C", [("club_c", CLUB_LEAD)]),
     "individual@zoikosports.test": ("Indra Individual", []),
 }
 
@@ -70,8 +75,8 @@ class Command(BaseCommand):
             user.is_active = True
             user.set_password(password)
             user.save()
-            for org_key, role in memberships:
-                grant_membership(user=user, organization=orgs[org_key], role=role)
+            for org_key, roles in memberships:
+                grant_membership(user=user, organization=orgs[org_key], role=roles)
             self.stdout.write(f"  {email}")
 
         # The golden event's competition and venue readiness (P12.1; D-047).
