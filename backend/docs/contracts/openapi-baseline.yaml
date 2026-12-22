@@ -1,0 +1,4732 @@
+openapi: 3.0.3
+info:
+  title: Zoiko Sports API
+  version: 1.0.0
+  description: 'Conventions: errors use {"error": {code, message, request_id, fields?}};
+    every response carries X-Request-ID; lists use cursor pagination ({next, previous,
+    results}); creates take an Idempotency-Key header; edits state the `version` they
+    are based on and get 409 version_conflict when it moved; instants are RFC 3339
+    in UTC; time zones are IANA names.'
+paths:
+  /api/v1/activity/:
+    get:
+      operationId: activity_list
+      description: 'Readable entries about the acting organization, newest first,
+        built from events. Needs an organization workspace whose role grants `activity.view`.
+        Entries about other organizations are never included. Filters: `kind` (repeatable;
+        a family such as `invitation` or a full type such as `invitation.accepted`)
+        and `target_type` with `target_id` (one record''s history). Each entry names
+        the record it is about in `target`.'
+      summary: The organization's activity feed
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - in: query
+        name: kind
+        schema:
+          type: array
+          items:
+            enum:
+            - invitation
+            - membership
+            - organization
+            - readiness
+            - invitation.accepted
+            - invitation.created
+            - invitation.revoked
+            - membership.granted
+            - membership.role_changed
+            - membership.status_changed
+            - organization.status_changed
+            - readiness.check_reviewed
+            - readiness.update_requested
+            type: string
+            description: |-
+              * `invitation` - invitation
+              * `membership` - membership
+              * `organization` - organization
+              * `readiness` - readiness
+              * `invitation.accepted` - invitation.accepted
+              * `invitation.created` - invitation.created
+              * `invitation.revoked` - invitation.revoked
+              * `membership.granted` - membership.granted
+              * `membership.role_changed` - membership.role_changed
+              * `membership.status_changed` - membership.status_changed
+              * `organization.status_changed` - organization.status_changed
+              * `readiness.check_reviewed` - readiness.check_reviewed
+              * `readiness.update_requested` - readiness.update_requested
+        description: Only these kinds; repeat for several (kind=invitation&kind=membership).
+          A family (invitation) matches every event type in it; a full type (invitation.accepted)
+          only itself.
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: target_id
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+        description: 'With target_type: the record''s public ID.'
+      - in: query
+        name: target_type
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description: 'With target_id: one record''s history, e.g. invitation.'
+      tags:
+      - activity
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedActivityEntryList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/auth/config/:
+    get:
+      operationId: auth_config_retrieve
+      description: Which sign-in methods are genuinely available in this environment.
+      summary: Available sign-in methods
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthConfig'
+          description: ''
+  /api/v1/auth/csrf/:
+    get:
+      operationId: auth_csrf_retrieve
+      description: Sets the CSRF cookie the SPA echoes back in X-CSRFToken.
+      summary: Set the CSRF cookie
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+          description: ''
+  /api/v1/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: 'Authenticates, then resolves the account''s workspace contexts:
+        exactly one candidate is entered; several leave `context` null with `context_status`
+        selection_required (choose one with PUT /me/context/); none gives no_access.
+        With `account_type` (the sign-in tile) the candidates are that type''s only:
+        if the account holds none, the sign-in fails with invalid_credentials, the
+        same answer as a wrong password, and no session is created (D-052). The tile
+        never grants access.'
+      summary: Sign in
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: Too many requests (rate_limited with retry_after).
+  /api/v1/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      summary: Sign out
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/auth/password-reset/:
+    post:
+      operationId: auth_password_reset_create
+      summary: Request a password-reset link
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+          description: Accepted. Identical for registered and unknown addresses.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: Too many requests (rate_limited with retry_after).
+  /api/v1/auth/password-reset/confirm/:
+    post:
+      operationId: auth_password_reset_confirm_create
+      summary: Set a new password from a reset link
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: Too many requests (rate_limited with retry_after).
+  /api/v1/auth/providers/{provider}/start/:
+    post:
+      operationId: auth_providers_start_create
+      description: 'No provider flow is connected yet: every call returns an error
+        explaining why.'
+      summary: Start federated sign-in
+      parameters:
+      - in: path
+        name: provider
+        schema:
+          type: string
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: Too many requests (rate_limited with retry_after).
+        '501':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not implemented in this environment.
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Temporarily unavailable.
+  /api/v1/auth/register/:
+    post:
+      operationId: auth_register_create
+      summary: Register an account
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+          description: Accepted. Identical for registered and unknown addresses.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: Too many requests (rate_limited with retry_after).
+  /api/v1/auth/session/:
+    get:
+      operationId: auth_session_retrieve
+      summary: Current session
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+  /api/v1/auth/verify-email/:
+    post:
+      operationId: auth_verify_email_create
+      summary: Verify an email address
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: Too many requests (rate_limited with retry_after).
+  /api/v1/auth/verify-email/resend/:
+    post:
+      operationId: auth_verify_email_resend_create
+      summary: Send a new verification link
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+          description: Accepted. Identical for registered and unknown addresses.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: Too many requests (rate_limited with retry_after).
+  /api/v1/competitions/:
+    get:
+      operationId: competitions_list
+      description: 'The competitions the acting organization owns, newest first, in
+        cursor pages, each with its event count and first and last event start. Filters:
+        `q` (name), `sport`, `status`, `region` (has an event there). Needs an organization
+        workspace whose role grants `competition.view`; other organizations'' competitions
+        are never included.'
+      summary: Your organization's competitions
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 200
+        description: Part of the competition name, any case.
+      - in: query
+        name: region
+        schema:
+          enum:
+          - north_america
+          - south_america
+          - europe
+          - africa
+          - asia
+          - oceania
+          type: string
+          minLength: 1
+        description: |-
+          Competitions with at least one event in this region.
+
+          * `north_america` - North America
+          * `south_america` - South America
+          * `europe` - Europe
+          * `africa` - Africa
+          * `asia` - Asia
+          * `oceania` - Oceania
+      - in: query
+        name: sport
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 40
+        description: Sport code, e.g. ice_hockey.
+      - in: query
+        name: status
+        schema:
+          enum:
+          - planned
+          - active
+          - completed
+          - cancelled
+          type: string
+          minLength: 1
+        description: |-
+          * `planned` - Planned
+          * `active` - Active
+          * `completed` - Completed
+          * `cancelled` - Cancelled
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCompetitionList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+    post:
+      operationId: competitions_create
+      description: 'Creates a competition owned by the acting organizer organization
+        (taken from the workspace, never the body). Needs `competition.create`. Audited;
+        publishes `competition.created`. Send a new Idempotency-Key per submission:
+        a retry with the same key returns the same competition.'
+      summary: Create a competition
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompetitionInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CompetitionInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CompetitionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Competition'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/competitions/{competition_id}/:
+    get:
+      operationId: competitions_retrieve
+      description: One competition of the acting organization, with its event count
+        and first and last event start. Needs `competition.view`; another organization's
+        competition answers 404.
+      summary: One of your organization's competitions
+      parameters:
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Competition'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/competitions/{competition_id}/events/:
+    get:
+      operationId: competitions_events_list
+      description: The events of one of the acting organization's competitions, soonest
+        first, in cursor pages. Needs `competition.view`; another organization's competition
+        answers 404.
+      summary: A competition's events
+      parameters:
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+    post:
+      operationId: competitions_events_create
+      description: Schedules an event of one of the acting organization's competitions
+        at a venue organization. Needs `event.create`; another organization's competition
+        answers 404; a completed or cancelled competition answers 409 competition_closed.
+        The start is an instant with its UTC offset, plus the event's IANA time zone.
+        Audited; publishes `event.scheduled`. Send a new Idempotency-Key per submission.
+      summary: Schedule an event
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: competition_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - competitions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/events/:
+    get:
+      operationId: events_list
+      description: 'The events of all the acting organization''s competitions whose
+        start, in the event''s own time zone, falls between `from` and `to` (both
+        included, at most 92 days), soonest first, in cursor pages. Optional filters:
+        `competition`, `region`, `status`. Needs `competition.view`.'
+      summary: Your organization's events by local date
+      parameters:
+      - in: query
+        name: competition
+        schema:
+          type: string
+          format: uuid
+        description: Only this competition's events.
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: First local start date (YYYY-MM-DD), included.
+        required: true
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: region
+        schema:
+          enum:
+          - north_america
+          - south_america
+          - europe
+          - africa
+          - asia
+          - oceania
+          type: string
+          minLength: 1
+        description: |-
+          * `north_america` - North America
+          * `south_america` - South America
+          * `europe` - Europe
+          * `africa` - Africa
+          * `asia` - Asia
+          * `oceania` - Oceania
+      - in: query
+        name: status
+        schema:
+          enum:
+          - scheduled
+          - completed
+          - cancelled
+          type: string
+          minLength: 1
+        description: |-
+          * `scheduled` - Scheduled
+          * `completed` - Completed
+          * `cancelled` - Cancelled
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: Last local start date (YYYY-MM-DD), included; at most 92 days
+          after `from`.
+        required: true
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/events/venue-options/:
+    get:
+      operationId: events_venue_options_list
+      description: Active venue organizations, by name, in cursor pages; `q` searches
+        the name. These are the `venue_id` choices for scheduling an event. Needs
+        `event.create`. Until company decision C01, any active venue organization
+        may host (D-047).
+      summary: Venues an event can be scheduled at
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 200
+        description: Part of the venue name, any case.
+      tags:
+      - competitions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedVenueOptionList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/invitations/:
+    post:
+      operationId: invitations_create
+      description: Emails a single-use invitation to join the acting organization
+        with a role. The role must be offered for the organization's kind and must
+        not manage access (those stay with Zoiko, D-053); an active member's address
+        answers 409 `already_member`. A newer invitation to the same address replaces
+        the earlier one. `message` is quoted in the email and not stored. Needs `invitation.manage`.
+        Audited; publishes `invitation.created`. Send a new Idempotency-Key per submission.
+      summary: Invite someone to your organization
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      tags:
+      - team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InviteInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InviteInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamEntry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/invitations/{invitation_id}/revoke/:
+    post:
+      operationId: invitations_revoke_create
+      description: The link stops working at once. Only a pending invitation of the
+        acting organization can be withdrawn; anything else answers 404. Needs `invitation.manage`.
+        Audited; publishes `invitation.revoked`.
+      summary: Withdraw an invitation
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: invitation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/invitations/accept/:
+    post:
+      operationId: invitations_accept_create
+      description: 'Creates (or reactivates) the membership, marks the invitation
+        used and makes the organization''s workspace the active context. Errors: invitation_invalid,
+        invitation_expired, invitation_used (409), invitation_email_mismatch (403),
+        already_member (409).'
+      summary: Accept an invitation
+      tags:
+      - invitations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationTokenRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InvitationTokenRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InvitationTokenRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: Too many requests (rate_limited with retry_after).
+  /api/v1/invitations/preview/:
+    post:
+      operationId: invitations_preview_create
+      description: |-
+        What an emailed invitation offers, so the person can decide before signing in.
+
+        POST (not GET) keeps the token out of URLs and access logs.
+      summary: Preview an invitation
+      tags:
+      - invitations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationTokenRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/InvitationTokenRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InvitationTokenRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationPreview'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: Too many requests (rate_limited with retry_after).
+  /api/v1/me/:
+    get:
+      operationId: me_retrieve
+      summary: The signed-in user and workspace contexts
+      tags:
+      - me
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+  /api/v1/me/badges/:
+    get:
+      operationId: me_badges_retrieve
+      description: Unread active notifications and those waiting for your acknowledgment,
+        in the workspace you are acting in (zero in the Individual workspace). Poll
+        it (the page does every 60 seconds while visible); send the last `ETag` in
+        `If-None-Match` and an unchanged count answers 304 with no body.
+      summary: The bell's counts
+      parameters:
+      - in: header
+        name: If-None-Match
+        schema:
+          type: string
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Badges'
+          description: ''
+        '304':
+          description: The counts have not changed.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/me/context/:
+    get:
+      operationId: me_context_retrieve
+      description: 'The active workspace context: read it (requires one) or switch
+        it.'
+      summary: The active workspace context
+      tags:
+      - me
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceContext'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+    put:
+      operationId: me_context_update
+      description: Verifies the context against current memberships, rotates the session
+        ID and drops every session value scoped to the previous context. 404 when
+        the context is unknown or not the user's.
+      summary: Switch workspace context
+      tags:
+      - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContextSwitchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ContextSwitchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ContextSwitchRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/me/contexts/:
+    get:
+      operationId: me_contexts_retrieve
+      summary: Workspace contexts the user may act in
+      tags:
+      - me
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+  /api/v1/me/notifications/:
+    get:
+      operationId: me_notifications_list
+      description: 'Newest first, cursor-paginated. `view`: all (default), unread,
+        or acknowledgment (waiting for your confirmation). Opening this list never
+        marks anything read. Only your own notifications in the workspace you are
+        acting in, while your role there still grants what the notification is about;
+        anything else answers 404.'
+      summary: Your notifications
+      parameters:
+      - name: cursor
+        required: false
+        in: query
+        description: Opaque position from a previous page's next/previous link.
+        schema:
+          type: string
+      - name: page_size
+        required: false
+        in: query
+        description: Rows per page (default 25, at most 100).
+        schema:
+          type: integer
+      - in: query
+        name: view
+        schema:
+          enum:
+          - all
+          - unread
+          - acknowledgment
+          type: string
+          default: all
+          minLength: 1
+        description: |-
+          all (default), unread (unread active notices) or acknowledgment (waiting for your confirmation).
+
+          * `all` - all
+          * `unread` - unread
+          * `acknowledgment` - acknowledgment
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedNotificationList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/me/notifications/{notification_id}/:
+    get:
+      operationId: me_notifications_retrieve
+      description: 'Reading it does not mark it read: the client marks it read when
+        the person opens it. Only your own notifications in the workspace you are
+        acting in, while your role there still grants what the notification is about;
+        anything else answers 404.'
+      summary: One notification
+      parameters:
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/me/notifications/{notification_id}/acknowledge/:
+    post:
+      operationId: me_notifications_acknowledge_create
+      description: 'Confirms you received the notification''s exact `revision` and
+        returns the receipt; confirming again returns the same receipt. 409: `acknowledgment_not_required`,
+        `revision_mismatch` (it changed: read it again), `notice_superseded` (a newer
+        one replaced it), `acknowledgment_closed` (revoked or waived). Acknowledging
+        records a receipt only: it never changes the request or record it is about.
+        Audited (`notification.acknowledged`). Only your own notifications in the
+        workspace you are acting in, while your role there still grants what the notification
+        is about; anything else answers 404.'
+      summary: Acknowledge a notification
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/me/notifications/{notification_id}/read/:
+    post:
+      operationId: me_notifications_read_create
+      description: Sets or clears the read time; repeating it changes nothing. Only
+        your own notifications in the workspace you are acting in, while your role
+        there still grants what the notification is about; anything else answers 404.
+      summary: Mark a notification read (or unread)
+      parameters:
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/me/notifications/{notification_id}/unread/:
+    post:
+      operationId: me_notifications_unread_create
+      description: Sets or clears the read time; repeating it changes nothing. Only
+        your own notifications in the workspace you are acting in, while your role
+        there still grants what the notification is about; anything else answers 404.
+      summary: Mark a notification read (or unread)
+      parameters:
+      - in: path
+        name: notification_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/me/notifications/read-all/:
+    post:
+      operationId: me_notifications_read_all_create
+      description: Marks read every unread notification of this workspace created
+        up to `as_of` (the server time of the read the person saw), so one that arrives
+        meanwhile stays unread. Only your own notifications in the workspace you are
+        acting in, while your role there still grants what the notification is about;
+        anything else answers 404.
+      summary: Mark all your notifications read
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadAllInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReadAllInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReadAllInputRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadAll'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/memberships/{membership_id}/:
+    patch:
+      operationId: memberships_partial_update
+      description: 'Gives a member of the acting organization another role. Refused:
+        your own membership (403 `own_access`), a member whose role manages access
+        and a role that manages access (D-053: Zoiko only; 403 `protected_member`
+        / 400). `version` must be the member''s current version (409 `version_conflict`
+        otherwise). Applies from the member''s next request. Needs `membership.manage`.
+        Audited; publishes `membership.role_changed`.'
+      summary: Change a member's role
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberRoleInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberRoleInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberRoleInputRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamEntry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/memberships/{membership_id}/remove/:
+    post:
+      operationId: memberships_remove_create
+      description: The member loses the organization's workspace on their next request;
+        the record is kept (status revoked) and a new invitation can bring them back.
+        Same refusals and `version` rule as changing a role. Needs `membership.manage`.
+        Audited; publishes `membership.status_changed`.
+      summary: End a member's access
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberRemoveInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MemberRemoveInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MemberRemoveInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamEntry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/organizer/team-access/:
+    get:
+      operationId: organizer_team_access_retrieve
+      description: 'The acting organization''s members and open invitations, its roles
+        as permission groups and the roles the signed-in member may give, from one
+        read. Each row says whether the signed-in member may change it (`manageable`).
+        Access requests and reviews are not built yet: `requests` is empty and `summary.reviews_due`
+        is null. Needs an organization workspace whose role grants `membership.view`.'
+      summary: Team & Access page
+      tags:
+      - organizer
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamAccessScreen'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/organizer/venues/:
+    get:
+      operationId: organizer_venues_retrieve
+      description: 'Readiness of the venues hosting the acting organizer''s events:
+        summary, queue, items needing attention, today''s activity and totals by region,
+        from one scoped read. Only checks the venue shared are included. `competition`
+        and `region` narrow the summary, queue, attention and activity alike (`regions`
+        follows `competition` only); `status` narrows the queue only; the queue holds
+        at most `limit` rows and `venues_total` counts every match. A queue row has
+        check counts; GET /api/v1/venue-readiness/{id}/ has the checks. Unknown parameters
+        answer 400. Needs an organization workspace whose role grants `readiness.view`.'
+      summary: Venues & Readiness page
+      parameters:
+      - in: query
+        name: competition
+        schema:
+          type: string
+          format: uuid
+        description: One of the organizer's competitions.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+        description: The most queue rows to return (default 50, at most 200).
+      - in: query
+        name: region
+        schema:
+          enum:
+          - north_america
+          - south_america
+          - europe
+          - africa
+          - asia
+          - oceania
+          type: string
+          minLength: 1
+        description: |-
+          The event's region.
+
+          * `north_america` - North America
+          * `south_america` - South America
+          * `europe` - Europe
+          * `africa` - Africa
+          * `asia` - Asia
+          * `oceania` - Oceania
+      - in: query
+        name: status
+        schema:
+          enum:
+          - ready
+          - pending_review
+          - needs_attention
+          type: string
+          minLength: 1
+        description: |-
+          Queue rows with this status (the tab).
+
+          * `ready` - ready
+          * `pending_review` - pending_review
+          * `needs_attention` - needs_attention
+      tags:
+      - organizer
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenuesScreen'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/readiness-checks/{check_id}/evidence/:
+    post:
+      operationId: readiness_checks_evidence_create
+      description: 'The venue submits evidence for one of its own checks, shared or
+        private (P12.11): a title of 1 to 200 characters (file upload comes with P12.8).
+        The check goes to submitted, also after changes were requested; an accepted
+        check answers 409 `check_already_accepted`. Another venue''s check, or a cancelled
+        event''s, answers 404. Needs a venue workspace whose role grants `readiness.submit`.
+        Audited; the organizer sees a shared check as submitted on its Venues & Readiness
+        page.'
+      summary: Submit evidence for one of your venue's checks
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: check_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - readiness
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvidenceInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EvidenceInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EvidenceInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Evidence'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/readiness-checks/{check_id}/review/:
+    post:
+      operationId: readiness_checks_review_create
+      description: 'The event''s organizer reviews evidence the venue submitted for
+        a shared check: `{"accepted": true}` accepts it; `{"accepted": false, "note":
+        "…"}` sends it back with a reason (1 to 300 characters). Only a submitted
+        check can be reviewed (409 `check_not_submitted`). A private check or another
+        organizer''s check answers 404. Needs `readiness.review`. The venue sees the
+        outcome in its activity feed.'
+      summary: Accept a venue's readiness check, or send it back
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: check_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - readiness
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckReviewInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CheckReviewInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CheckReviewInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckReview'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/venue-readiness/:
+    post:
+      operationId: venue_readiness_create
+      description: 'Gives an upcoming event''s venue its checklist (P12.12): 1 to
+        100 checks with unique titles, each shared with the organizer and optionally
+        safety-critical, and an optional due time before the event starts. Answers
+        201 with the readiness; if the venue already has a checklist for the event,
+        200 with that one, unchanged. Another organizer''s event answers 404; a cancelled,
+        completed or started event 409 `event_not_upcoming`. Needs `readiness.setup`.
+        Audited; publishes `readiness.opened`.'
+      summary: Set up an event venue's readiness checklist
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      tags:
+      - readiness
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadinessSetupInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReadinessSetupInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReadinessSetupInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessDetail'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/venue-readiness/{readiness_id}/:
+    get:
+      operationId: venue_readiness_retrieve
+      description: 'The details panel of the Venues & Readiness page: the queue row''s
+        fields plus every check the venue shared, in checklist order (the queue itself
+        carries only counts). Needs an organization workspace whose role grants `readiness.view`;
+        another organizer''s readiness, or a cancelled event''s, answers 404.'
+      summary: One venue's readiness for one event, with its checks
+      parameters:
+      - in: path
+        name: readiness_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - readiness
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+  /api/v1/venue-readiness/{readiness_id}/update-requests/:
+    post:
+      operationId: venue_readiness_update_requests_create
+      description: The event's organizer asks the venue to update its readiness for
+        that event. The venue sees it in its activity feed. Needs an organization
+        workspace whose role grants `readiness.request_update`; readiness of another
+        organizer's event answers 404.
+      summary: Ask a venue to update its readiness
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: readiness_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - readiness
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRequestInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UpdateRequestInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UpdateRequestInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The Idempotency-Key was already used for a different request
+            (idempotency_key_reused).
+  /api/v1/venue-readiness/setup-options/:
+    get:
+      operationId: venue_readiness_setup_options_retrieve
+      description: 'The Set Up Readiness dialog''s choices: the organization''s scheduled
+        events that have not started and whose venue has no checklist yet (soonest
+        first, at most 200), and the suggested checklist (D-049). Needs an organization
+        workspace whose role grants `readiness.setup`.'
+      summary: What a venue checklist can be set up for
+      tags:
+      - readiness
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessSetupOptions'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/venue/readiness/:
+    get:
+      operationId: venue_readiness_screen
+      description: The events the acting venue hosts (not cancelled), each with its
+        readiness status and check counts over every check, shared and private, plus
+        the latest update requests from organizers, message included. Needs a venue
+        workspace whose role grants `readiness.venue_view`.
+      summary: 'Venue: Readiness page'
+      tags:
+      - venue
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueReadinessScreen'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+  /api/v1/venue/readiness/{readiness_id}/:
+    get:
+      operationId: venue_readiness_checklist
+      description: Every check of one event the acting venue hosts (shared and private),
+        with due times, the organizer's reasons and evidence counts, and every update
+        request about it. Another venue's readiness, or a cancelled event's, answers
+        404. Needs `readiness.venue_view`.
+      summary: 'Venue: one event''s checklist'
+      parameters:
+      - in: path
+        name: readiness_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - venue
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueReadinessDetail'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+components:
+  schemas:
+    AccountTypeEnum:
+      enum:
+      - organization
+      - venue
+      - club
+      - individual
+      type: string
+      description: |-
+        * `organization` - Organization
+        * `venue` - Venue
+        * `club` - Team / Club
+        * `individual` - Individual
+    AccountTypeOption:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/AccountTypeEnum'
+        label:
+          type: string
+      required:
+      - id
+      - label
+    AcknowledgeInputRequest:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+          description: The revision the person read (the item's `revision`).
+      required:
+      - revision
+    Acknowledgment:
+      type: object
+      properties:
+        state:
+          $ref: '#/components/schemas/AcknowledgmentStateEnum'
+        revision:
+          type: integer
+          description: The notice revision this confirmation is for.
+        due_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'Null: no deadline is set (D-054).'
+        overdue:
+          type: boolean
+          description: Pending past `due_at` (derived, never stored).
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        receipt_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set once acknowledged.
+        policy_version:
+          type: string
+        reason:
+          type: string
+          description: Why it was superseded, revoked or waived; empty otherwise.
+      required:
+      - acknowledged_at
+      - due_at
+      - overdue
+      - policy_version
+      - reason
+      - receipt_id
+      - revision
+      - state
+    AcknowledgmentStateEnum:
+      enum:
+      - pending
+      - acknowledged
+      - waived
+      - superseded
+      - revoked
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `acknowledged` - Acknowledged
+        * `waived` - Waived
+        * `superseded` - Superseded
+        * `revoked` - Revoked
+    Activity:
+      type: object
+      properties:
+        id:
+          type: string
+        readiness_id:
+          type: string
+          format: uuid
+        venue:
+          type: string
+        summary:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ActivityKindEnum'
+        at:
+          type: string
+          format: date-time
+        time_zone:
+          type: string
+      required:
+      - at
+      - id
+      - kind
+      - readiness_id
+      - summary
+      - time_zone
+      - venue
+    ActivityEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        occurred_at:
+          type: string
+          format: date-time
+          readOnly: true
+        kind:
+          type: string
+          description: Event type the entry was built from, e.g. invitation.accepted.
+        summary:
+          type: string
+          description: One readable line, e.g. 'Casey Club joined Club A as Club coordinator.'
+        target:
+          allOf:
+          - $ref: '#/components/schemas/ActivityTarget'
+          nullable: true
+          readOnly: true
+          description: The record the entry is about; null if none.
+      required:
+      - id
+      - kind
+      - occurred_at
+      - summary
+      - target
+    ActivityKindEnum:
+      enum:
+      - completed
+      - in_progress
+      - scheduled
+      type: string
+      description: |-
+        * `completed` - completed
+        * `in_progress` - in_progress
+        * `scheduled` - scheduled
+    ActivityTarget:
+      type: object
+      properties:
+        type:
+          type: string
+          description: What kind of record, e.g. invitation, membership, organization.
+        id:
+          type: string
+          description: The record's public ID.
+      required:
+      - id
+      - type
+    Attention:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The check that needs attention.
+        readiness_id:
+          type: string
+          format: uuid
+        venue:
+          type: string
+        detail:
+          type: string
+        severity:
+          $ref: '#/components/schemas/SeverityEnum'
+      required:
+      - detail
+      - id
+      - readiness_id
+      - severity
+      - venue
+    AuthConfig:
+      type: object
+      properties:
+        account_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountTypeOption'
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderOption'
+        passkeys_enabled:
+          type: boolean
+        session_remember_days:
+          type: integer
+          description: Lifetime in days of a 'keep me signed in' session.
+      required:
+      - account_types
+      - passkeys_enabled
+      - providers
+      - session_remember_days
+    BadgeCounts:
+      type: object
+      properties:
+        unread:
+          type: integer
+          description: Unread active notices (the bell; show 99+ above 99).
+        needs_acknowledgment:
+          type: integer
+      required:
+      - needs_acknowledgment
+      - unread
+    Badges:
+      type: object
+      properties:
+        notifications:
+          $ref: '#/components/schemas/BadgeCounts'
+        as_of:
+          type: string
+          format: date-time
+          description: Server time of this read (the watermark for read-all).
+      required:
+      - as_of
+      - notifications
+    CheckCount:
+      type: object
+      properties:
+        complete:
+          type: integer
+        total:
+          type: integer
+      required:
+      - complete
+      - total
+    CheckReview:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        readiness_id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/CheckReviewStateEnum'
+          readOnly: true
+        note:
+          type: string
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - id
+      - note
+      - readiness_id
+      - reviewed_at
+      - state
+      - title
+    CheckReviewInputRequest:
+      type: object
+      properties:
+        accepted:
+          type: boolean
+          description: True accepts the evidence; false sends the check back.
+        note:
+          type: string
+          default: ''
+          description: Why the venue must change it (required when not accepted; ignored
+            when accepted).
+          maxLength: 300
+      required:
+      - accepted
+    CheckReviewStateEnum:
+      enum:
+      - accepted
+      - changes_requested
+      type: string
+      description: |-
+        * `accepted` - accepted
+        * `changes_requested` - changes_requested
+    CheckStateEnum:
+      enum:
+      - submitted
+      type: string
+      description: '* `submitted` - submitted'
+    CheckViewStateEnum:
+      enum:
+      - complete
+      - pending
+      - attention
+      type: string
+      description: |-
+        * `complete` - complete
+        * `pending` - pending
+        * `attention` - attention
+    Competition:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        sport:
+          type: string
+          readOnly: true
+          description: 'Sport code, e.g. football (reference list: P5.1).'
+        status:
+          allOf:
+          - $ref: '#/components/schemas/CompetitionStatusEnum'
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        event_count:
+          type: integer
+          readOnly: true
+          description: How many events the competition has.
+        first_event_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: Start of its earliest event (UTC); null without events.
+        last_event_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: Start of its latest event (UTC); null without events.
+      required:
+      - created_at
+      - event_count
+      - first_event_at
+      - id
+      - last_event_at
+      - name
+      - sport
+      - status
+      - version
+    CompetitionInputRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Up to 200 characters, e.g. 'Riverside Invitational Cup'.
+          maxLength: 200
+        sport:
+          type: string
+          minLength: 1
+          description: 'Sport code: lower case letters, digits and underscores, e.g.
+            football or ice_hockey (the agreed sports list is company decision C02).'
+          maxLength: 40
+      required:
+      - name
+      - sport
+    CompetitionOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - id
+      - name
+    CompetitionStatusEnum:
+      enum:
+      - planned
+      - active
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `planned` - Planned
+        * `active` - Active
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    ContextList:
+      type: object
+      properties:
+        active:
+          type: string
+          nullable: true
+        contexts:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceContext'
+      required:
+      - active
+      - contexts
+    ContextOrganization:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          description: organizer, venue or club.
+      required:
+      - id
+      - kind
+      - name
+    ContextStatusEnum:
+      enum:
+      - active
+      - selection_required
+      - no_access
+      type: string
+      description: |-
+        * `active` - A context is active.
+        * `selection_required` - Several contexts (or none active): the user chooses one.
+        * `no_access` - The account has no context it may act in.
+    ContextSwitchRequest:
+      type: object
+      properties:
+        context:
+          type: string
+          minLength: 1
+          description: ID of one of the user's contexts.
+          maxLength: 64
+      required:
+      - context
+    EmailRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+      required:
+      - email
+    Error:
+      type: object
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+      required:
+      - error
+    ErrorDetail:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Stable, machine-readable error code.
+        message:
+          type: string
+          description: Message that is safe to show to the user.
+        request_id:
+          type: string
+          description: Correlation ID of the request (also in X-Request-ID).
+        fields:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: Messages per input field, when the error concerns specific
+            fields.
+      required:
+      - code
+      - message
+      - request_id
+    Event:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        competition_id:
+          type: string
+          format: uuid
+          readOnly: true
+        competition:
+          type: string
+          readOnly: true
+          description: The competition's name.
+        name:
+          type: string
+          readOnly: true
+        venue_id:
+          type: string
+          format: uuid
+          readOnly: true
+        venue:
+          type: string
+          readOnly: true
+        city:
+          type: string
+          readOnly: true
+        country:
+          type: string
+          readOnly: true
+          description: ISO 3166-1 alpha-2, upper case.
+        region:
+          allOf:
+          - $ref: '#/components/schemas/RegionEnum'
+          readOnly: true
+        time_zone:
+          type: string
+          readOnly: true
+          description: IANA name, e.g. Europe/London.
+        starts_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: RFC 3339 date-time with an offset; returned in UTC, for example
+            2027-06-12T18:00:00Z.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/EventStatusEnum'
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - city
+      - competition
+      - competition_id
+      - country
+      - created_at
+      - id
+      - name
+      - region
+      - starts_at
+      - status
+      - time_zone
+      - venue
+      - venue_id
+      - version
+    EventInputRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: 'Up to 200 characters, e.g. ''Riverside Cup: Opening Round''.'
+          maxLength: 200
+        venue_id:
+          type: string
+          format: uuid
+          description: The hosting venue organization (an active organization of kind
+            venue; see GET /api/v1/events/venue-options/).
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        country:
+          type: string
+          minLength: 1
+          description: ISO 3166-1 alpha-2 code, e.g. GB.
+          maxLength: 2
+        region:
+          $ref: '#/components/schemas/RegionEnum'
+        time_zone:
+          type: string
+          minLength: 1
+          description: The event's IANA time zone, e.g. America/Los_Angeles.
+          maxLength: 64
+        starts_at:
+          type: string
+          format: date-time
+          description: RFC 3339 date-time with an offset; returned in UTC, for example
+            2027-06-12T18:00:00Z.
+      required:
+      - city
+      - country
+      - name
+      - region
+      - starts_at
+      - time_zone
+      - venue_id
+    EventStatusEnum:
+      enum:
+      - scheduled
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `scheduled` - Scheduled
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+    Evidence:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        check_id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        check_state:
+          allOf:
+          - $ref: '#/components/schemas/CheckStateEnum'
+          readOnly: true
+          description: |-
+            Always submitted.
+
+            * `submitted` - submitted
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - check_id
+      - check_state
+      - created_at
+      - id
+      - title
+    EvidenceInputRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: What the venue provides, e.g. 'Fire NOC 2026, valid to 31 March
+            2027'.
+          maxLength: 200
+      required:
+      - title
+    InvitationOrganization:
+      type: object
+      properties:
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/OrganizationKindEnum'
+      required:
+      - kind
+      - name
+    InvitationPreview:
+      type: object
+      properties:
+        organization:
+          $ref: '#/components/schemas/InvitationOrganization'
+        account_type:
+          type: string
+          description: 'The workspace the invitation opens: organization, venue or
+            club.'
+        role:
+          type: string
+        role_name:
+          type: string
+          description: The role's display name from the catalogue.
+        email:
+          type: string
+          description: The invited address, partly masked.
+        expires_at:
+          type: string
+          format: date-time
+        state:
+          $ref: '#/components/schemas/InvitationStateEnum'
+      required:
+      - account_type
+      - email
+      - expires_at
+      - organization
+      - role
+      - role_name
+      - state
+    InvitationStateEnum:
+      enum:
+      - pending
+      - expired
+      - accepted
+      type: string
+      description: |-
+        * `pending` - Can be accepted.
+        * `expired` - Past its expiry; ask for a new invitation.
+        * `accepted` - Already used.
+    InvitationTokenRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          description: The token from the emailed link.
+          maxLength: 128
+      required:
+      - token
+    InviteInputRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          minLength: 1
+          description: Where the invitation is sent; only this address can accept
+            it.
+          maxLength: 254
+        role:
+          type: string
+          minLength: 1
+          description: A role the organization offers that does not manage access.
+          maxLength: 60
+        name:
+          type: string
+          default: ''
+          maxLength: 120
+        message:
+          type: string
+          default: ''
+          description: A note quoted in the email; not stored.
+          maxLength: 500
+      required:
+      - email
+      - role
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+        account_type:
+          nullable: true
+          description: |-
+            The sign-in tile. Required to match: the account must hold a workspace of this type, otherwise the sign-in fails exactly like a wrong password (D-052). It selects among the contexts the account's memberships grant and never grants one.
+
+            * `organization` - Organization
+            * `venue` - Venue
+            * `club` - Team / Club
+            * `individual` - Individual
+          oneOf:
+          - $ref: '#/components/schemas/AccountTypeEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        remember:
+          type: boolean
+          default: false
+      required:
+      - email
+      - password
+    MemberRemoveInputRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The version this change is based on; a newer stored version
+            returns 409.
+      required:
+      - version
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          description: The rule that built it, e.g. readiness.update_requested.
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+        state:
+          allOf:
+          - $ref: '#/components/schemas/NotificationStateEnum'
+          description: |-
+            The notice's state.
+
+            * `active` - Active
+            * `superseded` - Superseded
+            * `retracted` - Retracted
+            * `expired` - Expired
+        title:
+          type: string
+        body:
+          type: string
+        revision:
+          type: integer
+        occurred_at:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+        read_at:
+          type: string
+          format: date-time
+          nullable: true
+        target:
+          $ref: '#/components/schemas/Target'
+        acknowledgment:
+          allOf:
+          - $ref: '#/components/schemas/Acknowledgment'
+          nullable: true
+          description: Null when no confirmation is asked for.
+      required:
+      - acknowledgment
+      - body
+      - id
+      - kind
+      - occurred_at
+      - priority
+      - read
+      - read_at
+      - revision
+      - state
+      - target
+      - title
+    NotificationStateEnum:
+      enum:
+      - active
+      - superseded
+      - retracted
+      - expired
+      type: string
+      description: |-
+        * `active` - Active
+        * `superseded` - Superseded
+        * `retracted` - Retracted
+        * `expired` - Expired
+    NullEnum:
+      enum:
+      - null
+    OrganizationKindEnum:
+      enum:
+      - organizer
+      - venue
+      - club
+      type: string
+      description: |-
+        * `organizer` - Competition organizer
+        * `venue` - Venue operator
+        * `club` - Team / club
+    PaginatedActivityEntryList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityEntry'
+    PaginatedCompetitionList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Competition'
+    PaginatedEventList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+    PaginatedNotificationList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+    PaginatedVenueOptionList:
+      type: object
+      required:
+      - results
+      properties:
+        next:
+          type: string
+          nullable: true
+          format: uri
+        previous:
+          type: string
+          nullable: true
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/VenueOption'
+    PasswordResetConfirmRequest:
+      type: object
+      properties:
+        uid:
+          type: string
+          minLength: 1
+        token:
+          type: string
+          minLength: 1
+        new_password:
+          type: string
+          minLength: 1
+      required:
+      - new_password
+      - token
+      - uid
+    PatchedMemberRoleInputRequest:
+      type: object
+      properties:
+        role:
+          type: string
+          minLength: 1
+          description: The new role (one that does not manage access).
+          maxLength: 60
+        version:
+          type: integer
+          minimum: 1
+          description: The version this change is based on; a newer stored version
+            returns 409.
+    PriorityEnum:
+      enum:
+      - critical
+      - high
+      - normal
+      - info
+      type: string
+      description: |-
+        * `critical` - Critical
+        * `high` - High
+        * `normal` - Normal
+        * `info` - Info
+    ProviderOption:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        enabled:
+          type: boolean
+      required:
+      - enabled
+      - id
+      - name
+    RateLimited:
+      type: object
+      properties:
+        error:
+          $ref: '#/components/schemas/RateLimitedDetail'
+      required:
+      - error
+    RateLimitedDetail:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Stable, machine-readable error code.
+        message:
+          type: string
+          description: Message that is safe to show to the user.
+        request_id:
+          type: string
+          description: Correlation ID of the request (also in X-Request-ID).
+        fields:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: Messages per input field, when the error concerns specific
+            fields.
+        retry_after:
+          type: integer
+          description: Seconds to wait before retrying.
+      required:
+      - code
+      - message
+      - request_id
+      - retry_after
+    ReadAll:
+      type: object
+      properties:
+        updated:
+          type: integer
+          description: Notifications marked read.
+        as_of:
+          type: string
+          format: date-time
+      required:
+      - as_of
+      - updated
+    ReadAllInputRequest:
+      type: object
+      properties:
+        as_of:
+          type: string
+          format: date-time
+          description: 'The `as_of` of the list or badge read the person saw; notices
+            created later stay unread. Default: now.'
+    ReadinessCheckCount:
+      type: object
+      properties:
+        complete:
+          type: integer
+        total:
+          type: integer
+      required:
+      - complete
+      - total
+    ReadinessCheckItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        state:
+          $ref: '#/components/schemas/CheckViewStateEnum'
+        label:
+          type: string
+          description: Accepted, Submitted, Open, Changes requested or Overdue.
+      required:
+      - id
+      - label
+      - state
+      - title
+    ReadinessDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The readiness record (one venue for one event).
+        venue_id:
+          type: string
+          format: uuid
+        venue:
+          type: string
+        event_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        competition_id:
+          type: string
+          format: uuid
+        competition:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2.
+        region:
+          type: string
+        time_zone:
+          type: string
+          description: The event's IANA time zone.
+        starts_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        evidence_items:
+          type: integer
+          description: Evidence the venue submitted for its shared checks.
+        checks:
+          allOf:
+          - $ref: '#/components/schemas/ReadinessCheckCount'
+          nullable: true
+          description: Null when the venue shares no checks.
+        issue:
+          type: string
+          nullable: true
+          description: Why it needs attention.
+        check_list:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReadinessCheckItem'
+          description: Shared checks only, in checklist order.
+      required:
+      - check_list
+      - checks
+      - city
+      - competition
+      - competition_id
+      - country
+      - event
+      - event_id
+      - evidence_items
+      - id
+      - issue
+      - region
+      - starts_at
+      - status
+      - time_zone
+      - venue
+      - venue_id
+    ReadinessSetupInputRequest:
+      type: object
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SetupCheckInputRequest'
+          maxItems: 100
+          minItems: 1
+        due_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When every check is due (optional).
+      required:
+      - checks
+      - event_id
+    ReadinessSetupOptions:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/SetupEvent'
+          description: Upcoming events whose venue has no checklist yet, soonest first
+            (at most 200).
+        events_total:
+          type: integer
+          description: All such events, including any beyond the first 200.
+        suggested_checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SuggestedCheck'
+          description: The suggested checklist (D-049).
+      required:
+      - events
+      - events_total
+      - suggested_checks
+    Receipt:
+      type: object
+      properties:
+        receipt_id:
+          type: string
+          format: uuid
+        notification_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+        acknowledged_at:
+          type: string
+          format: date-time
+        role:
+          type: string
+          description: The role you acted with.
+        policy_version:
+          type: string
+      required:
+      - acknowledged_at
+      - notification_id
+      - policy_version
+      - receipt_id
+      - revision
+      - role
+    Region:
+      type: object
+      properties:
+        region:
+          type: string
+        ready:
+          type: integer
+        total:
+          type: integer
+      required:
+      - ready
+      - region
+      - total
+    RegionEnum:
+      enum:
+      - north_america
+      - south_america
+      - europe
+      - africa
+      - asia
+      - oceania
+      type: string
+      description: |-
+        * `north_america` - North America
+        * `south_america` - South America
+        * `europe` - Europe
+        * `africa` - Africa
+        * `asia` - Asia
+        * `oceania` - Oceania
+    RegisterRequest:
+      type: object
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+      required:
+      - email
+      - full_name
+      - password
+    Request:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        readiness_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        organizer:
+          type: string
+        message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - event
+      - id
+      - message
+      - organizer
+      - readiness_id
+    Session:
+      type: object
+      description: '`authenticated` is always present; the other fields only when
+        it is true.'
+      properties:
+        authenticated:
+          type: boolean
+        user:
+          $ref: '#/components/schemas/SessionUser'
+        context:
+          allOf:
+          - $ref: '#/components/schemas/WorkspaceContext'
+          nullable: true
+        contexts:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceContext'
+        context_status:
+          $ref: '#/components/schemas/ContextStatusEnum'
+        context_ended:
+          type: boolean
+          description: The previous context stopped being valid (membership or organization
+            ended).
+        permissions:
+          type: array
+          items:
+            type: string
+          description: Permission codes the active context's role grants (empty without
+            an organization context).
+      required:
+      - authenticated
+    SessionUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+      required:
+      - email
+      - full_name
+      - id
+    SetupCheckInputRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        critical:
+          type: boolean
+          default: false
+      required:
+      - title
+    SetupEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        competition_id:
+          type: string
+          format: uuid
+        competition:
+          type: string
+        venue_id:
+          type: string
+          format: uuid
+        venue:
+          type: string
+        city:
+          type: string
+        region:
+          type: string
+        time_zone:
+          type: string
+          description: The event's IANA time zone.
+        starts_at:
+          type: string
+          format: date-time
+      required:
+      - city
+      - competition
+      - competition_id
+      - id
+      - name
+      - region
+      - starts_at
+      - time_zone
+      - venue
+      - venue_id
+    SeverityEnum:
+      enum:
+      - high
+      - medium
+      type: string
+      description: |-
+        * `high` - high
+        * `medium` - medium
+    Status:
+      type: object
+      properties:
+        status:
+          type: string
+          description: ok, accepted, verified or password_changed.
+      required:
+      - status
+    StatusEnum:
+      enum:
+      - ready
+      - pending_review
+      - needs_attention
+      type: string
+      description: |-
+        * `ready` - ready
+        * `pending_review` - pending_review
+        * `needs_attention` - needs_attention
+    SuggestedCheck:
+      type: object
+      properties:
+        title:
+          type: string
+        critical:
+          type: boolean
+      required:
+      - critical
+      - title
+    Summary:
+      type: object
+      properties:
+        total:
+          type: integer
+          description: Venue readiness records in the queue (one per venue and event).
+        ready:
+          type: integer
+        pending_review:
+          type: integer
+        needs_attention:
+          type: integer
+      required:
+      - needs_attention
+      - pending_review
+      - ready
+      - total
+    Target:
+      type: object
+      properties:
+        type:
+          type: string
+          description: 'readiness: a venue readiness record, opened in your workspace.'
+        id:
+          type: string
+      required:
+      - id
+      - type
+    TeamAccessScreen:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        organization:
+          type: string
+        summary:
+          $ref: '#/components/schemas/TeamSummary'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMember'
+          description: Members by name, then open invitations, newest first.
+        requests:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          description: Always empty until access requests exist (C03).
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamGroup'
+          description: The roles offered for the organization, plus any role a member
+            holds.
+        assignable_roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRole'
+          description: Roles the signed-in member may give; empty without membership.manage
+            or invitation.manage.
+      required:
+      - assignable_roles
+      - generated_at
+      - groups
+      - members
+      - organization
+      - requests
+      - summary
+    TeamEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The membership's ID, or the invitation's for kind invitation.
+        kind:
+          $ref: '#/components/schemas/TeamEntryKindEnum'
+        name:
+          type: string
+          description: Empty for an invitation sent without a name.
+        email:
+          type: string
+        role:
+          type: string
+          description: Role code from the catalogue.
+        role_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/TeamEntryStatusEnum'
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'A member''s access end (null: none), or when an invitation
+            expires.'
+        version:
+          type: integer
+          nullable: true
+          description: A member's version, stated by edits; null for invitations.
+      required:
+      - email
+      - expires_at
+      - id
+      - kind
+      - name
+      - role
+      - role_name
+      - status
+      - version
+    TeamEntryKindEnum:
+      enum:
+      - member
+      - invitation
+      type: string
+      description: |-
+        * `member` - A member of the organization.
+        * `invitation` - Someone invited who has not joined yet.
+    TeamEntryStatusEnum:
+      enum:
+      - active
+      - suspended
+      - revoked
+      - invited
+      type: string
+      description: |-
+        * `active` - A member with access.
+        * `suspended` - A member whose access is paused.
+        * `revoked` - A member whose access was ended (only in the answer to a removal).
+        * `invited` - Invited; access starts once the invitation is accepted.
+    TeamGroup:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The role's code.
+        name:
+          type: string
+        description:
+          type: string
+        members:
+          type: integer
+          description: Active members with this role.
+      required:
+      - description
+      - id
+      - members
+      - name
+    TeamMember:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The membership's ID, or the invitation's for kind invitation.
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/TeamMemberKindEnum'
+          description: |-
+            Same values as TeamEntry.kind.
+
+            * `member` - member
+            * `invitation` - invitation
+        name:
+          type: string
+          description: Empty for an invitation sent without a name.
+        email:
+          type: string
+        role:
+          $ref: '#/components/schemas/TeamRole'
+        status:
+          $ref: '#/components/schemas/TeamMemberStatusEnum'
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'A member''s access end (null: none), or when an invitation
+            expires.'
+        version:
+          type: integer
+          nullable: true
+          description: State it when changing the member; null for invitations.
+        is_you:
+          type: boolean
+          description: The signed-in person's own membership.
+        manageable:
+          type: boolean
+          description: 'The signed-in member may change this row: their role grants
+            membership.manage (invitation.manage for invitations), it is not their
+            own, and the member''s role does not manage access (D-053).'
+      required:
+      - email
+      - expires_at
+      - id
+      - is_you
+      - kind
+      - manageable
+      - name
+      - role
+      - status
+      - version
+    TeamMemberKindEnum:
+      enum:
+      - member
+      - invitation
+      type: string
+      description: |-
+        * `member` - member
+        * `invitation` - invitation
+    TeamMemberStatusEnum:
+      enum:
+      - active
+      - suspended
+      - invited
+      type: string
+      description: |-
+        * `active` - active
+        * `suspended` - suspended
+        * `invited` - invited
+    TeamRole:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
+    TeamSummary:
+      type: object
+      properties:
+        members:
+          type: integer
+          description: Members, active or suspended (not invitations).
+        pending_invitations:
+          type: integer
+          description: Invitations not accepted, withdrawn or expired.
+        reviews_due:
+          type: integer
+          nullable: true
+          description: 'Null: access reviews are not built yet (C03).'
+        groups:
+          type: integer
+          description: Roles listed under `groups`.
+      required:
+      - groups
+      - members
+      - pending_invitations
+      - reviews_due
+    TokenRequest:
+      type: object
+      properties:
+        uid:
+          type: string
+          minLength: 1
+        token:
+          type: string
+          minLength: 1
+      required:
+      - token
+      - uid
+    UpdateRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        readiness_id:
+          type: string
+          format: uuid
+          readOnly: true
+        message:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - message
+      - readiness_id
+    UpdateRequestInputRequest:
+      type: object
+      properties:
+        message:
+          type: string
+          description: What the venue should update, e.g. 'Upload the renewed fire
+            safety certificate.'
+          maxLength: 500
+      required:
+      - message
+    Venue:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The readiness record (one venue for one event).
+        venue_id:
+          type: string
+          format: uuid
+        venue:
+          type: string
+        event_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        competition_id:
+          type: string
+          format: uuid
+        competition:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2.
+        region:
+          type: string
+        time_zone:
+          type: string
+          description: The event's IANA time zone.
+        starts_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        evidence_items:
+          type: integer
+          description: Evidence the venue submitted for its shared checks.
+        checks:
+          allOf:
+          - $ref: '#/components/schemas/CheckCount'
+          nullable: true
+          description: Null when the venue shares no checks.
+        issue:
+          type: string
+          nullable: true
+          description: Why it needs attention.
+      required:
+      - checks
+      - city
+      - competition
+      - competition_id
+      - country
+      - event
+      - event_id
+      - evidence_items
+      - id
+      - issue
+      - region
+      - starts_at
+      - status
+      - time_zone
+      - venue
+      - venue_id
+    VenueCheck:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        state:
+          $ref: '#/components/schemas/CheckViewStateEnum'
+        label:
+          type: string
+          description: Accepted, Submitted, Open, Changes requested or Overdue.
+        critical:
+          type: boolean
+        shared:
+          type: boolean
+          description: 'False: private to the venue; the organizer never sees it.'
+        note:
+          type: string
+          description: The organizer's reason when changes were requested, else empty.
+        due_at:
+          type: string
+          format: date-time
+          nullable: true
+        submitted_at:
+          type: string
+          format: date-time
+          nullable: true
+        evidence_items:
+          type: integer
+        can_submit:
+          type: boolean
+          description: False once the organizer accepted it.
+      required:
+      - can_submit
+      - critical
+      - due_at
+      - evidence_items
+      - id
+      - label
+      - note
+      - shared
+      - state
+      - submitted_at
+      - title
+    VenueCheckCount:
+      type: object
+      properties:
+        complete:
+          type: integer
+        total:
+          type: integer
+      required:
+      - complete
+      - total
+    VenueEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The readiness record (this venue for one event).
+        event_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        competition:
+          type: string
+        organizer:
+          type: string
+          description: The organization running the event.
+        city:
+          type: string
+        time_zone:
+          type: string
+          description: The event's IANA time zone.
+        starts_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        checks:
+          allOf:
+          - $ref: '#/components/schemas/VenueCheckCount'
+          nullable: true
+          description: Every check, shared and private; null without checks.
+        to_do:
+          type: integer
+          description: 'Checks waiting for the venue: open or changes requested.'
+        issue:
+          type: string
+          nullable: true
+          description: Why it needs attention.
+      required:
+      - checks
+      - city
+      - competition
+      - event
+      - event_id
+      - id
+      - issue
+      - organizer
+      - starts_at
+      - status
+      - time_zone
+      - to_do
+    VenueOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        country:
+          type: string
+          nullable: true
+          readOnly: true
+          description: ISO 3166-1 alpha-2 code, when the venue has registered one.
+      required:
+      - country
+      - id
+      - name
+    VenueReadinessDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The readiness record (this venue for one event).
+        event_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        competition:
+          type: string
+        organizer:
+          type: string
+          description: The organization running the event.
+        city:
+          type: string
+        time_zone:
+          type: string
+          description: The event's IANA time zone.
+        starts_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        checks:
+          allOf:
+          - $ref: '#/components/schemas/VenueCheckCount'
+          nullable: true
+          description: Every check, shared and private; null without checks.
+        to_do:
+          type: integer
+          description: 'Checks waiting for the venue: open or changes requested.'
+        issue:
+          type: string
+          nullable: true
+          description: Why it needs attention.
+        check_list:
+          type: array
+          items:
+            $ref: '#/components/schemas/VenueCheck'
+          description: Every check, in checklist order.
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
+          description: Every update request about this event, newest first.
+      required:
+      - check_list
+      - checks
+      - city
+      - competition
+      - event
+      - event_id
+      - id
+      - issue
+      - organizer
+      - requests
+      - starts_at
+      - status
+      - time_zone
+      - to_do
+    VenueReadinessScreen:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        venue:
+          type: string
+          description: The acting venue's name.
+        summary:
+          $ref: '#/components/schemas/VenueSummary'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/VenueEvent'
+          description: Soonest first; at most 200.
+        events_total:
+          type: integer
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
+          description: Newest first; at most 10.
+      required:
+      - events
+      - events_total
+      - generated_at
+      - requests
+      - summary
+      - venue
+    VenueSummary:
+      type: object
+      properties:
+        total:
+          type: integer
+          description: Events the venue hosts that have a checklist.
+        ready:
+          type: integer
+        pending_review:
+          type: integer
+        needs_attention:
+          type: integer
+      required:
+      - needs_attention
+      - pending_review
+      - ready
+      - total
+    VenuesScreen:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        summary:
+          allOf:
+          - $ref: '#/components/schemas/Summary'
+          description: Follows `competition` and `region`, not `status`.
+        venues:
+          type: array
+          items:
+            $ref: '#/components/schemas/Venue'
+          description: Soonest event first; at most `limit` rows.
+        venues_total:
+          type: integer
+          description: Queue rows matching the filters, before `limit`.
+        attention:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attention'
+        activity:
+          type: array
+          items:
+            $ref: '#/components/schemas/Activity'
+          description: Today, in each event's time zone; newest first.
+        regions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Region'
+          description: Follows `competition` only, so regions can be compared.
+        competitions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompetitionOption'
+          description: 'Every competition in the queue, by name: the Competition filter''s
+            options.'
+      required:
+      - activity
+      - attention
+      - competitions
+      - generated_at
+      - regions
+      - summary
+      - venues
+      - venues_total
+    VersionConflict:
+      type: object
+      properties:
+        error:
+          $ref: '#/components/schemas/VersionConflictDetail'
+      required:
+      - error
+    VersionConflictDetail:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Stable, machine-readable error code.
+        message:
+          type: string
+          description: Message that is safe to show to the user.
+        request_id:
+          type: string
+          description: Correlation ID of the request (also in X-Request-ID).
+        fields:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: Messages per input field, when the error concerns specific
+            fields.
+        current_version:
+          type: integer
+          description: The version currently stored.
+      required:
+      - code
+      - current_version
+      - message
+      - request_id
+    WorkspaceContext:
+      type: object
+      properties:
+        id:
+          type: string
+          description: '`individual`, or the organization''s ID.'
+        account_type:
+          $ref: '#/components/schemas/AccountTypeEnum'
+        organization:
+          allOf:
+          - $ref: '#/components/schemas/ContextOrganization'
+          nullable: true
+        role:
+          type: string
+          nullable: true
+          description: Role code from the catalogue, e.g. venue_manager.
+        role_name:
+          type: string
+          nullable: true
+          description: The role's display name, e.g. Venue manager.
+      required:
+      - account_type
+      - id
+      - organization
+      - role
+      - role_name
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid

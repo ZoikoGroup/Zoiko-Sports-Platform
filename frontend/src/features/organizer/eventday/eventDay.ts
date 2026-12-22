@@ -1,13 +1,14 @@
 /**
  * Event-Day Coordination: what the page derives from live data.
  *
- * Until event-day coordination exists (backend P12.2), the page's events come from the venue
- * readiness module (one row per venue and event, backend P12.1): their names, venues, start
- * times, time zones and readiness are real. Nothing here invents a status the server did not
+ * Until event-day coordination exists (backend P12.2), the page's events come from the events list
+ * (GET /api/v1/events/, backend P5.8), each joined with its venue readiness (backend P12.1) when the
+ * venue has a checklist. When the events list can't be read (a role without `competition.view`),
+ * the readiness rows alone are the events, as before. Nothing here invents a status the server did not
  * give: "today" is the event's own calendar day, and no event is called live because its start
  * time has passed (Doc 01 §03: no status flips merely because the clock advances).
  */
-import type { CoordinationSession, EventDayData, EventException, VenueAttentionItem, VenueReadiness } from '../api/types'
+import type { CalendarEvent, CoordinationSession, EventDayData, EventDayRow, EventException, VenueAttentionItem, VenueReadiness } from '../api/types'
 import { localDay } from '../format'
 import { organizerPath } from '../navigation'
 import { awaitsReview } from '../venues/readiness'
@@ -32,34 +33,93 @@ export type EventTab = (typeof EVENT_TABS)[number]['key']
 
 export const isEventTab = (value: string | null): value is EventTab => EVENT_TABS.some((t) => t.key === value)
 
-const byStart = (a: VenueReadiness, b: VenueReadiness) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id)
+const byStart = (a: EventDayRow, b: EventDayRow) => a.startsAt.localeCompare(b.startsAt) || a.eventId.localeCompare(b.eventId)
+
+const DAY_MS = 86_400_000
+
+/** The UTC calendar date of an instant, YYYY-MM-DD. */
+const utcDate = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+/**
+ * The local start dates the page reads events for: from yesterday (UTC), which covers "today" in
+ * every time zone, through the server's 92-day limit.
+ */
+export function eventsWindow(now: Date): { from: string; to: string } {
+  const start = now.getTime() - DAY_MS
+  return { from: utcDate(start), to: utcDate(start + 91 * DAY_MS) }
+}
+
+const fromReadiness = (r: VenueReadiness): EventDayRow => ({
+  eventId: r.eventId,
+  event: r.event,
+  competitionId: r.competitionId,
+  competition: r.competition,
+  venueId: r.venueId,
+  venue: r.venue,
+  city: r.city,
+  country: r.country,
+  region: r.region,
+  timeZone: r.timeZone,
+  startsAt: r.startsAt,
+  readiness: r,
+})
+
+/**
+ * The page's events: every event that is not cancelled, with its venue readiness when there is
+ * one, plus readiness rows for events outside the events read (beyond 92 days). With no events
+ * read (null), the readiness rows alone.
+ */
+export function eventDayRows(events: CalendarEvent[] | null, readiness: VenueReadiness[]): EventDayRow[] {
+  const byEvent = new Map<string, VenueReadiness>()
+  for (const r of readiness) if (!byEvent.has(r.eventId)) byEvent.set(r.eventId, r)
+  if (events === null) return [...byEvent.values()].map(fromReadiness)
+  const rows: EventDayRow[] = events
+    .filter((e) => e.status !== 'cancelled')
+    .map((e) => ({
+      eventId: e.id,
+      event: e.name,
+      competitionId: e.competitionId,
+      competition: e.competition,
+      venueId: e.venueId,
+      venue: e.venue,
+      city: e.city,
+      country: e.country,
+      region: e.region,
+      timeZone: e.timeZone,
+      startsAt: e.startsAt,
+      readiness: byEvent.get(e.id) ?? null,
+    }))
+  const read = new Set(events.map((e) => e.id))
+  for (const r of byEvent.values()) if (!read.has(r.eventId)) rows.push(fromReadiness(r))
+  return rows
+}
 
 /** Days from `now` to the event's start, counted in the event's own calendar (0 = today). */
-export function dayOffset(row: Pick<VenueReadiness, 'startsAt' | 'timeZone'>, now: Date): number {
+export function dayOffset(row: Pick<EventDayRow, 'startsAt' | 'timeZone'>, now: Date): number {
   const toUtcDay = (day: string) => {
     const [y, m, d] = day.split('-').map(Number)
     return Date.UTC(y, m - 1, d)
   }
   const event = toUtcDay(localDay(row.startsAt, row.timeZone))
   const today = toUtcDay(localDay(now.toISOString(), row.timeZone))
-  return Math.round((event - today) / 86_400_000)
+  return Math.round((event - today) / DAY_MS)
 }
 
 /** Events starting today in their own time zone, earliest first. */
-export const eventsToday = (rows: VenueReadiness[], now: Date) => rows.filter((r) => dayOffset(r, now) === 0).sort(byStart)
+export const eventsToday = (rows: EventDayRow[], now: Date) => rows.filter((r) => dayOffset(r, now) === 0).sort(byStart)
 
 /** The first event on a later day than today (the design's "Next Event" card). */
-export const nextEventAfterToday = (rows: VenueReadiness[], now: Date) =>
+export const nextEventAfterToday = (rows: EventDayRow[], now: Date) =>
   rows.filter((r) => dayOffset(r, now) > 0).sort(byStart)[0] ?? null
 
 /** Today's and later events (for "Change Selected Event"), earliest first. */
-export const currentAndUpcoming = (rows: VenueReadiness[], now: Date) => rows.filter((r) => dayOffset(r, now) >= 0).sort(byStart)
+export const currentAndUpcoming = (rows: EventDayRow[], now: Date) => rows.filter((r) => dayOffset(r, now) >= 0).sort(byStart)
 
 /**
  * The event the page coordinates: the one in the address if it is known, else the first of
  * today's events still to start (or today's last one), else the next event after today.
  */
-export function pickEvent(rows: VenueReadiness[], requested: string | null, now: Date): VenueReadiness | null {
+export function pickEvent(rows: EventDayRow[], requested: string | null, now: Date): EventDayRow | null {
   if (requested) {
     const match = rows.find((r) => r.eventId === requested)
     if (match) return match

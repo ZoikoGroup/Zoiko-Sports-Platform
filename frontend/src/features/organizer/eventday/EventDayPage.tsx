@@ -5,8 +5,8 @@ import { useAuth } from '../../../auth/AuthContext'
 import { hasPermission } from '../../../auth/roles'
 import { StadiumIcon } from '../../../components/icons'
 import { emptyVenues } from '../api/empty'
-import type { EventDayData, ReadinessStatus, VenueReadiness, VenuesData } from '../api/types'
-import { MAX_VENUES, useEventDay, useReadinessDetail, useVenues } from '../api/useOrganizerOverview'
+import type { CalendarEvent, EventDayData, EventDayRow, ReadinessStatus, VenuesData } from '../api/types'
+import { MAX_VENUES, useEventDay, useEventsByDate, useReadinessDetail, useVenues } from '../api/useOrganizerOverview'
 import { useAvailability } from '../components/availability'
 import { EmptyMessage, NotConnectedNotice, ResourceView } from '../components/DataState'
 import { FieldSelect } from '../components/FieldSelect'
@@ -23,7 +23,9 @@ import {
   currentAndUpcoming,
   decisionsFor,
   EVENT_TABS,
+  eventDayRows,
   eventsToday,
+  eventsWindow,
   isEventTab,
   nextEventAfterToday,
   pickEvent,
@@ -79,7 +81,9 @@ interface EventsCardProps {
   tab: EventTab
   onTab: (tab: EventTab) => void
   /** Today's events in the region (before this card's own filters). */
-  today: VenueReadiness[]
+  today: EventDayRow[]
+  /** The events come from the events list (false: only events whose venue shares readiness). */
+  allEvents: boolean
   selectedEventId: string | null
   onSelect: (eventId: string) => void
   filters: { competition: string | null; venue: string | null; status: ReadinessStatus | null }
@@ -144,7 +148,7 @@ function EventsCard(props: EventsCardProps) {
   )
 }
 
-function TodayPanel({ today, selectedEventId, onSelect, filters, onFilter }: EventsCardProps) {
+function TodayPanel({ today, allEvents, selectedEventId, onSelect, filters, onFilter }: EventsCardProps) {
   const live = useAvailability() === 'live'
   const competitions = useMemo(() => uniqueOptions(today.map((e) => [e.competitionId, e.competition])), [today])
   const venues = useMemo(() => uniqueOptions(today.map((e) => [e.venueId, e.venue])), [today])
@@ -152,7 +156,7 @@ function TodayPanel({ today, selectedEventId, onSelect, filters, onFilter }: Eve
     (e) =>
       (!filters.competition || e.competitionId === filters.competition) &&
       (!filters.venue || e.venueId === filters.venue) &&
-      (!filters.status || e.status === filters.status),
+      (!filters.status || e.readiness?.status === filters.status),
   )
 
   return (
@@ -200,11 +204,12 @@ function TodayPanel({ today, selectedEventId, onSelect, filters, onFilter }: Eve
             </thead>
             <tbody>
               {rows.map((e) => {
-                const StatusIcon = STATUS_ICONS[e.status]
+                const status = e.readiness?.status ?? null
+                const StatusIcon = status ? STATUS_ICONS[status] : null
                 const selected = e.eventId === selectedEventId
                 const start = new Date(e.startsAt)
                 return (
-                  <tr key={e.id} data-testid="ed-event-row" aria-current={selected ? 'true' : undefined} className={selected ? 'is-selected' : undefined}>
+                  <tr key={e.eventId} data-testid="ed-event-row" aria-current={selected ? 'true' : undefined} className={selected ? 'is-selected' : undefined}>
                     <td className="org-ed-when">
                       <strong>{clock(e.startsAt, e.timeZone)}</strong>
                       <span>({zoneAbbreviation(start, e.timeZone)})</span>
@@ -227,10 +232,16 @@ function TodayPanel({ today, selectedEventId, onSelect, filters, onFilter }: Eve
                       </span>
                     </td>
                     <td>
-                      <span className={`org-status org-status--vr-${e.status}`}>
-                        <StatusIcon size={15} aria-hidden="true" />
-                        {READINESS_LABELS[e.status]}
-                      </span>
+                      {status && StatusIcon ? (
+                        <span className={`org-status org-status--vr-${status}`}>
+                          <StatusIcon size={15} aria-hidden="true" />
+                          {READINESS_LABELS[status]}
+                        </span>
+                      ) : (
+                        <span className="org-ed-no-checklist" data-testid="ed-no-readiness">
+                          No checklist
+                        </span>
+                      )}
                     </td>
                     <td className="org-table__go">
                       <span className="org-ed-ops">
@@ -247,9 +258,11 @@ function TodayPanel({ today, selectedEventId, onSelect, filters, onFilter }: Eve
                         <Menu label={`More for ${e.event}`} trigger={<Ellipsis size={20} aria-hidden="true" />} triggerClassName="org-card__tool" align="end">
                           {(close) => (
                             <>
-                              <Link role="menuitem" className="org-menu__item" to={readinessLink(e.id)} onClick={close}>
-                                View venue readiness
-                              </Link>
+                              {e.readiness && (
+                                <Link role="menuitem" className="org-menu__item" to={readinessLink(e.readiness.id)} onClick={close}>
+                                  View venue readiness
+                                </Link>
+                              )}
                               <Link role="menuitem" className="org-menu__item" to={organizerPath('fixtures')} onClick={close}>
                                 Open Fixtures &amp; Schedule
                               </Link>
@@ -265,9 +278,9 @@ function TodayPanel({ today, selectedEventId, onSelect, filters, onFilter }: Eve
           </table>
         </div>
       )}
-      {live && (
+      {live && !allEvents && (
         <p className="org-ed-source" data-testid="ed-source">
-          Events whose venue shares readiness with you. Other events appear here when Competitions &amp; Events is connected.
+          Showing only events whose venue shares readiness with you: your organization&apos;s event list couldn&apos;t be read.
         </p>
       )}
     </>
@@ -278,14 +291,14 @@ const uniqueOptions = (pairs: [string, string][]) =>
   [...new Map(pairs)].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))
 
 /** Today's events on one timeline in the viewer's own time, with each venue's local time beside it. */
-function TimelinePanel({ today, onSelect }: { today: VenueReadiness[]; onSelect: (eventId: string) => void }) {
+function TimelinePanel({ today, onSelect }: { today: EventDayRow[]; onSelect: (eventId: string) => void }) {
   if (today.length === 0) return <EmptyMessage>No events today.</EmptyMessage>
   return (
     <ol className="org-ed-timeline" data-testid="ed-timeline">
       {today.map((e) => {
         const start = new Date(e.startsAt)
         return (
-          <li key={e.id} className="org-ed-timeline__item">
+          <li key={e.eventId} className="org-ed-timeline__item">
             <time dateTime={e.startsAt} className="org-ed-timeline__time">
               {clock(start)}
               <span>your time</span>
@@ -306,7 +319,7 @@ function TimelinePanel({ today, onSelect }: { today: VenueReadiness[]; onSelect:
 
 const UNAVAILABLE = 'Event-day coordination isn’t connected yet.'
 
-function OperationsPanel({ today, coordination }: { today: VenueReadiness[]; coordination: EventDayData | null }) {
+function OperationsPanel({ today, coordination }: { today: EventDayRow[]; coordination: EventDayData | null }) {
   if (!coordination) {
     return (
       <p className="org-empty" data-testid="ed-operations-unavailable">
@@ -319,7 +332,7 @@ function OperationsPanel({ today, coordination }: { today: VenueReadiness[]; coo
   return (
     <ul className="org-list org-ed-plain-list">
       {sessions.map(({ event, session }) => (
-        <li key={event.id} className="org-list__row">
+        <li key={event.eventId} className="org-list__row">
           <span className="org-list__text">
             <strong>{event.event}</strong>
           </span>
@@ -332,7 +345,7 @@ function OperationsPanel({ today, coordination }: { today: VenueReadiness[]; coo
   )
 }
 
-function IncidentsPanel({ today, coordination, now }: { today: VenueReadiness[]; coordination: EventDayData | null; now: Date }) {
+function IncidentsPanel({ today, coordination, now }: { today: EventDayRow[]; coordination: EventDayData | null; now: Date }) {
   const ids = new Set(today.map((e) => e.eventId))
   const items = coordination ? coordination.exceptions.filter((x) => ids.has(x.eventId) && x.status !== 'resolved') : []
   return (
@@ -386,11 +399,14 @@ function ReportsPanel() {
 interface ViewProps {
   data: VenuesData
   refresh: (options?: { quiet?: boolean }) => Promise<VenuesData | null>
+  /** The organization's events (GET /api/v1/events/), or null when they can't be read. */
+  events: CalendarEvent[] | null
+  refreshEvents: (options?: { quiet?: boolean }) => Promise<unknown>
   /** Event-day coordination data, or null while it is not connected. */
   coordination: EventDayData | null
 }
 
-function EventDayView({ data, refresh, coordination }: ViewProps) {
+function EventDayView({ data, refresh, events, refreshEvents, coordination }: ViewProps) {
   const now = useNow()
   const { region } = useOrganizerShell()
   const [params, setParams] = useSearchParams()
@@ -414,16 +430,16 @@ function EventDayView({ data, refresh, coordination }: ViewProps) {
     )
 
   // The workspace's region (top bar) scopes the whole page.
-  const rows = useMemo(() => data.venues.filter((v) => region === 'all' || v.region === region), [data.venues, region])
+  const rows = useMemo(() => eventDayRows(events, data.venues).filter((e) => region === 'all' || e.region === region), [events, data.venues, region])
   const today = eventsToday(rows, now)
   const selected = pickEvent(rows, params.get('event'), now)
   // The selected event's checks (submitted ones become review decisions) come from its details read.
-  const detail = useReadinessDetail(selected?.id ?? null)
-  const selectedWithChecks = detail.record ?? selected
+  const detail = useReadinessDetail(selected?.readiness?.id ?? null)
+  const selectedWithChecks = detail.record ?? selected?.readiness ?? null
   const refreshDetail = detail.refresh
   const refreshAll = useCallback(
-    async (options?: { quiet?: boolean }) => (await Promise.all([refresh(options), refreshDetail({ quiet: true })]))[0],
-    [refresh, refreshDetail],
+    async (options?: { quiet?: boolean }) => (await Promise.all([refresh(options), refreshEvents(options), refreshDetail({ quiet: true })]))[0],
+    [refresh, refreshEvents, refreshDetail],
   )
   const { state: refreshState, refreshNow } = useAutoRefresh(refreshAll, live)
   const next = nextEventAfterToday(rows, now)
@@ -432,7 +448,7 @@ function EventDayView({ data, refresh, coordination }: ViewProps) {
   const statusParam = params.get('status')
 
   const todayIds = new Set(today.map((e) => e.eventId))
-  const todayReadiness = new Set(today.map((e) => e.id))
+  const todayReadiness = new Set(today.flatMap((e) => (e.readiness ? [e.readiness.id] : [])))
   const coordinationFigs = coordinationFigures(coordination, todayIds)
   const readinessProblems = data.attention.filter((a) => a.readinessId !== null && todayReadiness.has(a.readinessId)).length
   const figures = {
@@ -486,7 +502,7 @@ function EventDayView({ data, refresh, coordination }: ViewProps) {
         <p className="org-banner org-banner--info" role="status" data-testid="ed-partial">
           <Radio size={20} aria-hidden="true" />
           <span>
-            <strong>Events, venues and readiness are live.</strong> Run of show, incidents, on-schedule status and live operations appear when event-day coordination is connected.
+            <strong>{events !== null ? 'Events, venues and readiness are live.' : 'Venues and readiness are live.'}</strong> Run of show, incidents, on-schedule status and live operations appear when event-day coordination is connected.
           </span>
         </p>
       )}
@@ -503,6 +519,7 @@ function EventDayView({ data, refresh, coordination }: ViewProps) {
             tab={tab}
             onTab={(t) => update({ tab: t === 'today' ? null : t })}
             today={today}
+            allEvents={events !== null}
             selectedEventId={selected?.eventId ?? null}
             onSelect={select}
             filters={{ competition: params.get('competition'), venue: params.get('venue'), status: isReadinessStatus(statusParam) ? statusParam : null }}
@@ -561,20 +578,33 @@ function EventDaySkeleton() {
 
 /**
  * Event-Day Coordination (Doc 07): one event at a time, its run of show, what needs a decision,
- * and today's events. Events, venues and readiness are live (backend P12.1); coordination
+ * and today's events. Events (backend P5.8), venues and readiness (P12.1) are live; coordination
  * sessions, milestones and exceptions arrive with backend P12.2.
  */
 export function EventDayPage() {
   const { region } = useOrganizerShell()
   // Every event of the workspace's region (up to the server's largest queue), soonest first.
   const venues = useVenues({ region, limit: MAX_VENUES })
+  // Read once per page visit: "today" in every zone, and the 92 days after it.
+  const [range] = useState(() => eventsWindow(new Date()))
+  const events = useEventsByDate(range.from, range.to)
   const eventDay = useEventDay()
   useDocumentTitle('Event-Day Coordination')
   const coordination = eventDay.status === 'ready' ? eventDay.data : null
 
+  // Wait for the events list too, so the page does not first show the readiness rows alone.
+  if (events.status === 'loading' && venues.status !== 'error') return <EventDaySkeleton />
   return (
     <ResourceView resource={venues} skeleton={<EventDaySkeleton />} errorTitle="We couldn't load event-day coordination" empty={emptyVenues}>
-      {(data) => <EventDayView data={data} refresh={venues.refresh} coordination={coordination} />}
+      {(data) => (
+        <EventDayView
+          data={data}
+          refresh={venues.refresh}
+          events={events.status === 'ready' ? events.data : null}
+          refreshEvents={events.refresh}
+          coordination={coordination}
+        />
+      )}
     </ResourceView>
   )
 }

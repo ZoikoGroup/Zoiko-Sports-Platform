@@ -5,6 +5,7 @@
  * and codes; the page keeps its own.
  */
 import type {
+  CalendarEvent,
   ReadinessSetupOptions,
   ReadinessStatus,
   RegionId,
@@ -121,7 +122,38 @@ function toVenue(v: ApiVenue): VenueReadiness {
   }
 }
 
-export const toReadinessDetail = (response: ReadinessDetailResponse): VenueReadiness => ({
+/** One row of GET /api/v1/events/ (backend competitions EventSerializer). */
+export interface EventResponse {
+  id: string
+  competition_id: string
+  competition: string
+  name: string
+  venue_id: string
+  venue: string
+  city: string
+  country: string
+  region: ApiRegion
+  time_zone: string
+  starts_at: string
+  status: CalendarEvent['status']
+}
+
+export const toCalendarEvent = (e: EventResponse): CalendarEvent => ({
+  id: e.id,
+  competitionId: e.competition_id,
+  competition: e.competition,
+  name: e.name,
+  venueId: e.venue_id,
+  venue: e.venue,
+  city: e.city,
+  country: e.country,
+  region: REGIONS[e.region],
+  timeZone: e.time_zone,
+  startsAt: e.starts_at,
+  status: e.status,
+})
+
+export const toReadinessDetail =(response: ReadinessDetailResponse): VenueReadiness => ({
   ...toVenue(response),
   checkList: response.check_list,
 })

@@ -2,7 +2,7 @@
 # Zoiko Sports backend CI pipeline. Every step must pass; the first failure stops it.
 #
 #   lint → format → types → Django checks (incl. module boundaries) → tracker → event catalogue → migrations
-#   complete → API schema matches openapi.yaml → tests + coverage
+#   complete → API schema matches openapi.yaml → no breaking change since the pinned contract → tests + coverage
 #   → dependency audit → image build → image vulnerability scan
 #
 # Run from anywhere (Git Bash on Windows, or any Linux/macOS shell):
@@ -94,6 +94,9 @@ if ! diff -u --strip-trailing-cr openapi.yaml "$work_dir/openapi.yaml"; then
   echo "  python manage.py spectacular --file openapi.yaml" >&2
   exit 1
 fi
+
+step "API contract: no breaking change since the pinned baseline (P11.7)"
+"$PYTHON" manage.py check_contract
 
 step "Tests with coverage"
 "$PYTHON" -m coverage erase

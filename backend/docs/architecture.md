@@ -276,7 +276,7 @@ C10 is decided (D-060): AWS, us-west-2 evaluated first. Nothing is procured unti
   Today 17 of the 34 entries are connected: `venues`, `requestReadinessUpdate` (P12.1),
   `reviewReadinessCheck` (P12.10), `readinessDetail` (P12.13), `readinessSetupOptions`,
   `setUpReadiness` (P12.12), `createCompetition`, `createEvent` (P5.6), `competitionOptions`,
-  `venueOptions`, `eventsByDate` (P5.8; Event-Day reads it next), `activityFeed` (P4.4, filtered
+  `venueOptions`, `eventsByDate` (P5.8; the Event-Day page), `activityFeed` (P4.4, filtered
   by kind since P4.6), and `teamAccess`, `inviteTeamMember`, `revokeInvitation`,
   `changeMemberRole`, `removeMember` (P12.16). The other 17 are `null`,
   and their pages show an empty or "not available" state, never sample data.
