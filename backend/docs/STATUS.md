@@ -222,7 +222,7 @@ every phase file shows the split.
 **Now**
 - **Developer A:** Done: Stage 1 (PR #12), Vite fix (PR #13), decisions D-055 to D-063 (`c06c1e4`)
   · In review (PR #14): step 3's P5.1, P5.2 and P5.3 · Next: P5.4 edits, then P5.7 (the rest of step 3).
-- **Developer B:** Next: step 1, then step 2 (roles) on the go-ahead.
+- **Developer B:** In review (PR #15): step 2 part 1 (role catalogue), step 1 Event-Day event list and P11.7 first slice · On hold: step 1 scope clean-up (D-061, to confirm) · Next: P12.3 part 2 (Team & Access live).
 - Blocked: nothing for steps 1–12.
 ## Waiting on people outside the code
 

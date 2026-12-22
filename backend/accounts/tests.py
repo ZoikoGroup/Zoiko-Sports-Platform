@@ -284,3 +284,18 @@ class SeedDemoCommandTests(TestCase):
             self.run_seed(ZS_DEMO_PASSWORD=PASSWORD)
         self.run_seed(ZS_DEMO_PASSWORD=PASSWORD, ZS_ALLOW_DEMO_SEED="true")
         self.assertTrue(User.objects.filter(email="venue@zoikosports.test").exists())
+
+
+class DemoDueTimeTests(TestCase):
+    """A demo check "due today" never turns overdue during a browser-test run."""
+
+    def test_due_today_is_before_midnight_or_at_least_the_margin_away(self):
+        from datetime import UTC, datetime
+
+        from accounts.management.demo_readiness import DUE_MARGIN, _due
+
+        zone = "America/Los_Angeles"
+        midday = datetime(2026, 12, 21, 20, 0, tzinfo=UTC)  # 12:00 in Los Angeles
+        self.assertEqual(_due(midday, 0, zone), datetime(2026, 12, 22, 7, 59, tzinfo=UTC))  # 23:59 there
+        late = datetime(2026, 12, 22, 7, 56, tzinfo=UTC)  # 23:56 in Los Angeles
+        self.assertEqual(_due(late, 0, zone), late + DUE_MARGIN)

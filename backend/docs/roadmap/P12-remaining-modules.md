@@ -32,7 +32,7 @@ Content & Resources, Sponsorships & Partners, Documents and Help. C13 removed th
 |---|---|---|---|---|---|
 | P12.1 | Venue readiness: checklists, evidence records, update requests, Venues & Readiness page | ✅ Done | A | P5, P8 (built ahead on D-047) | PR #7 |
 | P12.2 | Event-day exceptions | ⬜ Pending | A | P5, P8 | |
-| P12.3 | Participating Organizations and Team & Access (self-service invitations) | ⬜ Pending | B | P3, P5 | |
+| P12.3 | Participating Organizations and Team & Access (self-service invitations) | 👀 In review (part 1: role catalogue; part 2, Team & Access live, next) | B | P3, P5 | PR #15 |
 | P12.4 | Reports and audit exports | ⬜ Pending | B | P3.7, P9 | |
 | P12.5 | Venue and Club & Team workspaces | ⬜ Pending | A | P5–P8 | |
 | P12.6 | Internal Administration (staff console) | ⬜ Pending | B | P3 | |

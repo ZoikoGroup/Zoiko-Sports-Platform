@@ -2,7 +2,7 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P11 | ⬜ Pending | A + B | P1–P10 | C04, C09, C10, C11, C12 (answered: D-060) | Controlled live pilot (gates G3/G4) |
+| P11 | 🔄 In progress | A + B | P1–P10 | C04, C09, C10, C11, C12 (answered: D-060) | Controlled live pilot (gates G3/G4) |
 
 **Objective:** ready for a controlled live pilot.
 
@@ -49,7 +49,7 @@ Older sources: ARCH §8/§9.5; FSD T19, T20, T29, T35, T36.
 | P11.4 | Full monitoring: tracing, metrics, error tracking, alerts (outbox lag, dead letters) | ⬜ Pending | B | P4 | |
 | P11.5 | Staging and production; zero-downtime migrations, rollback, runbooks, manual fallback | ⬜ Pending | B | C10 | |
 | P11.6 | Production database roles: a migration owner and an application role that cannot drop the audit trigger or truncate tables | ⬜ Pending | B | C10 | |
-| P11.7 | API contract freeze: pinned OpenAPI artifact, semantic review, compatibility check in CI | 🔄 In progress | B (first slice, step 1), then A (freeze) | P5–P10; C04 | |
+| P11.7 | API contract freeze: pinned OpenAPI artifact, semantic review, compatibility check in CI | 👀 In review (first slice: pinned baseline and CI check; the freeze follows, A) | B (first slice, step 1), then A (freeze) | P5–P10; C04 | PR #15 |
 | P11.8 | Pilot rehearsal and release evidence: the 8-step journey on staging; GO / NO-GO record | ⬜ Pending | A + B | P11.1–P11.7, P11.9; C09 | |
 | P11.9 | Retention by record class, legal holds and scheduled purge (C11) | ⬜ Pending | B | P4, P12.8; D-060 | |
 
