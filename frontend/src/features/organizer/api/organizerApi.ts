@@ -14,7 +14,11 @@ import {
 } from './venuesMapping'
 import type {
   AccessActivityItem,
+  AccessAsk,
   AccessDecision,
+  AccessRequest,
+  AccessRequestKind,
+  AccessRequestStatus,
   ActionCenterData,
   CalendarEvent,
   CompetitionOption,
@@ -44,6 +48,7 @@ import type {
   ReportsFilters,
   MemberStatus,
   TeamAccessData,
+  TeamActionResult,
   TeamInvite,
   TeamMember,
   TeamRole,
@@ -259,29 +264,60 @@ export const organizerApi = {
   exportReport: (input: ReportExport) =>
     call<unknown>(API.exportReport, input, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
 
-  /** Team & Access: members, groups, invitations and access reviews (backend P12.3). */
-  /** GET /api/v1/organizer/team-access/ (backend P12.16), mapped to the page's view model. */
+  /** GET /api/v1/organizer/team-access/ (backend P12.16, P12.3), mapped to the page's view model. */
   teamAccess: (signal?: AbortSignal) => call<TeamAccessResponse>(API.teamAccess, undefined, { signal }).then(toTeamAccessData),
-  /** Invites one person with one role to the whole organization (POST /api/v1/invitations/, P12.16). One key per submission. */
+  /**
+   * Invites one person with one or more roles to the whole organization (POST /api/v1/invitations/).
+   * A privileged role from an owner answers 202 with an access request for a second owner (D-058).
+   * One key per submission.
+   */
   inviteTeamMember: (input: TeamInvite) =>
     call<unknown>(
       API.inviteTeamMember,
-      { email: input.email, role: input.role, name: input.name ?? '', message: input.message ?? '' },
+      { email: input.email, roles: input.roles, name: input.name ?? '', message: input.message ?? '' },
       { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ).then(toActionResult),
+  /**
+   * Gives a member exactly these roles, primary first, based on the version the page read (409 if
+   * it changed since). Like an invitation, a privileged role may wait for approval. One key per submission.
+   */
+  changeMemberRoles: (member: TeamMember, roles: string[]) =>
+    call<unknown>(at(API.changeMemberRole, member.id), { roles, version: member.version }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }).then(
+      toActionResult,
     ),
-  /** Gives a member another role, based on the version the page read (409 if it changed since). One key per submission. */
-  changeMemberRole: (member: TeamMember, role: string) =>
-    call<unknown>(at(API.changeMemberRole, member.id), { role, version: member.version }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
   /** Ends a member's access at once, or withdraws an invitation. One key per submission. */
   removeMember: (member: TeamMember) =>
     member.status === 'invited'
       ? call<unknown>(at(API.revokeInvitation, member.id), undefined, { headers: { 'Idempotency-Key': newIdempotencyKey() } })
       : call<unknown>(at(API.removeMember, member.id), { version: member.version }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
-  /** Approves or declines an access request. One key per submission. */
+  /** Emails a new link with a full 72 hours; the earlier link stops working. One key per submission. */
+  resendInvitation: (member: TeamMember) =>
+    call<unknown>(at(API.resendInvitation, member.id), undefined, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+  /** An owner nominates a member to own the organization in their place (needs step-up). One key per submission. */
+  transferOwnership: (member: TeamMember) =>
+    call<AccessRequestResponse>(at(API.transferOwnership, member.id), undefined, { headers: { 'Idempotency-Key': newIdempotencyKey() } }).then(toAccessRequest),
+  /** The signed-in member asks for roles in the organization they act in. One key per submission. */
+  requestAccess: (input: AccessAsk) =>
+    call<AccessRequestResponse>(API.requestAccess, { roles: input.roles, reason: input.reason ?? '' }, { headers: { 'Idempotency-Key': newIdempotencyKey() } }).then(
+      toAccessRequest,
+    ),
+  /** Approves or declines an access request. An approved request that no longer applies comes back canceled. One key per submission. */
   decideAccessRequest: (requestId: string, decision: AccessDecision) =>
-    call<unknown>(at(API.decideAccessRequest, requestId), decision, { headers: { 'Idempotency-Key': newIdempotencyKey() } }),
+    call<AccessRequestResponse>(
+      at(decision.approve ? API.approveAccessRequest : API.declineAccessRequest, requestId),
+      { note: decision.note ?? '' },
+      { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ).then(toAccessRequest),
+  /** The requester withdraws their request. One key per submission. */
+  cancelAccessRequest: (requestId: string) =>
+    call<AccessRequestResponse>(at(API.cancelAccessRequest, requestId), undefined, { headers: { 'Idempotency-Key': newIdempotencyKey() } }).then(toAccessRequest),
+  /** The ownership nominee accepts; a second owner (or Zoiko) then approves. One key per submission. */
+  acceptAccessRequest: (requestId: string) =>
+    call<AccessRequestResponse>(at(API.acceptAccessRequest, requestId), undefined, { headers: { 'Idempotency-Key': newIdempotencyKey() } }).then(toAccessRequest),
+  /** Re-enters the password; privileged grants are allowed for the next 5 minutes (400 invalid_password). */
+  stepUp: (password: string) => call<unknown>(API.stepUp, { password }),
   /**
-   * The organization's invitation, membership and organization entries from its activity feed,
+   * The organization's invitation, membership, access request and organization entries from its activity feed,
    * newest first (GET /api/v1/activity/?kind=…, backend P4.4; the server filters by kind, P4.6).
    */
   accessActivity: (signal?: AbortSignal): Promise<AccessActivityItem[]> =>
@@ -315,12 +351,59 @@ interface TeamAccessResponse {
     manageable: boolean
   }[]
   groups: { id: string; name: string; description: string; members: number }[]
+  requests?: AccessRequestResponse[]
   assignable_roles: TeamRole[]
 }
 
+/** An access request as the API gives it (backend organizations/api/serializers.py). */
+interface AccessRequestResponse {
+  id: string
+  kind: 'role_change' | 'invitation' | 'access_request' | 'ownership_transfer'
+  status: 'awaiting_nominee' | 'pending' | 'approved' | 'declined' | 'canceled' | 'expired'
+  person: string
+  email: string
+  roles: TeamRole[]
+  requested_by: string
+  reason: string
+  decision_note?: string
+  created_at: string
+  expires_at: string
+  awaits_security: boolean
+  can_decide: boolean
+  can_accept: boolean
+  can_cancel: boolean
+}
+
+function toAccessRequest(r: AccessRequestResponse): AccessRequest {
+  return {
+    id: r.id,
+    kind: r.kind.replace(/_/g, '-') as AccessRequestKind,
+    status: r.status.replace(/_/g, '-') as AccessRequestStatus,
+    person: r.person,
+    email: r.email,
+    roles: r.roles,
+    requestedBy: r.requested_by,
+    reason: r.reason,
+    decisionNote: r.decision_note ?? '',
+    createdAt: r.created_at,
+    dueAt: r.expires_at,
+    awaitsSecurity: r.awaits_security,
+    canDecide: r.can_decide,
+    canAccept: r.can_accept,
+    canCancel: r.can_cancel,
+  }
+}
+
+/** 202 answers carry an access request (it has `requested_by`); 200/201 answers the changed member or invitation. */
+function toActionResult(body: unknown): TeamActionResult {
+  return body && typeof body === 'object' && 'requested_by' in body
+    ? { awaitingApproval: true, request: toAccessRequest(body as AccessRequestResponse) }
+    : { awaitingApproval: false }
+}
+
 /**
- * Roles are the permission groups; grants cover the whole organization for now (D-053), so
- * regions and competitions are empty ("all"). Access requests don't exist yet (C03).
+ * Roles are the permission groups; grants cover the whole organization for now (scoped grants:
+ * P12.17), so regions and competitions are empty ("all").
  */
 function toTeamAccessData(response: TeamAccessResponse): TeamAccessData {
   return {
@@ -347,7 +430,7 @@ function toTeamAccessData(response: TeamAccessResponse): TeamAccessData {
       manageable: m.manageable,
       isYou: m.is_you,
     })),
-    requests: [],
+    requests: (response.requests ?? []).map(toAccessRequest),
     groups: response.groups,
     assignableRoles: response.assignable_roles,
   }

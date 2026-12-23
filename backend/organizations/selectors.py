@@ -21,7 +21,9 @@ from django.utils import timezone
 
 from platform_core.workspace import INDIVIDUAL_CONTEXT_ID, WorkspaceContext
 
-from .models import Invitation, Membership, MembershipRole, Organization
+# The documented shape of request rows, for other modules' API schemas (the Team & Access screen).
+from .api.serializers import AccessRequestSerializer  # noqa: F401
+from .models import OPEN_REQUEST_STATUSES, AccessRequest, Invitation, Membership, MembershipRole, Organization
 from .tokens import hash_token
 
 # Organization kind -> workspace (accounts.models.AccountType values).
@@ -242,6 +244,9 @@ def member_entry(membership: Membership, viewer: Any = None) -> TeamEntry:
 
 
 def invitation_entry(invitation: Invitation) -> TeamEntry:
+    rows = list(invitation.roles.order_by("pk").values_list("role_id", "role__name"))
+    primary = (str(invitation.role_id), invitation.role.name)
+    roles = (primary, *((str(code), str(name)) for code, name in rows if str(code) != primary[0]))
     return TeamEntry(
         id=invitation.public_id,
         kind="invitation",
@@ -253,7 +258,7 @@ def invitation_entry(invitation: Invitation) -> TeamEntry:
         expires_at=invitation.expires_at,
         version=None,
         is_viewer=False,
-        roles=((invitation.role_id, invitation.role.name),),
+        roles=roles,
     )
 
 
@@ -276,3 +281,72 @@ def team(organization: Organization, viewer: Any = None) -> list[TeamEntry]:
         .order_by("-created_at", "-id")
     )
     return [member_entry(m, viewer) for m in members] + [invitation_entry(i) for i in invitations]
+
+
+# --- Access requests (P12.3, D-058) ---------------------------------------------
+
+
+@dataclass(frozen=True)
+class RequestEntry:
+    """One open access request, as the signed-in member sees it."""
+
+    id: UUID
+    kind: str  # role_change, invitation, access_request or ownership_transfer
+    status: str  # awaiting_nominee or pending
+    person: str  # the member concerned, or the invited address
+    email: str
+    roles: tuple[tuple[str, str], ...]  # (code, name), primary first
+    requested_by: str
+    reason: str
+    decision_note: str
+    created_at: datetime
+    expires_at: datetime
+    awaits_security: bool  # no owner can approve it; Zoiko decides for Security (D-062)
+    can_decide: bool
+    can_accept: bool
+    can_cancel: bool
+
+
+def request_entry(row: AccessRequest, viewer: Any, grantor: Any = None) -> RequestEntry:
+    """One request as `viewer` sees it (`grantor`: the viewer's roles, when already loaded)."""
+    from . import services  # the decision rules live with the writes
+
+    grantor = grantor if grantor is not None else services.grantor_of(row.organization, viewer)
+    member = row.membership.user if row.membership is not None else None
+    viewer_id = getattr(viewer, "pk", None)
+    requester = row.requested_by
+    return RequestEntry(
+        id=row.public_id,
+        kind=row.kind,
+        status=services.request_state(row),
+        person=(member.full_name or member.email) if member else (row.name or row.email),
+        email=member.email if member else row.email,
+        roles=tuple((str(r.role_id), r.role.name) for r in sorted(row.roles.all(), key=lambda r: r.pk)),
+        requested_by=(requester.full_name or requester.email) if requester else "Zoiko",
+        reason=row.reason,
+        decision_note=row.decision_note,
+        created_at=row.created_at,
+        expires_at=row.expires_at,
+        awaits_security=services.awaits_security(row),
+        can_decide=services.may_decide(row, viewer, grantor),
+        can_accept=(
+            row.status == AccessRequest.Status.AWAITING_NOMINEE and member is not None and member.pk == viewer_id
+        ),
+        can_cancel=row.requested_by_id is not None and row.requested_by_id == viewer_id,
+    )
+
+
+def open_requests(organization: Organization, viewer: Any) -> list[RequestEntry]:
+    """Open, unexpired requests of the organization, oldest first, with what `viewer` may do."""
+    from . import services
+
+    grantor = services.grantor_of(organization, viewer)
+    rows = (
+        AccessRequest.objects.filter(
+            organization=organization, status__in=OPEN_REQUEST_STATUSES, expires_at__gt=timezone.now()
+        )
+        .select_related("organization", "membership__user", "requested_by")
+        .prefetch_related("roles__role")
+        .order_by("created_at", "id")
+    )
+    return [request_entry(row, viewer, grantor) for row in rows]

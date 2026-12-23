@@ -42,9 +42,49 @@ def _readiness_summary(event: DeliveredEvent) -> str:
     return f"{organizer} requested changes to {check}."
 
 
+REQUEST_SUBJECTS = {
+    "role_change": "A privileged role change",
+    "invitation": "An invitation with a privileged role",
+    "access_request": "An access request",
+    "ownership_transfer": "An ownership transfer",
+}
+
+
+def _request_summary(event: DeliveredEvent, person: str, organization: str) -> str:
+    """Access requests (P12.3): what waits for a decision, and how it ended."""
+    payload = event.payload
+    kind, state = payload["kind"], payload["status"]
+    requester = (
+        user_names([payload["requested_by"]]).get(payload["requested_by"], SOMEONE)
+        if "requested_by" in payload
+        else SOMEONE
+    )
+    if event.type == "access_request.created":
+        codes = payload.get("roles", [])
+        names = role_names(codes)
+        roles = ", ".join(names.get(code, code) for code in codes)
+        match kind:
+            case "access_request":
+                return f"{person} asked for {roles or 'a role'} in {organization}."
+            case "ownership_transfer":
+                return f"{requester} nominated {person} to own {organization}."
+            case "invitation":
+                return f"An invitation to {organization} as {roles} awaits a second owner's approval."
+        return f"{person} being given {roles} in {organization} awaits a second owner's approval."
+    subject = REQUEST_SUBJECTS.get(kind, "An access request")
+    if state == "pending":
+        return f"{person} accepted ownership of {organization}; it awaits a second owner's approval."
+    outcome = {"approved": "was approved", "declined": "was declined", "canceled": "was withdrawn"}.get(state, state)
+    about = f" for {person}" if "user_id" in payload else ""
+    return f"{subject}{about} in {organization} {outcome}."
+
+
 def _summary(event: DeliveredEvent) -> str:
     if event.type.startswith("readiness."):
         return _readiness_summary(event)
+    if event.type.startswith("access_request."):
+        person, organization, _ = _names(event)
+        return _request_summary(event, person, organization)
     person, organization, role = _names(event)
     payload = event.payload
     match event.type:
@@ -97,6 +137,8 @@ SUBSCRIPTIONS = (
     org_events.MEMBERSHIP_GRANTED,
     org_events.MEMBERSHIP_STATUS_CHANGED,
     org_events.MEMBERSHIP_ROLE_CHANGED,
+    org_events.ACCESS_REQUEST_CREATED,
+    org_events.ACCESS_REQUEST_DECIDED,
     readiness_events.READINESS_UPDATE_REQUESTED,
     readiness_events.READINESS_CHECK_REVIEWED,
 )

@@ -54,9 +54,10 @@ class InvitationIssueTests(GoldenEventTestCase):
         stored_row = Invitation.objects.filter(pk=invitation.pk).values().get()
         self.assertNotIn(token, str(stored_row))
 
-    def test_default_expiry_is_seven_days(self):
+    def test_default_expiry_is_72_hours(self):
+        # D-058 (was 7 days, D-026). Invitations already sent keep the expiry they were given.
         invitation, _ = self.invite()
-        self.assertAlmostEqual(invitation.expires_at - timezone.now(), timedelta(days=7), delta=timedelta(seconds=30))
+        self.assertAlmostEqual(invitation.expires_at - timezone.now(), timedelta(hours=72), delta=timedelta(seconds=30))
 
     def test_reinviting_replaces_the_earlier_link(self):
         first, first_token = self.invite()

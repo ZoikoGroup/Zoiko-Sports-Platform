@@ -31,8 +31,10 @@ organization (public UUID, the visibility scope), occurred-at time and correlati
 
 | Event | Version | Payload | Meaning |
 |---|---|---|---|
-| `invitation.accepted` | 1 | `invitation_id`, `organization_id`, `membership_id`, `user_id`, `role` | An invitation was accepted: the person is now an active member with that role. |
-| `invitation.created` | 1 | `invitation_id`, `organization_id`, `role`, optional `invited_by` | Someone was invited to join an organization with a role. |
+| `access_request.created` | 1 | `request_id`, `organization_id`, `kind`, `status`, optional `requested_by`, `user_id`, `roles` | An access change now waits for a decision (P12.3, D-058): `kind` role_change or invitation (a privileged role an owner gave, for a second owner), access_request (a member asks for `roles`) or ownership_transfer (`user_id` is the nominee; `status` awaiting_nominee). `user_id` is the member concerned, absent for an invitation. |
+| `access_request.decided` | 1 | `request_id`, `organization_id`, `kind`, `status`, optional `decided_by`, `user_id` | An access request was approved, declined or canceled (`status`), or an ownership nominee accepted (`status` pending). An approval applies the change at once and publishes its own events (membership.role_changed, invitation.created). |
+| `invitation.accepted` | 1 | `invitation_id`, `organization_id`, `membership_id`, `user_id`, `role`, optional `roles` | An invitation was accepted: the person is now an active member with that role (`roles`: every role held, primary first). |
+| `invitation.created` | 1 | `invitation_id`, `organization_id`, `role`, optional `invited_by`, `roles` | Someone was invited to join an organization with a role (`roles`: every role offered, primary first). |
 | `invitation.revoked` | 1 | `invitation_id`, `organization_id` | A pending invitation was withdrawn (also when a newer one replaces it). |
 | `membership.granted` | 1 | `membership_id`, `organization_id`, `user_id`, `role`, optional `roles` | A person was made an active member directly (operator or demo set-up), not by invitation. `role` is the primary role; `roles` lists every role held (D-058). |
 | `membership.role_changed` | 1 | `membership_id`, `organization_id`, `user_id`, `role`, `previous_role`, optional `roles`, `previous_roles` | A member's roles in the organization changed (Team & Access, operators). `role` is the primary role; `roles` and `previous_roles` list every role held after and before (D-058). |

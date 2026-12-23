@@ -25,9 +25,11 @@ def send_invitation(invitation: Invitation, token: str, *, message: str = "", in
     expires = f"{expires_utc:%B} {expires_utc.day}, {expires_utc:%Y} at {expires_utc:%H:%M} UTC"
     who = getattr(inviter, "full_name", "") or "The organization"
     note = f"{who} added a note:\n\n{message.strip()}\n\n" if message.strip() else ""
+    others = invitation.roles.exclude(role_id=invitation.role_id).order_by("pk").values_list("role__name", flat=True)
+    roles = ", ".join([invitation.role.name, *others])
     body = (
         f"Hello{' ' + invitation.name if invitation.name else ''},\n\n"
-        f"You've been invited to join {organization.name} on Zoiko Sports as {invitation.role.name}.\n\n"
+        f"You've been invited to join {organization.name} on Zoiko Sports as {roles}.\n\n"
         f"{note}"
         f"Open the link below, then sign in (or create an account) with this email address to accept:\n\n"
         f"{accept_link(token)}\n\n"

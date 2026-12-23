@@ -8,6 +8,365 @@ info:
     are based on and get 409 version_conflict when it moved; instants are RFC 3339
     in UTC; time zones are IANA names.'
 paths:
+  /api/v1/access-requests/:
+    post:
+      operationId: access_requests_create
+      description: A member asks for one or more roles in the organization they act
+        in; roles they hold are left out and ownership can't be asked for (400). An
+        owner, or an access administrator for the roles it may give, decides; a privileged
+        role an owner approves then waits for a second owner (D-058). One open request
+        per member (409 `request_pending`); undecided requests lapse after 72 hours.
+        Any role of an organization workspace. Audited; publishes `access_request.created`.
+      summary: Ask for a role
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      tags:
+      - team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessRequestInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AccessRequestInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AccessRequestInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/access-requests/{request_id}/accept/:
+    post:
+      operationId: access_requests_accept_create
+      description: The nominee of an ownership transfer accepts it (403 for anyone
+        else); it then waits for a second owner's approval. 404 for a request of another
+        organization; 409 `request_closed` or `request_expired` once it is no longer
+        open. Audited; publishes `access_request.decided` (status pending).
+      summary: Accept ownership
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/access-requests/{request_id}/approve/:
+    post:
+      operationId: access_requests_approve_create
+      description: Approves and applies it at once. Privileged grants and ownership
+        transfers need a second owner, never the one who asked or the member concerned,
+        with the password re-entered within 5 minutes (403 `step_up_required`); a
+        member's own request needs an owner, or an access administrator for the roles
+        it may give (403 `not_approver` otherwise). An ownership transfer waits for
+        the nominee first (409 `nominee_pending`). If the member changed since it
+        was requested, it is canceled instead (answer `status` canceled, the reason
+        in `decision_note`). 404 for a request of another organization; 409 `request_closed`
+        or `request_expired` once it is no longer open. Audited; publishes `access_request.decided`
+        and the change's own events.
+      summary: Approve an access request
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DecisionInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DecisionInputRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/access-requests/{request_id}/cancel/:
+    post:
+      operationId: access_requests_cancel_create
+      description: The person who made a request withdraws it (403 for anyone else).
+        404 for a request of another organization; 409 `request_closed` or `request_expired`
+        once it is no longer open. Audited; publishes `access_request.decided`.
+      summary: Withdraw your access request
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/access-requests/{request_id}/decline/:
+    post:
+      operationId: access_requests_decline_create
+      description: Anyone who may approve it declines it; the nominee may decline
+        an ownership transfer (403 `not_approver` otherwise). Nothing changes. 404
+        for a request of another organization; 409 `request_closed` or `request_expired`
+        once it is no longer open. Audited; publishes `access_request.decided`.
+      summary: Decline an access request
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DecisionInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DecisionInputRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
   /api/v1/activity/:
     get:
       operationId: activity_list
@@ -31,10 +390,13 @@ paths:
           type: array
           items:
             enum:
+            - access_request
             - invitation
             - membership
             - organization
             - readiness
+            - access_request.created
+            - access_request.decided
             - invitation.accepted
             - invitation.created
             - invitation.revoked
@@ -46,10 +408,13 @@ paths:
             - readiness.update_requested
             type: string
             description: |-
+              * `access_request` - access_request
               * `invitation` - invitation
               * `membership` - membership
               * `organization` - organization
               * `readiness` - readiness
+              * `access_request.created` - access_request.created
+              * `access_request.decided` - access_request.decided
               * `invitation.accepted` - invitation.accepted
               * `invitation.created` - invitation.created
               * `invitation.revoked` - invitation.revoked
@@ -1975,12 +2340,19 @@ paths:
   /api/v1/invitations/:
     post:
       operationId: invitations_create
-      description: Emails a single-use invitation to join the acting organization
-        with a role. The role must be offered for the organization's kind and must
-        not manage access (those stay with Zoiko, D-053); an active member's address
-        answers 409 `already_member`. A newer invitation to the same address replaces
-        the earlier one. `message` is quoted in the email and not stored. Needs `invitation.manage`.
-        Audited; publishes `invitation.created`. Send a new Idempotency-Key per submission.
+      description: 'Emails a single-use invitation (valid 72 hours, D-058) to join
+        the acting organization with one or more roles (`role`, or `roles` primary
+        first). An owner gives every offered role but ownership; an access administrator
+        only viewer, competition manager, venue contributor, team coordinator and
+        event participant (400 otherwise). An active member''s address answers 409
+        `already_member`. A newer invitation to the same address replaces the earlier
+        one. `message` is quoted in the email. Giving a privileged role (access admin,
+        schedule reviewer, readiness reviewer, venue lead, event lead) as an owner
+        needs the password re-entered within 5 minutes (POST /api/v1/me/step-up/;
+        403 `step_up_required` otherwise) and answers 202 with an access request:
+        nothing changes until a second owner approves it, or Zoiko when there is none
+        (D-058, D-062). Needs `invitation.manage`. Audited; publishes `invitation.created`
+        (or `access_request.created`). Send a new Idempotency-Key per submission.'
       summary: Invite someone to your organization
       parameters:
       - in: header
@@ -2014,6 +2386,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeamEntry'
           description: ''
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRequest'
+          description: ''
         '400':
           content:
             application/json:
@@ -2040,6 +2418,68 @@ paths:
               schema:
                 $ref: '#/components/schemas/VersionConflict'
           description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/invitations/{invitation_id}/resend/:
+    post:
+      operationId: invitations_resend_create
+      description: Emails a new link with the same roles and a full 72 hours; the
+        earlier link stops working at once (D-058). Works for a pending invitation
+        of the acting organization, expired or not; anything else answers 404. An
+        access administrator can't resend an invitation with a role it can't give
+        (403 `protected_member`). Needs `invitation.manage`. Audited; publishes `invitation.revoked`
+        and `invitation.created`.
+      summary: Send an invitation again
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: invitation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamEntry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
   /api/v1/invitations/{invitation_id}/revoke/:
     post:
       operationId: invitations_revoke_create
@@ -2718,16 +3158,73 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: Not allowed (permission_denied, csrf_failed, or a module-specific
             code).
+  /api/v1/me/step-up/:
+    post:
+      operationId: me_step_up_create
+      description: Giving a privileged role (access admin, schedule reviewer, readiness
+        reviewer, venue lead, event lead), approving one and transferring ownership
+        need the password re-entered within the last 5 minutes (D-062); those endpoints
+        answer 403 `step_up_required` otherwise. A wrong password answers 400 `invalid_password`.
+        Audited. Switching workspace forgets the confirmation.
+      summary: Confirm your password (step-up)
+      tags:
+      - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StepUpRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StepUpRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StepUpRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepUpResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: Too many requests (rate_limited with retry_after).
   /api/v1/memberships/{membership_id}/:
     patch:
       operationId: memberships_partial_update
       description: 'Gives a member of the acting organization another role (`role`),
         or the exact set of roles they should hold, primary first (`roles`, D-058).
-        Refused: your own membership (403 `own_access`), a member whose role manages
-        access and a role that manages access (D-053: Zoiko only; 403 `protected_member`
-        / 400). `version` must be the member''s current version (409 `version_conflict`
-        otherwise). Applies from the member''s next request. Needs `membership.manage`.
-        Audited; publishes `membership.role_changed`.'
+        Refused: your own membership (403 `own_access`); for an access administrator,
+        a member holding a role it can''t give (403 `protected_member`) and such a
+        role (400); ownership, which moves only by a transfer (400); dropping the
+        last owner (409 `last_owner`). `version` must be the member''s current version
+        (409 `version_conflict` otherwise). Giving a privileged role (access admin,
+        schedule reviewer, readiness reviewer, venue lead, event lead) as an owner
+        needs the password re-entered within 5 minutes (POST /api/v1/me/step-up/;
+        403 `step_up_required` otherwise) and answers 202 with an access request:
+        nothing changes until a second owner approves it, or Zoiko when there is none
+        (D-058, D-062). Applies from the member''s next request. Needs `membership.manage`.
+        Audited; publishes `membership.role_changed` (or `access_request.created`).'
       summary: Change a member's role
       parameters:
       - in: header
@@ -2766,6 +3263,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeamEntry'
           description: ''
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRequest'
+          description: ''
         '400':
           content:
             application/json:
@@ -2803,8 +3306,9 @@ paths:
       operationId: memberships_remove_create
       description: The member loses the organization's workspace on their next request;
         the record is kept (status revoked) and a new invitation can bring them back.
-        Same refusals and `version` rule as changing a role. Needs `membership.manage`.
-        Audited; publishes `membership.status_changed`.
+        Same refusals and `version` rule as changing a role; the last owner can't
+        be removed (409 `last_owner`). Needs `membership.manage`. Audited; publishes
+        `membership.status_changed`.
       summary: End a member's access
       parameters:
       - in: header
@@ -2876,14 +3380,83 @@ paths:
               schema:
                 $ref: '#/components/schemas/VersionConflict'
           description: Conflict (version_conflict with current_version, or request_in_progress).
+  /api/v1/memberships/{membership_id}/transfer-ownership/:
+    post:
+      operationId: memberships_transfer_ownership_create
+      description: 'An owner nominates an active member to own the organization in
+        their place (D-058). Needs the password re-entered within 5 minutes (403 `step_up_required`).
+        Answers an access request awaiting the nominee: they accept, then a second
+        owner (or Zoiko, when there is none) approves, and ownership moves at once;
+        the nominating owner keeps their other roles. Only an owner may start it (403);
+        yourself or a member who already owns it are refused. Needs `membership.manage`.
+        Audited; publishes `access_request.created`.'
+      summary: Transfer ownership to a member
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'A new unique value (for example a UUID) per submission. Retrying
+          with the same key returns the original response (with Idempotent-Replayed:
+          true) instead of acting twice.'
+        required: true
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - team
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not allowed (permission_denied, csrf_failed, or a module-specific
+            code).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not found, or not visible to the caller (not_found).
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionConflict'
+          description: Conflict (version_conflict with current_version, or request_in_progress).
   /api/v1/organizer/team-access/:
     get:
       operationId: organizer_team_access_retrieve
-      description: 'The acting organization''s members and open invitations, its roles
+      description: The acting organization's members and open invitations, its roles
         as permission groups and the roles the signed-in member may give, from one
         read. Each row says whether the signed-in member may change it (`manageable`).
-        Access requests and reviews are not built yet: `requests` is empty and `summary.reviews_due`
-        is null. Needs an organization workspace whose role grants `membership.view`.'
+        Open access requests come with what the signed-in member may do with each.
+        Needs an organization workspace whose role grants `membership.view`.
       summary: Team & Access page
       tags:
       - organizer
@@ -3957,6 +4530,116 @@ paths:
           description: Not found, or not visible to the caller (not_found).
 components:
   schemas:
+    AccessKindEnum:
+      enum:
+      - role_change
+      - invitation
+      - access_request
+      - ownership_transfer
+      type: string
+      description: |-
+        * `role_change` - An owner gave a member a privileged role; a second owner approves it.
+        * `invitation` - An owner invited someone with a privileged role; a second owner approves it.
+        * `access_request` - A member asks for a role; an owner or access administrator decides.
+        * `ownership_transfer` - An owner hands ownership to a member, who accepts; a second owner approves.
+    AccessRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/AccessKindEnum'
+        status:
+          $ref: '#/components/schemas/AccessStatusEnum'
+        person:
+          type: string
+          description: The member concerned, or the invited person.
+        email:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+          description: The roles asked for, primary first (none for a transfer).
+        requested_by:
+          type: string
+          description: Who made the request.
+        reason:
+          type: string
+          description: Why a member asks; empty otherwise.
+        decision_note:
+          type: string
+          description: The decider's note, or why it was canceled (e.g. the member
+            changed since it was asked).
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: Undecided requests lapse then (72 hours, D-058).
+        awaits_security:
+          type: boolean
+          description: 'No owner can approve it (none besides the requester and the
+            member): Zoiko decides (D-062).'
+        can_decide:
+          type: boolean
+          description: The signed-in member may approve or decline it.
+        can_accept:
+          type: boolean
+          description: The signed-in member is the ownership nominee and may accept.
+        can_cancel:
+          type: boolean
+          description: The signed-in member made it and may withdraw it.
+      required:
+      - awaits_security
+      - can_accept
+      - can_cancel
+      - can_decide
+      - created_at
+      - decision_note
+      - email
+      - expires_at
+      - id
+      - kind
+      - person
+      - reason
+      - requested_by
+      - roles
+      - status
+    AccessRequestInputRequest:
+      type: object
+      properties:
+        roles:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
+          description: The roles you ask for in the organization you act in.
+          maxItems: 11
+          minItems: 1
+        reason:
+          type: string
+          default: ''
+          maxLength: 500
+      required:
+      - roles
+    AccessStatusEnum:
+      enum:
+      - awaiting_nominee
+      - pending
+      - approved
+      - declined
+      - canceled
+      type: string
+      description: |-
+        * `awaiting_nominee` - Waiting for the ownership nominee to accept.
+        * `pending` - Waiting for a decision.
+        * `approved` - Approved and applied.
+        * `declined` - Declined.
+        * `canceled` - Withdrawn, expired, or no longer applicable.
     AccountTypeEnum:
       enum:
       - organization
@@ -4127,6 +4810,21 @@ components:
       description: |-
         * `completed` - Completed
         * `canceled` - Canceled
+    AssignableRole:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        privileged:
+          type: boolean
+          description: Giving it waits for a second owner's approval after you re-enter
+            your password (D-058).
+      required:
+      - code
+      - name
+      - privileged
     Attention:
       type: object
       properties:
@@ -4754,6 +5452,13 @@ components:
       required:
       - results
       - version
+    DecisionInputRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          default: ''
+          maxLength: 500
     EmailRequest:
       type: object
       properties:
@@ -5256,8 +5961,17 @@ components:
         role:
           type: string
           minLength: 1
-          description: A role the organization offers that does not manage access.
+          description: A role you may give (D-058); or send `roles`.
           maxLength: 60
+        roles:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
+          description: Every role the person gets, primary first (D-058).
+          maxItems: 11
+          minItems: 1
         name:
           type: string
           default: ''
@@ -5265,11 +5979,11 @@ components:
         message:
           type: string
           default: ''
-          description: A note quoted in the email; not stored.
+          description: A note quoted in the email; kept only while an invitation awaits
+            approval.
           maxLength: 500
       required:
       - email
-      - role
     LoginRequest:
       type: object
       properties:
@@ -5538,7 +6252,7 @@ components:
         role:
           type: string
           minLength: 1
-          description: The new role (one that does not manage access); or send `roles`.
+          description: The new role (one you may give, D-058); or send `roles`.
           maxLength: 60
         roles:
           type: array
@@ -5546,8 +6260,7 @@ components:
             type: string
             minLength: 1
             maxLength: 60
-          description: Every role the member should hold, primary first (D-058); none
-            may manage access.
+          description: Every role the member should hold, primary first (D-058).
           maxItems: 11
           minItems: 1
         version:
@@ -6075,6 +6788,25 @@ components:
         * `ready` - ready
         * `pending_review` - pending_review
         * `needs_attention` - needs_attention
+    StepUpRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+      required:
+      - password
+    StepUpResult:
+      type: object
+      properties:
+        confirmed_until:
+          type: string
+          format: date-time
+          description: Privileged Team & Access actions are allowed until then without
+            asking again.
+      required:
+      - confirmed_until
     Subdivision:
       type: object
       properties:
@@ -6202,9 +6934,8 @@ components:
         requests:
           type: array
           items:
-            type: object
-            additionalProperties: {}
-          description: Always empty until access requests exist (C03).
+            $ref: '#/components/schemas/AccessRequest'
+          description: Open access requests, oldest first (D-058).
         groups:
           type: array
           items:
@@ -6214,9 +6945,10 @@ components:
         assignable_roles:
           type: array
           items:
-            $ref: '#/components/schemas/TeamRole'
-          description: Roles the signed-in member may give; empty without membership.manage
-            or invitation.manage.
+            $ref: '#/components/schemas/AssignableRole'
+          description: 'Roles the signed-in member may give (D-058: an owner every
+            offered role but ownership, an access administrator five); empty without
+            membership.manage or invitation.manage.'
       required:
       - assignable_roles
       - generated_at
@@ -6383,7 +7115,8 @@ components:
           type: boolean
           description: 'The signed-in member may change this row: their role grants
             membership.manage (invitation.manage for invitations), it is not their
-            own, and none of the member''s roles manages access (D-053).'
+            own, and an owner may change anyone else while an access administrator
+            may change only members holding roles it can give (D-058).'
       required:
       - email
       - expires_at
@@ -6436,7 +7169,7 @@ components:
         reviews_due:
           type: integer
           nullable: true
-          description: 'Null: access reviews are not built yet (C03).'
+          description: Open access requests the signed-in member may decide (D-058).
         groups:
           type: integer
           description: Roles listed under `groups`.

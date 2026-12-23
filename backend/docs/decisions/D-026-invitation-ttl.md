@@ -25,3 +25,5 @@ The documents require expiring invitations without a duration.
 C03 closes (D-048; conflict 13 in [specifications.md](../specifications.md)).
 
 **Decided (2026-12-18, D-058):** invitations expire 72 hours after issue, and a resend revokes the earlier token. The 7-day default stays until P12.3 changes the setting to hours.
+
+**Built (2026-12-22, P12.3):** `INVITATION_TTL_HOURS` (default 72, 1–720) replaces `INVITATION_TTL_DAYS`; the operator command takes `--expires-hours`; `POST /api/v1/invitations/{id}/resend/` revokes the earlier link. Pending 7-day invitations keep their expiry.

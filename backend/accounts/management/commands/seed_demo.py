@@ -41,6 +41,8 @@ USERS: dict[str, tuple[str, list[tuple[str, tuple[str, ...]]]]] = {
     "organizer@zoikosports.test": ("Olivia Organizer", [("organizer", ORGANIZER_LEAD)]),
     # Owns the organizer and manages who has access (Team & Access: invitations, roles, removals).
     "access@zoikosports.test": ("Avery Access", [("organizer", ("access_admin", "org_owner"))]),
+    # A second owner, so a privileged grant one owner gives can be approved by the other (D-058).
+    "owner@zoikosports.test": ("Oscar Owner", [("organizer", ("org_owner",))]),
     "venue@zoikosports.test": ("Victor Venue", [("venue", VENUE_LEAD)]),
     "club@zoikosports.test": ("Casey Club", [("club", CLUB_LEAD)]),
     "clubb@zoikosports.test": ("Bea Club B", [("club_b", CLUB_LEAD)]),

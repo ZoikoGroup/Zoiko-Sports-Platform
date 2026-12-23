@@ -6,6 +6,8 @@ Rules:
 - "public": anyone, signed in or not, is let through (never 401/403);
 - "signed_in": any signed-in person; anonymous callers are refused;
 - "context": a signed-in person acting in a workspace (403 context_required without one);
+- "member": a signed-in person acting for an organization, any role (403 context_required without
+  a context, permission_denied in the Individual workspace);
 - a permission code: an organization workspace whose role grants it (403 otherwise).
 """
 
@@ -31,6 +33,7 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
     "api/v1/me/": [("get", "signed_in")],
     "api/v1/me/contexts/": [("get", "signed_in")],
     "api/v1/me/context/": [("get", "context"), ("put", "signed_in")],
+    "api/v1/me/step-up/": [("post", "signed_in")],
     # Notifications (P7): your own, in the workspace you act in; scoped per row, not by a permission.
     "api/v1/me/notifications/": [("get", "context")],
     "api/v1/me/notifications/read-all/": [("post", "context")],
@@ -43,8 +46,16 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
     "api/v1/invitations/accept/": [("post", "signed_in")],
     "api/v1/invitations/": [("post", "invitation.manage")],
     "api/v1/invitations/<uuid:invitation_id>/revoke/": [("post", "invitation.manage")],
+    "api/v1/invitations/<uuid:invitation_id>/resend/": [("post", "invitation.manage")],
     "api/v1/memberships/<uuid:membership_id>/": [("patch", "membership.manage")],
     "api/v1/memberships/<uuid:membership_id>/remove/": [("post", "membership.manage")],
+    "api/v1/memberships/<uuid:membership_id>/transfer-ownership/": [("post", "membership.manage")],
+    # Access requests (P12.3): any member asks; who decides is checked per request (D-058).
+    "api/v1/access-requests/": [("post", "member")],
+    "api/v1/access-requests/<uuid:request_id>/approve/": [("post", "member")],
+    "api/v1/access-requests/<uuid:request_id>/decline/": [("post", "member")],
+    "api/v1/access-requests/<uuid:request_id>/cancel/": [("post", "member")],
+    "api/v1/access-requests/<uuid:request_id>/accept/": [("post", "member")],
     "api/v1/organizer/team-access/": [("get", "membership.view")],
     "api/v1/activity/": [("get", "activity.view")],
     "api/v1/organizer/venues/": [("get", "readiness.view")],
@@ -98,6 +109,7 @@ SAMPLE_PATHS = {
     "<uuid:invitation_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:membership_id>": "00000000-0000-4000-8000-000000000000",
     "<uuid:notification_id>": "00000000-0000-4000-8000-000000000000",
+    "<uuid:request_id>": "00000000-0000-4000-8000-000000000000",
 }
 # Golden actors whose roles grant each permission (Doc 08 roles: access migrations 0004 and 0006,
 # D-058, D-062; the lifecycle permissions of competitions migration 0009).
@@ -149,6 +161,8 @@ def expected_allowed(rule: str, actor: str) -> bool:
         return True
     if rule == "context":
         return actor != "undecided"
+    if rule == "member":
+        return actor not in ("undecided", "individual")
     return actor in HOLDERS[rule]
 
 

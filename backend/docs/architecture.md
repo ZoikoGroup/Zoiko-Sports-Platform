@@ -7,8 +7,8 @@ How the backend is organised today, what each part does, and where the 16 close-
 
 Checked against the code on 2026-12-21 (`main` `cc2b579` plus P5.1–P5.3 on branch `vivekkumar`): 12 modules
 (`platform_core`, `accounts`, `organizations`, `access`, `audit`, `outbox`, `activity`,
-`reference`, `competitions`, `readiness`, `notifications`, `workspaces`), 60 API paths in the contract plus
-2 health probes, 18 permissions, 44 tables; test counts are in the latest acceptance evidence
+`reference`, `competitions`, `readiness`, `notifications`, `workspaces`), 68 API paths in the contract plus
+2 health probes, 18 permissions, 47 tables; test counts are in the latest acceptance evidence
 ([STATUS.md](STATUS.md)).
 
 ## One app, modules inside it
@@ -88,7 +88,7 @@ response carries `X-Request-ID`.
 | Competition status moves | `POST competitions/{id}/activate/`, `…/complete/`, `…/cancel/` (reason and the preview's `open_events`), `…/archive/`; `GET competitions/{id}/cancel-preview/` (events canceled with it, events in progress that block it) | `competition.manage_status`; moves take `version` and need `Idempotency-Key` (P5.3) |
 | Event status moves | `POST events/{id}/schedule/` (Draft → Scheduled), `POST events/{id}/cancel/` (before the start: reason, effective time); the event lead's `POST events/{id}/start/`, `…/complete/`, `…/abandon/` (reason), `…/correct-times/` (a second lead, with a reason) | `event.manage_status` / `event.run`; take `version` and need `Idempotency-Key` (P5.3, D-057) |
 | Venue and team records | `GET venue-records/`, `POST venue-records/` (venues not on the platform, D-055 1.4); `GET team-records/` (`q`, `sport`), `POST team-records/` (reference teams, D-062) | `competition.view`; adding a venue record `event.create`, a team `competition.create`; creates need `Idempotency-Key` |
-| Team & Access | `GET organizer/team-access/` (screen endpoint), `POST invitations/` (invite), `POST invitations/{id}/revoke/`, `PATCH memberships/{id}/` (role, with `version`), `POST memberships/{id}/remove/` | `membership.view`; invite and withdraw `invitation.manage`, role and removal `membership.manage`; writes need `Idempotency-Key`; roles that manage access stay with Zoiko (D-053) |
+| Team & Access | `GET organizer/team-access/` (screen endpoint), `POST invitations/` (invite, one or more roles), `POST invitations/{id}/revoke/`, `POST invitations/{id}/resend/`, `PATCH memberships/{id}/` (roles, with `version`), `POST memberships/{id}/remove/`, `POST memberships/{id}/transfer-ownership/`, `POST access-requests/` and `…/{id}/approve/`, `decline/`, `cancel/`, `accept/`, `POST me/step-up/` | `membership.view`; invite, withdraw and resend `invitation.manage`, roles, removal and transfer `membership.manage`; access requests any member (the service decides who may decide); writes need `Idempotency-Key`; delegation by D-058 (`organizations/policies.py`): privileged grants need step-up and a second owner (P12.3) |
 | Notifications | `GET me/notifications/` (`view` all / unread / acknowledgment), `GET me/notifications/{id}/`, `POST me/notifications/{id}/read/`, `…/unread/`, `POST me/notifications/read-all/` (watermark `as_of`), `POST me/notifications/{id}/acknowledge/` (`revision`), `GET me/badges/` (ETag, 304) | Signed in, in a workspace; only your own, in that workspace, while your role still grants what each is about (404 otherwise); acknowledge needs `Idempotency-Key` (D-054) |
 | Development only | `GET schema/` (OpenAPI page), Django admin | Off in production (D-019, D-043) |
 
@@ -104,7 +104,7 @@ integer keys stay internal (D-018). Fixed value sets have CHECK constraints (D-0
 | Module | Tables | Key rules |
 |---|---|---|
 | `accounts` | `User` (email login, full name, Individual profile flag) | Email unique; Argon2id passwords (D-029) |
-| `organizations` | `Organization` (kind organizer / venue / club; status pending / active / suspended), `Membership` (user, organization, primary role; active / suspended / revoked, validity window, version), `MembershipRole` (membership, role: every role held, D-058), `Invitation` (invitee name, hashed token, role, expiry; pending / accepted / revoked) | New organizations start pending (D-025); invitations expire after 7 days (D-026; 72 hours from step 2, D-058); one pending invitation per email and organization |
+| `organizations` | `Organization` (kind organizer / venue / club; status pending / active / suspended), `Membership` (user, organization, primary role; active / suspended / revoked, validity window, version), `MembershipRole` (membership, role: every role held, D-058), `Invitation` (invitee name, hashed token, primary role, expiry; pending / accepted / revoked), `InvitationRole` (every role an invitation gives), `AccessRequest` (role change, invitation, access request or ownership transfer awaiting a decision; 72 hours), `AccessRequestRole` | New organizations start pending (D-025); invitations expire after 72 hours (D-058; earlier ones keep their 7 days); one pending invitation per email and organization; one open request per member or address and kind |
 | `access` | `Permission`, `Role`, `RolePermission`, `ParticipationProfile`, `SharedField` | Doc 08's 11 roles (D-058, `access/migrations/0004_doc08_roles.py`; the 7 seed roles of D-039 kept unassignable) and 18 permissions (`readiness/migrations/0002_permissions.py` to `0005_venue_permissions.py`, `competitions/migrations/0002_permissions.py` and `0009_lifecycle_permissions.py`; `access/migrations/0006_lifecycle_permissions.py` gives the lifecycle ones to COMP_MANAGER and EVENT_LEAD); profiles club / venue / officials are ready for P5.5 |
 | `audit` | `AuditEntry` (time, action, outcome, actor, organization, role, target, versions, request ID, details) | Append-only: a database trigger refuses updates and deletes (`audit/migrations/0002_append_only.py`); identifiers only, no personal data (D-042) |
 | `outbox` | `OutboxEvent` (type, version, aggregate, organization, payload, time, request ID), `Delivery` (per consumer: pending / done / dead, attempts, next try, last error) | Written in the same transaction as the change; worker retries and dead-letters (D-040) |
@@ -196,6 +196,15 @@ the database, the totals are now 43 tables, 104 CHECK constraints, 53 unique con
 71 foreign keys.
 
 With step 2's table merged in, the totals are 44 tables, 104 CHECK constraints, 54 unique constraints or indexes and 73 foreign keys.
+
+Added in P12.3 part 2 (2026-12-22, D-058): `organizations_invitationrole` (invitation cascade, role
+protect), `organizations_accessrequest` (organization and membership cascade; requester and decider
+set null) and `organizations_accessrequestrole` (request cascade, role protect). That is 8 more CHECK
+constraints (kind, status, nominee only for transfers, invitation has an email, others name a member,
+lower-case email, decided has a time, non-negative version), 5 more unique constraints or indexes
+(2 partial: one open request per member and kind, one open invitation request per address) and 8 more
+foreign keys, each indexed. Read from the database, the totals are now 47 tables, 112 CHECK
+constraints, 59 unique constraints or indexes and 81 foreign keys.
 
 Tables the documents add, by phase: fixture, revision, change request, decision, venue confirmation and consultation
 (P6); notification preference (P7.5);

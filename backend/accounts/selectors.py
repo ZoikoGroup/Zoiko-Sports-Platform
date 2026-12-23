@@ -1,7 +1,10 @@
 """Read-only views of the signed-in identity (the module's public read interface)."""
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
+
+from django.utils import timezone
 
 from access.selectors import permissions_for
 from organizations.selectors import eligible_contexts
@@ -10,13 +13,14 @@ from platform_core.workspace import WorkspaceContext, get_workspace_context
 # The documented shape of session_payload(), for other modules' API schemas.
 from .models import User
 from .serializers import SessionSerializer
-from .services import CONTEXT_ENDED_SESSION_KEY, SIGN_IN_TILE_SESSION_KEY
+from .services import CONTEXT_ENDED_SESSION_KEY, SIGN_IN_TILE_SESSION_KEY, STEP_UP_SESSION_KEY, STEP_UP_WINDOW
 
 __all__ = [
     "SessionSerializer",
     "context_data",
     "context_status",
     "offered_contexts",
+    "recently_confirmed",
     "session_payload",
     "user_names",
 ]
@@ -87,3 +91,13 @@ def user_names(public_ids: list[str]) -> dict[str, str]:
             continue
     rows = User.objects.filter(public_id__in=valid).values_list("public_id", "full_name")
     return {str(public_id): (name or "A member") for public_id, name in rows}
+
+
+def recently_confirmed(request: Any) -> bool:
+    """Did the person re-enter their password within the step-up window (D-062)?"""
+    value = getattr(request, "session", {}).get(STEP_UP_SESSION_KEY)
+    try:
+        confirmed = datetime.fromisoformat(value) if value else None
+    except (TypeError, ValueError):
+        return False
+    return confirmed is not None and timezone.now() - confirmed <= STEP_UP_WINDOW

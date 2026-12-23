@@ -100,10 +100,10 @@ class OrganizationCommandTests(TestCase):
                     "x@example.com",
                     "--role",
                     "m1",
-                    "--expires-days",
-                    "90",
+                    "--expires-hours",
+                    "900",
                 ),
-                "between 1 and 30",
+                "between 1 and 720",
             ),
             (("remove-member", str(organization.public_id), "--email", "ghost@example.com"), "not a member"),
         ):

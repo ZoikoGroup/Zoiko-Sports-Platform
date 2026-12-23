@@ -42,3 +42,5 @@ Until C03 closes:
 - C03 replaces these defaults: scoped grants, approvals, ownership and the 11 roles (P12.3).
 
 **Decided (2026-12-18, D-058):** owners, ACCESS_ADMIN delegation limits, privileged grants with step-up and a second approver, scoped and temporary grants. These defaults stay until P12.3.
+
+**Replaced (2026-12-22, P12.3):** owners and access administrators now delegate by D-058 (`organizations/policies.py`); access requests and reviews are built. Scoped and temporary grants: P12.17.

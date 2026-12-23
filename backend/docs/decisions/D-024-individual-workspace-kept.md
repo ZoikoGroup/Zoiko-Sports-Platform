@@ -25,3 +25,5 @@ invitation acceptance, no workspace). This default stays until C03 closes (D-048
 [specifications.md](../specifications.md)); the change lands in P12.3.
 
 **Decided (2026-12-18, D-058):** Individual is account level only, with no workspace. The built workspace stays until P12.3 removes it with the Individual sign-in tile.
+
+**Kept by choice (2026-12-22):** P12.3 keeps the Individual workspace and sign-in tile; they are needed later, and removing them waits for a product decision (D-058 update).

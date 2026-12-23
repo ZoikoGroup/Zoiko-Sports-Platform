@@ -280,7 +280,8 @@ class ScopeTests(NotificationTestCase):
             membership_id=membership.public_id,
             role="event_participant",
             version=membership.version,
-            actor=self.golden.users["access_manager"],
+            # The director holds privileged roles: only an owner may take them away (D-058).
+            actor=self.golden.users["owner"],
         )
         deliver_due()
         client = self.golden.client("director")

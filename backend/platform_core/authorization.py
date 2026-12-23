@@ -90,6 +90,16 @@ def RequirePermission(permission: str) -> type[BasePermission]:
     return _RequirePermission
 
 
+class InOrganization(BasePermission):
+    """Allows the request only while it acts for an organization (any role): 403 context_required
+    without a context, 403 permission_denied in the Individual workspace."""
+
+    def has_permission(self, request: Any, view: Any) -> bool:
+        if require_workspace_context(request).is_individual:
+            deny(visible=True)
+        return True
+
+
 # Explicitly anonymous: the endpoint is meant for callers who are not signed in. An alias
 # (not a subclass) so the OpenAPI generator still documents these endpoints as anonymous.
 Public = AllowAny

@@ -6,9 +6,10 @@ roles the signed-in member may give. Built from organizations and access selecto
 the writes are the organizations module's endpoints (/api/v1/invitations/,
 /api/v1/memberships/).
 
-Not filled yet, by design: access requests and reviews (approvals wait for company
-decision C03), so `requests` is empty and `summary.reviews_due` is null; grants cover the
-whole organization (no competition or region scope yet).
+Access requests (P12.3, D-058): privileged grants awaiting a second owner, members asking
+for a role and ownership transfers are listed under `requests`, each saying what the
+signed-in member may do; `summary.reviews_due` counts those they may decide. Grants cover
+the whole organization: scoped and temporary grants are P12.17 (deferred).
 """
 
 from collections import Counter
@@ -24,7 +25,8 @@ from rest_framework.views import APIView
 
 from access.selectors import assignable_roles, can, role_names
 from organizations import selectors as organizations
-from organizations.services import delegable_roles, manages_access
+from organizations.selectors import AccessRequestSerializer
+from organizations.services import grantable_roles, grantor_of, is_privileged, may_manage
 from platform_core.authorization import RequirePermission, deny
 from platform_core.openapi import error_responses
 from platform_core.workspace import HasWorkspaceContext, require_workspace_context
@@ -38,10 +40,18 @@ class TeamRoleSerializer(serializers.Serializer):
     name = serializers.CharField()
 
 
+class AssignableRoleSerializer(TeamRoleSerializer):
+    privileged = serializers.BooleanField(
+        help_text="Giving it waits for a second owner's approval after you re-enter your password (D-058)."
+    )
+
+
 class TeamSummarySerializer(serializers.Serializer):
     members = serializers.IntegerField(help_text="Members, active or suspended (not invitations).")
     pending_invitations = serializers.IntegerField(help_text="Invitations not accepted, withdrawn or expired.")
-    reviews_due = serializers.IntegerField(allow_null=True, help_text="Null: access reviews are not built yet (C03).")
+    reviews_due = serializers.IntegerField(
+        allow_null=True, help_text="Open access requests the signed-in member may decide (D-058)."
+    )
     groups = serializers.IntegerField(help_text="Roles listed under `groups`.")
 
 
@@ -63,7 +73,8 @@ class TeamMemberSerializer(serializers.Serializer):
     manageable = serializers.BooleanField(
         help_text=(
             "The signed-in member may change this row: their role grants membership.manage (invitation.manage "
-            "for invitations), it is not their own, and none of the member's roles manages access (D-053)."
+            "for invitations), it is not their own, and an owner may change anyone else while an access "
+            "administrator may change only members holding roles it can give (D-058)."
         )
     )
 
@@ -80,15 +91,16 @@ class TeamAccessScreenSerializer(serializers.Serializer):
     organization = serializers.CharField()
     summary = TeamSummarySerializer()
     members = TeamMemberSerializer(many=True, help_text="Members by name, then open invitations, newest first.")
-    requests = serializers.ListField(
-        child=serializers.DictField(), help_text="Always empty until access requests exist (C03)."
-    )
+    requests = AccessRequestSerializer(many=True, help_text="Open access requests, oldest first (D-058).")
     groups = TeamGroupSerializer(
         many=True, help_text="The roles offered for the organization, plus any role a member holds."
     )
-    assignable_roles = TeamRoleSerializer(
+    assignable_roles = AssignableRoleSerializer(
         many=True,
-        help_text="Roles the signed-in member may give; empty without membership.manage or invitation.manage.",
+        help_text=(
+            "Roles the signed-in member may give (D-058: an owner every offered role but ownership, an access "
+            "administrator five); empty without membership.manage or invitation.manage."
+        ),
     )
 
 
@@ -101,9 +113,8 @@ class TeamAccessScreenView(APIView):
         description=(
             "The acting organization's members and open invitations, its roles as permission groups and the "
             "roles the signed-in member may give, from one read. Each row says whether the signed-in member "
-            "may change it (`manageable`). Access requests and reviews are not built yet: `requests` is empty "
-            "and `summary.reviews_due` is null. Needs an organization workspace whose role grants "
-            "`membership.view`."
+            "may change it (`manageable`). Open access requests come with what the signed-in member may do "
+            "with each. Needs an organization workspace whose role grants `membership.view`."
         ),
         responses={200: TeamAccessScreenSerializer, **error_responses(401, 403)},
     )
@@ -112,14 +123,17 @@ class TeamAccessScreenView(APIView):
         organization = organizations.acting_organization(context)
         if organization is None:
             deny(visible=True)
-        may_manage = can(context, "membership.manage")
+        can_manage = can(context, "membership.manage")
         may_invite = can(context, "invitation.manage")
         entries = organizations.team(organization, request.user)
+        grantor = grantor_of(organization, request.user)
+        requests = organizations.open_requests(organization, request.user)
 
         def manageable(entry: organizations.TeamEntry) -> bool:
+            codes = [code for code, _ in entry.roles]
             if entry.kind == "invitation":
-                return may_invite
-            return may_manage and not entry.is_viewer and not manages_access([code for code, _ in entry.roles])
+                return may_invite and may_manage(grantor, codes)
+            return can_manage and not entry.is_viewer and may_manage(grantor, codes)
 
         members = [entry for entry in entries if entry.kind == "member"]
         active = Counter(code for entry in members if entry.status == "active" for code, _ in entry.roles)
@@ -139,7 +153,7 @@ class TeamAccessScreenView(APIView):
             "summary": {
                 "members": len(members),
                 "pending_invitations": len(entries) - len(members),
-                "reviews_due": None,
+                "reviews_due": sum(entry.can_decide for entry in requests),
                 "groups": len(groups),
             },
             "members": [
@@ -152,11 +166,17 @@ class TeamAccessScreenView(APIView):
                 }
                 for entry in entries
             ],
-            "requests": [],
+            "requests": [
+                {**vars(entry), "roles": [{"code": code, "name": name} for code, name in entry.roles]}
+                for entry in requests
+            ],
             "groups": groups,
             "assignable_roles": (
-                [{"code": role.code, "name": role.name} for role in delegable_roles(organization)]
-                if may_manage or may_invite
+                [
+                    {"code": role.code, "name": role.name, "privileged": is_privileged(role.code)}
+                    for role in grantable_roles(organization, request.user)
+                ]
+                if can_manage or may_invite
                 else []
             ),
         }
