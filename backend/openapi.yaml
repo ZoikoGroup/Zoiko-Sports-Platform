@@ -6037,7 +6037,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/NotificationStateEnum'
           description: |-
-            The notice's state.
+            The notice's state: retracted once it no longer needs you (e.g. the request was decided).
 
             * `active` - Active
             * `superseded` - Superseded
@@ -6857,7 +6857,9 @@ components:
       properties:
         type:
           type: string
-          description: 'readiness: a venue readiness record, opened in your workspace.'
+          description: 'What opening it leads to, in your workspace: readiness (a
+            venue readiness record), access_request (a request in Team & Access),
+            competition (a competition''s details) or event (an event at your venue).'
         id:
           type: string
       required:

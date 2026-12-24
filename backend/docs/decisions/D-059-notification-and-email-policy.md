@@ -49,3 +49,14 @@ P7.1–P7.4 run on D-054's defaults with email off. The directive sets the polic
 - D-054 stays for what is built (policy version `D-054.1`); the triggers above become policy version
   2 with P6 (fixture triggers), P12.14 (overdue) and P7.5 (deadlines, reminders, preferences).
 - The SES adapter is built behind `NOTIFICATIONS_EMAIL_ENABLED`, which stays false until the IT gate.
+
+## Update 2026-12-24 — first triggers built (P7.5 part 1)
+
+- Policy version `D-059.2` is live for: requests and approvals in Team & Access (Normal, in-app; no
+  email until opt-in preferences exist), competition activated, completed and canceled and an
+  event canceled on its own (Info, in-app), and an event canceled at a venue (High, in-app and
+  email to the venue; no acknowledgment yet). Readiness keeps `D-054.1`.
+- Choices made while building (Developer B's defaults, agreed 2026-12-24):
+  the venue's cancellation notice asks for no receipt until receipt deadlines exist; event
+  started, completed and abandoned stay in the activity feed only.
+- Fixture triggers, receipt deadlines, reminders, preferences and the SES adapter remain to build.

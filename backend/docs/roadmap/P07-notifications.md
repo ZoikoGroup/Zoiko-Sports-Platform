@@ -34,7 +34,7 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 | P7.2 | Sending pipeline: event → notices; access re-checked before sending; inbox; email adapter | ✅ Done | B | P7.1, P6.1 | PR #12 (readiness triggers; fixture triggers come with P6.1) |
 | P7.3 | Read versus acknowledged kept separate; acknowledgment tied to a person and a version | ✅ Done | B | P7.1 | PR #12 |
 | P7.4 | Badge and unread-count endpoints for cheap polling | ✅ Done | B | P7.1 | PR #12 |
-| P7.5 | Reminders, escalation and notification preferences | ⬜ Pending | B | P7.2, P7.3, P6.2; D-059 | |
+| P7.5 | Reminders, escalation and notification preferences | 🔄 In progress (part 1, D-059 triggers, 2026-12-24) | B | P7.2, P7.3, P6.2; D-059 | |
 
 ### What is built (2026-12-16, D-054; merged in PR #12)
 
@@ -89,6 +89,23 @@ Older sources: FSD §17, T14–T16; HO T05/T07/T08.
 
 ### P7.5 Reminders, escalation and preferences
 - **Why:** Doc 04 §05 defines deadlines and escalation steps that no current work package covers.
+- **Part 1, built 2026-12-24 (policy `D-059.2`):** D-059's triggers for the sources that exist now, in
+  `backend/notifications/rules.py` (the table there is the reference):
+  - Team & Access (P12.3): a privileged grant or invitation, a member's role request and an
+    ownership transfer tell whoever may decide (the same rule as the Approve button); the nominee
+    hears of a nomination; whoever asked hears the outcome. Normal, in-app, no email until
+    preferences (part 2). Whoever acted is never told of their own action; once a request is
+    decided or withdrawn its "waits for you" notices are retracted (no longer unread).
+  - Competitions (P5.3): activated, completed, canceled, and an event canceled on its own → Info,
+    in-app, to the organizer's `competition.view` holders. An event canceled → **High** with an
+    email copy to the hosting venue (no receipt: receipt deadlines come with part 3).
+  - Not notified: event started, completed, abandoned, times corrected; archived competitions.
+  - Engine: rules may name their people, look up the organization, choose their target, email
+    and policy version; readiness rules and their notices keep `D-054.1`.
+  - Tests: `backend/notifications/tests/test_policy_v2.py`; `frontend/e2e/notifications.spec.ts`
+    (a role request opens in Team & Access from the bell).
+- **Still to do:** part 2 preferences (Phase 7), part 3 receipt deadlines, reminders and
+  escalation (Phase 8), the SES adapter (Phase 9); fixture triggers when P6 lands.
 - Acknowledgment due time: the earlier of publication + 24 h or the fixture start − 6 h, and never in the past. For a cancellation with no future start, 1 h.
 - High-priority notices get a reminder halfway to the due time when at least 30 minutes remain. At the due time, the organizer coordinator is told once.
 - Within 6 h of the start, the duty lead is told every 30 minutes, at most twice; after that, outreach is manual.

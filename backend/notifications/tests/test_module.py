@@ -11,6 +11,12 @@ class ModuleSetupTests(SimpleTestCase):
         self.assertEqual(
             sorted(keys),
             [
+                "access_request.created.v1",
+                "access_request.decided.v1",
+                "competition.activated.v1",
+                "competition.canceled.v1",
+                "competition.completed.v1",
+                "event.canceled.v1",
                 "membership.role_changed.v1",
                 "membership.status_changed.v1",
                 "readiness.check_reviewed.v1",

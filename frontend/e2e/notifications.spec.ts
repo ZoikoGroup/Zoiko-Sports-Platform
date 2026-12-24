@@ -1,4 +1,4 @@
-// Notifications (backend P7, D-054): the bell in the Organizer and Venue workspaces.
+// Notifications (backend P7, D-054, D-059 policy 2): the bell in the Organizer and Venue workspaces.
 // Each test seeds its own league, venue and people, then delivers the events (the suite's
 // backend runs no worker), so nothing here changes what other tests read.
 import { expect, test, type Page } from '@playwright/test'
@@ -46,6 +46,35 @@ deliver_due()
 `,
   )
   return { ...people, ground }
+}
+
+/** A league with an owner, an access administrator and a member who asks for a role (D-059 policy 2). */
+function seedAccessRequest() {
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1e6)}`
+  const people = { admin: `ntf-admin-${stamp}@example.com`, member: `Rhea Requester ${stamp}` }
+  manage(
+    'shell',
+    '-c',
+    `
+from accounts.models import User
+from organizations.services import ensure_organization, grant_membership, request_access
+from outbox.worker import deliver_due
+
+league = ensure_organization(name="Access League ${stamp}", kind="organizer")
+def person(email, name, role):
+    user = User(email=email, full_name=name, is_active=True)
+    user.set_password("${DEMO_PASSWORD}")
+    user.save()
+    grant_membership(user=user, organization=league, role=role)
+    return user
+person("ntf-owner-${stamp}@example.com", "Omar Owner", "org_owner")
+person("${people.admin}", "Ada Admin", "access_admin")
+member = person("ntf-member-${stamp}@example.com", "${people.member}", "org_viewer")
+request_access(organization=league, actor=member, roles=["comp_manager"], reason="Private: I run the spring fixtures.")
+deliver_due()
+`,
+  )
+  return people
 }
 
 async function openBell(page: Page, unread: number) {
@@ -115,5 +144,30 @@ test.describe('notifications', () => {
     await panel.getByTestId('notification').getByRole('button', { name: /^Evidence submitted/ }).click()
     await expect(page).toHaveURL(/\/organizer\/venues\?venue=[0-9a-f-]{36}/)
     await expect(page.getByTestId('venue-drawer').getByRole('heading', { name: ground })).toBeVisible()
+  })
+
+  test('an access administrator hears of a role request and opens it in Team & Access', async ({ page }) => {
+    test.setTimeout(90_000)
+    const { admin, member } = seedAccessRequest()
+    await page.goto('/login')
+    await signIn(page, admin)
+    await expect(page).toHaveURL(/\/organizer\/overview$/)
+
+    const panel = await openBell(page, 1)
+    const item = panel.getByTestId('notification')
+    await expect(item).toContainText(`Role request from ${member}`)
+    await expect(item).toContainText('asked for Competition manager')
+    // The member's reason stays in Team & Access, never in a notification (Doc 04 §07).
+    await expect(panel).not.toContainText('spring fixtures')
+
+    // Still unread, so its name starts with "Unread:" (anchored: "Mark unread" names the notice too).
+    await item.getByRole('button', { name: /^Unread: Role request from/ }).click()
+    await expect(page).toHaveURL(/\/organizer\/team-access\?request=[0-9a-f-]{36}/)
+    const review = page.getByRole('dialog', { name: 'Access request' })
+    await expect(review).toContainText(member)
+    await expect(review.getByRole('button', { name: 'Approve' })).toBeVisible()
+    await review.getByRole('button', { name: 'Close' }).first().click()
+    await expect(review).toBeHidden()
+    await expect(page).toHaveURL(/\/organizer\/team-access$/)
   })
 })

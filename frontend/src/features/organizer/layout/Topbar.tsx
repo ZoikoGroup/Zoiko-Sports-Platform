@@ -164,9 +164,15 @@ function GlobalSearch({ shell }: { shell: OrganizerShell }) {
   )
 }
 
-/** Where a notification opens in the Organizer Workspace: a readiness record's details panel. */
+/**
+ * Where a notification opens in the Organizer Workspace: a readiness record's details panel, an
+ * access request in Team & Access, or a competition's details.
+ */
 function organizerNotificationPath(n: Notification): string | null {
-  if (n.target.type === 'readiness') return `${organizerPath('venues')}?venue=${encodeURIComponent(n.target.id)}`
+  const id = encodeURIComponent(n.target.id)
+  if (n.target.type === 'readiness') return `${organizerPath('venues')}?venue=${id}`
+  if (n.target.type === 'access_request') return `${organizerPath('team-access')}?request=${id}`
+  if (n.target.type === 'competition') return `${organizerPath('competitions')}?event=${id}`
   return null
 }
 

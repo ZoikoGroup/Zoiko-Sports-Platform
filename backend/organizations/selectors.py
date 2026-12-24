@@ -336,6 +336,77 @@ def request_entry(row: AccessRequest, viewer: Any, grantor: Any = None) -> Reque
     )
 
 
+@dataclass(frozen=True)
+class RequestParties:
+    """Who an access request concerns, for consumers deciding who to tell (notifications).
+
+    Internal account IDs, never exposed in the API. Names only, never addresses or the
+    requester's reason (Doc 04 §07: no private notes in notices).
+    """
+
+    kind: str
+    status: str  # the stored status, or "expired"
+    is_open: bool
+    organization: str  # the organization's name
+    requester_id: int | None
+    requester: str  # display name; "Zoiko Security" when an operator acted
+    member_id: int | None  # the member concerned (none for an invitation)
+    person: str  # the member's name, or the invited person's name
+    roles: tuple[str, ...]  # role names, primary first
+    decided_by_id: int | None
+    decided_by: str  # display name; "Zoiko Security" when an operator or the system decided
+    decider_ids: tuple[int, ...]  # who may approve or decline it now (empty once it is closed)
+
+
+def _display_name(user: Any, fallback: str) -> str:
+    return (user.full_name or fallback) if user is not None else fallback
+
+
+def request_parties(request_public_id: str | UUID) -> RequestParties | None:
+    """The people an access request concerns, or None for an unknown request."""
+    from . import policies, services  # the decision rules live with the writes
+
+    try:
+        public_id = UUID(str(request_public_id))
+    except ValueError:
+        return None
+    row = (
+        AccessRequest.objects.select_related("organization", "membership__user", "requested_by", "decided_by")
+        .prefetch_related("roles__role")
+        .filter(public_id=public_id)
+        .first()
+    )
+    if row is None:
+        return None
+    state = services.request_state(row)
+    is_open = state in OPEN_REQUEST_STATUSES
+    deciders: list[int] = []
+    if is_open:
+        members = _with_roles(
+            _granting_memberships().filter(organization=row.organization, user__is_active=True).select_related("user")
+        )
+        for membership in members:
+            codes: list[Any] = getattr(membership, "held_codes", None) or []
+            grantor = policies.Grantor(frozenset(str(code) for code in codes if code is not None))
+            if services.may_decide(row, membership.user, grantor):
+                deciders.append(membership.user_id)
+    member = row.membership.user if row.membership is not None else None
+    return RequestParties(
+        kind=row.kind,
+        status=state,
+        is_open=is_open,
+        organization=row.organization.name,
+        requester_id=row.requested_by_id,
+        requester=_display_name(row.requested_by, "Zoiko Security"),
+        member_id=member.pk if member is not None else None,
+        person=_display_name(member, "a member") if member is not None else (row.name or "a new member"),
+        roles=tuple(r.role.name for r in sorted(row.roles.all(), key=lambda r: r.pk)),
+        decided_by_id=row.decided_by_id,
+        decided_by=_display_name(row.decided_by, "Zoiko Security"),
+        decider_ids=tuple(sorted(set(deciders))),
+    )
+
+
 def open_requests(organization: Organization, viewer: Any) -> list[RequestEntry]:
     """Open, unexpired requests of the organization, oldest first, with what `viewer` may do."""
     from . import services

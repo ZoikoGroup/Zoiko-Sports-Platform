@@ -115,18 +115,37 @@ def visible_event(context: WorkspaceContext | None, public_id: UUID) -> Event | 
     return events.filter(public_id=public_id).first()
 
 
-def event_names(public_ids: list[str]) -> dict[str, str]:
-    """Display names by event public UUID (as strings); unknown IDs are left out (consumers' lookups)."""
+def _uuids(public_ids: list[str]) -> list[UUID]:
     valid = []
     for value in public_ids:
         try:
             valid.append(UUID(str(value)))
         except ValueError:
             continue
+    return valid
+
+
+def event_names(public_ids: list[str]) -> dict[str, str]:
+    """Display names by event public UUID (as strings); unknown IDs are left out (consumers' lookups)."""
     return {
         str(public_id): name
-        for public_id, name in Event.objects.filter(public_id__in=valid).values_list("public_id", "name")
+        for public_id, name in Event.objects.filter(public_id__in=_uuids(public_ids)).values_list("public_id", "name")
     }
+
+
+def competition_names(public_ids: list[str]) -> dict[str, str]:
+    """Display names by competition public UUID (as strings); unknown IDs are left out (consumers' lookups)."""
+    rows = Competition.objects.filter(public_id__in=_uuids(public_ids)).values_list("public_id", "name")
+    return {str(public_id): name for public_id, name in rows}
+
+
+def event_venue_organizations(public_ids: list[str]) -> dict[str, str]:
+    """The hosting venue organization's public UUID by event public UUID (as strings). Events held at
+    a venue record only (no venue on the platform) and unknown IDs are left out (consumers' lookups)."""
+    rows = Event.objects.filter(public_id__in=_uuids(public_ids), venue__isnull=False).values_list(
+        "public_id", "venue__public_id"
+    )
+    return {str(public_id): str(venue) for public_id, venue in rows}
 
 
 def cancel_impact(competition: Competition) -> dict[str, Any]:

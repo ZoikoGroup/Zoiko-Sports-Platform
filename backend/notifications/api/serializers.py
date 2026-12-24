@@ -18,7 +18,11 @@ class NotificationFilters(serializers.Serializer):
 
 
 class TargetSerializer(serializers.Serializer):
-    type = serializers.CharField(help_text="readiness: a venue readiness record, opened in your workspace.")
+    type = serializers.CharField(
+        help_text="What opening it leads to, in your workspace: readiness (a venue readiness record), "
+        "access_request (a request in Team & Access), competition (a competition's details) or event "
+        "(an event at your venue)."
+    )
     id = serializers.CharField()
 
 
@@ -37,7 +41,10 @@ class NotificationSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     kind = serializers.CharField(help_text="The rule that built it, e.g. readiness.update_requested.")
     priority = serializers.ChoiceField(choices=Priority.choices)
-    state = serializers.ChoiceField(choices=NoticeState.choices, help_text="The notice's state.")
+    state = serializers.ChoiceField(
+        choices=NoticeState.choices,
+        help_text="The notice's state: retracted once it no longer needs you (e.g. the request was decided).",
+    )
     title = serializers.CharField()
     body = serializers.CharField()
     revision = serializers.IntegerField()

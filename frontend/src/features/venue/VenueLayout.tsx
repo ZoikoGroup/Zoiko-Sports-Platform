@@ -10,9 +10,13 @@ import { NotificationBell } from '../notifications/NotificationBell'
 import '../organizer/organizer.css'
 import './venue.css'
 
-/** Where a notification opens in the Venue Workspace: that event's checklist on Venue Readiness. */
+/**
+ * Where a notification opens in the Venue Workspace: that event's checklist on Venue Readiness;
+ * an event's own notice (e.g. it was canceled) opens the venue's home page.
+ */
 function venueNotificationPath(n: Notification): string | null {
   if (n.target.type === 'readiness') return `${VENUE_HOME}?event=${encodeURIComponent(n.target.id)}`
+  if (n.target.type === 'event') return VENUE_HOME
   return null
 }
 

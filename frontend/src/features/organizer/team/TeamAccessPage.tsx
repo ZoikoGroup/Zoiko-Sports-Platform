@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useMemo, useRef, useState, type RefObject } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../api/client'
 import { useAuth } from '../../../auth/AuthContext'
 import { emptyTeamAccess } from '../api/empty'
@@ -472,7 +472,23 @@ function TeamAccessView({ data, refresh }: ViewProps) {
   const { roleName, organization } = useOrganizerIdentity()
   const [dialog, setDialog] = useState<'invite' | 'activity' | 'ask' | null>(null)
   const [stepUp, setStepUp] = useState<{ confirm: (password: string) => Promise<void>; cancel: () => void } | null>(null)
-  const [request, setRequest] = useState<AccessRequest | null>(null)
+  const [chosen, setRequest] = useState<AccessRequest | null>(null)
+  // A notification opens a request with ?request=<id>; it shows while that request is still open.
+  const [params, setParams] = useSearchParams()
+  const linked = params.get('request')
+  const request = chosen ?? data.requests.find((r) => r.id === linked) ?? null
+  const closeRequest = () => {
+    setRequest(null)
+    if (linked)
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          next.delete('request')
+          return next
+        },
+        { replace: true },
+      )
+  }
   const [member, setMember] = useState<TeamMember | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const pendingHeading = useRef<HTMLHeadingElement>(null)
@@ -584,10 +600,10 @@ function TeamAccessView({ data, refresh }: ViewProps) {
       <AccessRequestDialog
         request={request}
         roleName={roleName}
-        onClose={() => setRequest(null)}
+        onClose={() => closeRequest()}
         onDecide={async (id, decision) => {
           const decided = await stepped(() => organizerApi.decideAccessRequest(id, decision))
-          setRequest(null)
+          closeRequest()
           await done(
             decided.status === 'canceled'
               ? `Request canceled: ${decided.decisionNote || 'it no longer applies.'}`
@@ -600,12 +616,12 @@ function TeamAccessView({ data, refresh }: ViewProps) {
         }}
         onAccept={async (id) => {
           await organizerApi.acceptAccessRequest(id)
-          setRequest(null)
+          closeRequest()
           await done('Ownership accepted: a second owner approves the transfer.')
         }}
         onCancel={async (id) => {
           await organizerApi.cancelAccessRequest(id)
-          setRequest(null)
+          closeRequest()
           await done('Request withdrawn.')
         }}
       />

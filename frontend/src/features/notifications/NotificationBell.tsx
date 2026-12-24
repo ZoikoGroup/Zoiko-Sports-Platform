@@ -242,6 +242,7 @@ function NotificationItem({ notification: n, confirming, busy, error, onOpen, on
         <span className="org-notifications__time">
           {formatRelativeDay(n.occurredAt)}
           {n.state === 'superseded' && ' · Replaced by a newer notification'}
+          {n.state === 'retracted' && ' · No longer needs you'}
         </span>
       </button>
       <div className="ntf-actions">

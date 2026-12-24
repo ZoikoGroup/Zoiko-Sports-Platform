@@ -27,11 +27,12 @@ from platform_core.errors import ApiError
 from platform_core.workspace import WorkspaceContext
 
 from .models import Acknowledgment, AcknowledgmentState, DeliveryState, EmailDelivery, Notice, NoticeState, Recipient
-from .rules import POLICY_VERSION, RULES, Rule, rules_for
+from .rules import RULES, Rule, rules_for
 
 CONSUMER = "notifications.inbox"
 SUPERSEDED_REASON = "A newer notice about the same thing replaced this one."
 ACCESS_REASON = "Your access in this workspace changed."
+RETRACTED_REASON = "This no longer needs you: it was decided or withdrawn."
 ACCESS_EVENTS = (org_events.MEMBERSHIP_STATUS_CHANGED, org_events.MEMBERSHIP_ROLE_CHANGED)
 SUBSCRIPTIONS = tuple({rule.event.key: rule.event for rule in RULES}.values()) + ACCESS_EVENTS
 
@@ -42,14 +43,35 @@ def handle(event: DeliveredEvent) -> None:
         return
     for rule in rules_for(event.type):
         if rule.applies(event.payload):
+            if rule.retracts:
+                retract(rule, event)
             notify(rule, event)
+
+
+def _people(rule: Rule, organization: str, event: DeliveredEvent) -> list[int] | None:
+    """The accounts to tell (internal IDs); None when the rule builds no notice for this event."""
+    permitted = members_with_roles(organization, roles_granting(rule.permission))
+    if rule.people is not None:
+        named = rule.people(event)
+        if named is None:
+            return None
+        chosen = set(named)
+        permitted = [user_id for user_id in permitted if user_id in chosen]
+    if not permitted and not rule.keep_unreached:
+        return None
+    return permitted
 
 
 def notify(rule: Rule, event: DeliveredEvent) -> Notice | None:
     """The notice `rule` builds from `event`, with one recipient row per person told."""
     if Notice.objects.filter(event_id=event.id, rule=rule.name).exists():
         return None
-    organization = str(event.payload[rule.audience])
+    organization = rule.organization_of(event)
+    if organization is None:
+        return None
+    people = _people(rule, organization, event)
+    if people is None:
+        return None
     source_type, source_id = rule.source(event)
     target_type, target_id = rule.target(event)
     now = timezone.now()
@@ -66,7 +88,7 @@ def notify(rule: Rule, event: DeliveredEvent) -> Notice | None:
         notice = Notice.objects.create(
             event_id=event.id,
             rule=rule.name,
-            policy_version=POLICY_VERSION,
+            policy_version=rule.policy,
             priority=rule.priority,
             # An event processed late never replaces a newer notice about the same thing.
             state=NoticeState.SUPERSEDED if newer_exists else NoticeState.ACTIVE,
@@ -81,7 +103,6 @@ def notify(rule: Rule, event: DeliveredEvent) -> Notice | None:
             requires_acknowledgment=rule.acknowledgment,
             occurred_at=event.occurred_at,
         )
-        people = members_with_roles(organization, roles_granting(rule.permission))
         # Nobody to tell is kept as one row without a user, so it stays visible (Doc 04).
         rows = [Recipient(notice=notice, user_id=user_id, permission=rule.permission) for user_id in people] or [
             Recipient(notice=notice, user=None, permission=rule.permission)
@@ -91,11 +112,44 @@ def notify(rule: Rule, event: DeliveredEvent) -> Notice | None:
             return notice
         if rule.acknowledgment:
             Acknowledgment.objects.bulk_create(
-                Acknowledgment(recipient=r, revision=notice.revision, policy_version=POLICY_VERSION) for r in recipients
+                Acknowledgment(recipient=r, revision=notice.revision, policy_version=rule.policy) for r in recipients
             )
-        if settings.NOTIFICATIONS_EMAIL_ENABLED:
+        if rule.email and settings.NOTIFICATIONS_EMAIL_ENABLED:
             EmailDelivery.objects.bulk_create(EmailDelivery(recipient=r, next_attempt_at=now) for r in recipients)
     return notice
+
+
+def retract(rule: Rule, event: DeliveredEvent) -> int:
+    """Notices that no longer need anyone (a request was decided) are retracted: no longer unread,
+    their open acknowledgments revoked and unsent emails canceled. Returns notices retracted."""
+    organization = rule.organization_of(event)
+    if organization is None:
+        return 0
+    source_type, source_id = rule.source(event)
+    now = timezone.now()
+    with transaction.atomic():
+        ids = list(
+            Notice.objects.select_for_update()
+            .filter(
+                organization_id=organization,
+                source_type=source_type,
+                source_id=source_id,
+                rule__in=rule.retracts,
+                state=NoticeState.ACTIVE,
+                occurred_at__lte=event.occurred_at,
+            )
+            .values_list("pk", flat=True)
+        )
+        if not ids:
+            return 0
+        Notice.objects.filter(pk__in=ids).update(state=NoticeState.RETRACTED, updated_at=now)
+        Acknowledgment.objects.filter(recipient__notice_id__in=ids, state=AcknowledgmentState.PENDING).update(
+            state=AcknowledgmentState.REVOKED, reason=RETRACTED_REASON, updated_at=now
+        )
+        EmailDelivery.objects.filter(
+            recipient__notice_id__in=ids, state__in=[DeliveryState.PENDING, DeliveryState.RETRY]
+        ).update(state=DeliveryState.CANCELED, last_error="Retracted before sending.")
+    return len(ids)
 
 
 def supersede(notice_ids: list[int], *, now: datetime) -> None:
