@@ -4,7 +4,7 @@
  */
 import type { Session } from '../../../api/auth'
 import { hasPermission } from '../../../auth/roles'
-import type { AccessRequestKind, MemberStatus, RegionId, TeamMember } from '../api/types'
+import type { AccessRequest, AccessRequestKind, AccessRequestStatus, MemberStatus, RegionId, TeamMember, TeamRole } from '../api/types'
 import { REGION_LABELS } from '../format'
 
 export const MEMBER_STATUSES: MemberStatus[] = ['active', 'invited', 'suspended']
@@ -18,9 +18,32 @@ export const MEMBER_STATUS_LABELS: Record<MemberStatus, string> = {
 export const isMemberStatus = (value: string | null): value is MemberStatus => MEMBER_STATUSES.includes(value as MemberStatus)
 
 export const REQUEST_TITLES: Record<AccessRequestKind, string> = {
-  'role-change': 'Role change request',
-  expiring: 'Access nearing expiration',
+  'role-change': 'Role change approval',
   invitation: 'Invitation approval',
+  'access-request': 'Access request',
+  'ownership-transfer': 'Ownership transfer',
+}
+
+export const REQUEST_STATUS_LABELS: Record<AccessRequestStatus, string> = {
+  'awaiting-nominee': 'Waiting for the nominee',
+  pending: 'Waiting for a decision',
+  approved: 'Approved',
+  declined: 'Declined',
+  canceled: 'Canceled',
+  expired: 'Expired',
+}
+
+/** What a request asks for: "Venue lead, Readiness reviewer", or the ownership. */
+export function requestScope(r: Pick<AccessRequest, 'kind' | 'roles'>): string {
+  if (r.kind === 'ownership-transfer') return 'Owner of the organization'
+  return r.roles.map((role) => role.name).join(', ') || 'No roles'
+}
+
+/** Role codes in a stable order: the ones kept from `current` first (primary first), then new ones in catalogue order. */
+export function orderRoles(selected: Set<string>, current: string[], catalogue: TeamRole[]): string[] {
+  const kept = current.filter((code) => selected.has(code))
+  const added = catalogue.map((r) => r.code).filter((code) => selected.has(code) && !kept.includes(code))
+  return [...kept, ...added]
 }
 
 /** "All regions", "North America" or "Multiple". */
@@ -72,8 +95,8 @@ export function teamPermissions(session: Session | null) {
 
 export type TeamPermissions = ReturnType<typeof teamPermissions>
 
-/** "Review by Nov 16 · 6:00 PM PST" in the request's zone. */
-export function dueText(iso: string, timeZone: string): string {
+/** "Review by Nov 16 · 6:00 PM PST", in the given zone or the browser's. */
+export function dueText(iso: string, timeZone?: string): string {
   const instant = new Date(iso)
   const day = new Intl.DateTimeFormat('en-US', { timeZone, month: 'short', day: 'numeric' }).format(instant)
   const time = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(instant)

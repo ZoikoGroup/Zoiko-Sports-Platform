@@ -8,4 +8,5 @@ urlpatterns: list[URLPattern] = [
     path("", views.MeView.as_view()),
     path("contexts/", views.ContextListView.as_view()),
     path("context/", views.ContextView.as_view()),
+    path("step-up/", views.StepUpView.as_view()),
 ]

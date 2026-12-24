@@ -7806,6 +7806,40 @@ a.org-ed-checklist__label:hover {
   grid-column: 1 / -1;
 }
 
+/* The role picker shows every role: no inner scroll inside the scrolling dialog */
+.org-ta-scope__list--roles {
+  max-height: none;
+  overflow: visible;
+}
+
+/* "Needs approval" / "Kept" beside a role in the role picker */
+.org-ta-tag {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--tone-violet-bg);
+  color: var(--org-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.org-ta-tag--approval {
+  background: var(--warning);
+  color: var(--warning-ink);
+}
+
+.org-ta-scope.is-invalid .org-ta-scope__list {
+  outline: 1px solid var(--critical);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.org-ta-ask {
+  justify-self: start;
+  align-self: start;
+}
+
 .org-ta-facts__wide {
   grid-column: 1 / -1;
 }

@@ -18,10 +18,11 @@ import {
 } from 'lucide-react'
 import { useMemo, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router-dom'
+import { ApiError } from '../../../api/client'
 import { useAuth } from '../../../auth/AuthContext'
 import { emptyTeamAccess } from '../api/empty'
 import { organizerApi } from '../api/organizerApi'
-import type { AccessActivityItem, AccessRequest, AccessRequestKind, CompetitionOption, PermissionGroup, TeamAccessData, TeamMember } from '../api/types'
+import type { AccessActivityItem, AccessRequest, AccessRequestKind, CompetitionOption, PermissionGroup, TeamAccessData, TeamActionResult, TeamMember } from '../api/types'
 import { useAccessActivity, useCompetitionOptions, useTeamAccess } from '../api/useOrganizerOverview'
 import { useAvailability } from '../components/availability'
 import { EmptyMessage, Metric, NotConnectedNotice, ResourceView } from '../components/DataState'
@@ -39,13 +40,15 @@ import {
   MEMBER_STATUSES,
   NO_FILTERS,
   regionText,
+  REQUEST_STATUS_LABELS,
   REQUEST_TITLES,
+  requestScope,
   teamPermissions,
   type DirectoryFilters,
   roleNames,
   type TeamPermissions,
 } from './team'
-import { AccessActivityDialog, AccessRequestDialog, InviteMemberDialog, MemberDrawer } from './TeamDialogs'
+import { AccessActivityDialog, AccessRequestDialog, InviteMemberDialog, MemberDrawer, RequestAccessDialog, StepUpDialog } from './TeamDialogs'
 
 /** "… when Team & Access is connected." */
 const WHEN_CONNECTED = 'when Team & Access is connected.'
@@ -247,8 +250,9 @@ function TeamDirectory({ data, competitions, competitionsNote, canView, onOpen }
 
 const REQUEST_ICONS: Record<AccessRequestKind, LucideIcon> = {
   'role-change': ShieldCheck,
-  expiring: ShieldCheck,
   invitation: Mail,
+  'access-request': KeyRound,
+  'ownership-transfer': Building2,
 }
 
 interface PendingProps {
@@ -278,7 +282,7 @@ function PendingAccess({ requests, canView, headingRef, onReview }: PendingProps
       {!canView ? (
         <p className="org-empty">Your role doesn&apos;t include seeing access requests.</p>
       ) : requests.length === 0 ? (
-        <EmptyMessage className="org-ta-card__empty" unavailable={`Access requests, expiring access and invitations to approve appear ${WHEN_CONNECTED}`}>
+        <EmptyMessage className="org-ta-card__empty" unavailable={`Access requests, role changes and invitations to approve appear ${WHEN_CONNECTED}`}>
           Nothing is waiting for a decision.
         </EmptyMessage>
       ) : (
@@ -293,12 +297,12 @@ function PendingAccess({ requests, canView, headingRef, onReview }: PendingProps
                 <span className="org-ta-request__text">
                   <strong>{REQUEST_TITLES[r.kind]}</strong>
                   <span>
-                    {r.person} · {r.scope}
+                    {r.person} · {requestScope(r)}
                   </span>
-                  <span className="org-ta-request__due">{dueText(r.dueAt, r.timeZone)}</span>
+                  <span className="org-ta-request__due">{r.status === 'awaiting-nominee' ? REQUEST_STATUS_LABELS[r.status] : dueText(r.dueAt)}</span>
                 </span>
                 <button type="button" className="org-btn org-ta-review" onClick={() => onReview(r)} aria-label={`Review: ${REQUEST_TITLES[r.kind]}, ${r.person}`}>
-                  Review
+                  {r.canDecide || r.canAccept ? 'Review' : 'View'}
                 </button>
               </li>
             )
@@ -365,9 +369,10 @@ interface AccessProps {
   activity: { status: 'loading' | 'ready' | 'unavailable' | 'error'; items: AccessActivityItem[]; retry: () => void }
   onReviewAccess: () => void
   onOpenActivity: () => void
+  onRequestAccess: () => void
 }
 
-function WorkspaceAccess({ reviewsDue, permissions, activity, onReviewAccess, onOpenActivity }: AccessProps) {
+function WorkspaceAccess({ reviewsDue, permissions, activity, onReviewAccess, onOpenActivity, onRequestAccess }: AccessProps) {
   const { roleName, organization } = useOrganizerIdentity()
   const latest = activity.items[0]
   const activityText = !permissions.activity
@@ -445,6 +450,10 @@ function WorkspaceAccess({ reviewsDue, permissions, activity, onReviewAccess, on
           {!permissions.invite && !permissions.manage && ' Inviting people and changing access need a role that manages access.'}
         </span>
       </p>
+      <button type="button" className="org-btn org-btn--secondary org-ta-ask" onClick={onRequestAccess}>
+        <KeyRound size={18} aria-hidden="true" />
+        Request a Role
+      </button>
     </section>
   )
 }
@@ -461,7 +470,8 @@ function TeamAccessView({ data, refresh }: ViewProps) {
   const { session } = useAuth()
   const permissions = teamPermissions(session)
   const { roleName, organization } = useOrganizerIdentity()
-  const [dialog, setDialog] = useState<'invite' | 'activity' | null>(null)
+  const [dialog, setDialog] = useState<'invite' | 'activity' | 'ask' | null>(null)
+  const [stepUp, setStepUp] = useState<{ confirm: (password: string) => Promise<void>; cancel: () => void } | null>(null)
   const [request, setRequest] = useState<AccessRequest | null>(null)
   const [member, setMember] = useState<TeamMember | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -483,6 +493,42 @@ function TeamAccessView({ data, refresh }: ViewProps) {
     await refresh()
     void feed.refresh({ quiet: true })
   }
+
+  /**
+   * Runs a team action; when the server asks for the password again (403 step_up_required), asks
+   * for it and runs the action once more. Cancelling leaves the action's dialog open with the reason.
+   */
+  function stepped<T>(run: () => Promise<T>): Promise<T> {
+    return run().catch((failure: unknown) => {
+      if (!(failure instanceof ApiError) || failure.code !== 'step_up_required') throw failure
+      return new Promise<T>((resolve, reject) => {
+        setStepUp({
+          confirm: async (password) => {
+            await organizerApi.stepUp(password)
+            setStepUp(null)
+            run().then(resolve, reject)
+          },
+          cancel: () => {
+            setStepUp(null)
+            reject(new ApiError('step_up_canceled', 'Confirm your password to continue.', 403))
+          },
+        })
+      })
+    })
+  }
+
+  /** "Invitation sent …", or that it now waits for a second owner. */
+  const outcome = (result: TeamActionResult, doneText: string) =>
+    result.awaitingApproval
+      ? result.request.awaitsSecurity
+        ? 'Sent for approval: no other owner can approve it, so Zoiko Security decides.'
+        : 'Sent for approval: a second owner decides it.'
+      : doneText
+
+  const me = data.members.find((m) => m.isYou)
+  const isOwner = Boolean(me?.roles.some((r) => r.code === 'org_owner'))
+  const held = new Set(me?.roles.map((r) => r.code) ?? [])
+  const requestable = data.groups.filter((g) => g.id !== 'org_owner' && !held.has(g.id) && g.description).map((g) => ({ code: g.id, name: g.name }))
 
   return (
     <div className="org-overview org-ta" data-testid="team-access-page">
@@ -517,6 +563,7 @@ function TeamAccessView({ data, refresh }: ViewProps) {
           activity={activity}
           onReviewAccess={() => reveal(pendingHeading.current)}
           onOpenActivity={() => setDialog('activity')}
+          onRequestAccess={() => setDialog('ask')}
         />
       </div>
 
@@ -529,40 +576,79 @@ function TeamAccessView({ data, refresh }: ViewProps) {
         rolesLive={live}
         onClose={() => setDialog(null)}
         onInvite={async (input) => {
-          await organizerApi.inviteTeamMember(input)
+          const result = await stepped(() => organizerApi.inviteTeamMember(input))
           setDialog(null)
-          await done(`Invitation sent to ${input.email}.`)
+          await done(outcome(result, `Invitation sent to ${input.email}.`))
         }}
       />
       <AccessRequestDialog
         request={request}
-        canDecide={permissions.manage}
         roleName={roleName}
         onClose={() => setRequest(null)}
         onDecide={async (id, decision) => {
-          await organizerApi.decideAccessRequest(id, decision)
+          const decided = await stepped(() => organizerApi.decideAccessRequest(id, decision))
           setRequest(null)
-          await done(decision.approve ? 'Access request approved.' : 'Access request declined.')
+          await done(
+            decided.status === 'canceled'
+              ? `Request canceled: ${decided.decisionNote || 'it no longer applies.'}`
+              : decision.approve
+                ? decided.status === 'approved'
+                  ? 'Access request approved.'
+                  : 'Approved: it now waits for a second owner.'
+                : 'Access request declined.',
+          )
+        }}
+        onAccept={async (id) => {
+          await organizerApi.acceptAccessRequest(id)
+          setRequest(null)
+          await done('Ownership accepted: a second owner approves the transfer.')
+        }}
+        onCancel={async (id) => {
+          await organizerApi.cancelAccessRequest(id)
+          setRequest(null)
+          await done('Request withdrawn.')
+        }}
+      />
+      <RequestAccessDialog
+        open={dialog === 'ask'}
+        roles={requestable}
+        onClose={() => setDialog(null)}
+        onAsk={async (input) => {
+          await organizerApi.requestAccess(input)
+          setDialog(null)
+          await done('Request sent: an owner or an access administrator decides it.')
         }}
       />
       <MemberDrawer
         member={member}
         canManage={permissions.manage}
         canInvite={permissions.invite}
+        isOwner={isOwner}
         roles={data.assignableRoles}
         onClose={() => setMember(null)}
-        onChangeRole={async (target, role) => {
-          await organizerApi.changeMemberRole(target, role)
+        onChangeRoles={async (target, roles) => {
+          const result = await stepped(() => organizerApi.changeMemberRoles(target, roles))
           setMember(null)
-          await done('Role changed.')
+          await done(outcome(result, 'Roles changed.'))
         }}
         onRemove={async (target) => {
           await organizerApi.removeMember(target)
           setMember(null)
           await done(target.status === 'invited' ? 'Invitation withdrawn.' : 'Access removed.')
         }}
+        onResend={async (target) => {
+          await organizerApi.resendInvitation(target)
+          setMember(null)
+          await done(`Invitation sent again to ${target.email}.`)
+        }}
+        onTransfer={async (target) => {
+          await stepped(() => organizerApi.transferOwnership(target))
+          setMember(null)
+          await done(`Ownership offered to ${target.name || target.email}: they accept, then a second owner approves.`)
+        }}
       />
       <AccessActivityDialog open={dialog === 'activity'} items={activity.items} onClose={() => setDialog(null)} />
+      <StepUpDialog open={stepUp !== null} onConfirm={(password) => stepUp?.confirm(password) ?? Promise.resolve()} onCancel={() => stepUp?.cancel()} />
     </div>
   )
 }
@@ -589,10 +675,11 @@ function TeamAccessSkeleton() {
 
 /**
  * Team & Access: the organization's members, their roles and permission groups, invitations
- * and access reviews. Live: members, open invitations, roles as permission groups and the roles
- * the signed-in member may give (backend P12.16), inviting, withdrawing, changing roles and
- * ending access (D-053), the competition filter (P5.6) and Recent Access Activity (the activity
- * feed, P4.4). Access requests and reviews wait for P12.3 (C03) and show as empty.
+ * and access requests. Live: members, open invitations, roles as permission groups and the roles
+ * the signed-in member may give (backend P12.16), inviting with one or more roles, resending,
+ * withdrawing, changing roles and ending access, access requests and their decisions, ownership
+ * transfer and the password step-up before a privileged grant (P12.3, D-058), the competition
+ * filter (P5.6) and Recent Access Activity (the activity feed, P4.4).
  */
 export function TeamAccessPage() {
   useDocumentTitle('Team & Access')

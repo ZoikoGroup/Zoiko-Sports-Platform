@@ -52,3 +52,15 @@ interim self-service rules (D-053). The directive adopts Doc 08.
 - Security + Product sign the role-to-permission matrix before release (directive §01); the
   permission matrix test grows to the 11 roles.
 - Fixes S8: the frontend gates workspaces on permissions, not organization kind.
+
+**Update (2026-12-22, P12.3 part 2):** built as decided: the delegation rules, step-up, second-owner
+approval of privileged grants (Zoiko decides when there is no second owner, D-062), access requests,
+ownership transfer with nominee acceptance, invitations with several roles, 72-hour invitations and
+resend. Two deviations, by choice of the developer team (Developer B, 2026-12-22):
+
+- **Individual kept by choice:** the Individual workspace and its sign-in tile stay; "account only"
+  waits for a product decision. D-024's behaviour remains in force until then.
+- **Scoped and temporary grants deferred** to P12.17 (⏸): every grant still covers the whole
+  organization.
+
+Pending 7-day invitations issued before the change keep their expiry; new ones last 72 hours.

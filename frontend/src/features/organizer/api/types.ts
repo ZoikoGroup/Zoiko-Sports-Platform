@@ -829,6 +829,8 @@ export type MemberStatus = 'active' | 'invited' | 'suspended'
 export interface TeamRole {
   code: string
   name: string
+  /** A privileged role (D-058): an owner's grant of it waits for a second owner's approval. */
+  privileged?: boolean
 }
 
 export interface TeamMember {
@@ -858,20 +860,39 @@ export interface TeamMember {
   isYou: boolean
 }
 
-export type AccessRequestKind = 'role-change' | 'expiring' | 'invitation'
+/**
+ * Privileged grants waiting for a second owner (role change, invitation), a member asking for a
+ * role (access request) and an ownership transfer (backend P12.3, D-058).
+ */
+export type AccessRequestKind = 'role-change' | 'invitation' | 'access-request' | 'ownership-transfer'
 
-/** A decision waiting for an approver: a role change, access about to expire, or an invitation. */
+/** Open: awaiting the ownership nominee, or a decision. The others are closed. */
+export type AccessRequestStatus = 'awaiting-nominee' | 'pending' | 'approved' | 'declined' | 'canceled' | 'expired'
+
+/** A decision waiting for an approver. */
 export interface AccessRequest {
   id: string
   kind: AccessRequestKind
-  /** The person concerned. */
+  status: AccessRequestStatus
+  /** The person concerned: the member, or the invited person. */
   person: string
-  /** What it covers ("Global Basketball Series"). */
-  scope: string
-  /** Decide by this instant. */
+  email: string
+  /** The roles asked for, primary first; none for an ownership transfer. */
+  roles: TeamRole[]
+  requestedBy: string
+  /** Why a member asks; empty otherwise. */
+  reason: string
+  /** The decider's note, or why it was canceled. */
+  decisionNote: string
+  createdAt: string
+  /** Undecided requests lapse at this instant (72 hours). */
   dueAt: string
-  /** The zone the due time is shown in (the scope's event zone, else the organization's). */
-  timeZone: string
+  /** No owner can approve it: Zoiko decides. */
+  awaitsSecurity: boolean
+  /** What the signed-in member may do with it. */
+  canDecide: boolean
+  canAccept: boolean
+  canCancel: boolean
 }
 
 export interface PermissionGroup {
@@ -896,11 +917,12 @@ export interface TeamAccessData {
   assignableRoles: TeamRole[]
 }
 
-/** "Invite Team Member": one person, one role, for the whole organization (scoped access waits for C03). */
+/** "Invite Team Member": one person, one or more roles, for the whole organization (scoped grants: P12.17). */
 export interface TeamInvite {
   email: string
   name: string | null
-  role: string
+  /** Role codes, primary first. */
+  roles: string[]
   /** Quoted in the invitation email; not stored. */
   message: string | null
 }
@@ -910,6 +932,18 @@ export interface AccessDecision {
   approve: boolean
   note: string | null
 }
+
+/** "Request Access": roles the signed-in member asks for, and why. */
+export interface AccessAsk {
+  roles: string[]
+  reason: string | null
+}
+
+/**
+ * What a team action did: done at once, or an access request now waiting for approval (a
+ * privileged role from an owner waits for a second owner, D-058).
+ */
+export type TeamActionResult = { awaitingApproval: false } | { awaitingApproval: true; request: AccessRequest }
 
 /** One entry of the organization's activity feed about invitations, membership or the organization itself. */
 export interface AccessActivityItem {

@@ -22,7 +22,8 @@
  * Team & Access reads its members, invitations, roles (as permission groups) and the roles the
  * signed-in member may give from `teamAccess` (P12.16), "Recent Access Activity" from `activityFeed`
  * (P4.4, kind filter P4.6) and its competition filter from `competitionOptions`. Inviting,
- * withdrawing, changing roles and ending access are connected; access requests wait for P12.3 (C03).
+ * withdrawing, resending, changing roles, ending access, access requests, ownership transfer and
+ * the password step-up before a privileged grant are connected (P12.3, D-058).
  *
  * To connect a screen: set its entry, and if the agreed response differs from
  * the view model in types.ts, map it in organizerApi.ts.
@@ -78,14 +79,22 @@ interface OrganizerEndpoints {
   // Reports & Analytics actions (backend P12.4, not built yet).
   createReport: Operation | null
   exportReport: Operation | null
-  /** Team & Access: members, invitations, roles as permission groups (backend P12.16; access reviews wait for P12.3). */
+  /** Team & Access: members, invitations, roles as permission groups and open access requests (backend P12.16, P12.3). */
   teamAccess: Operation | null
-  // Team & Access actions (backend P12.16, D-053). Access requests wait for P12.3 (C03).
+  // Team & Access actions (backend P12.16, P12.3, D-058).
   inviteTeamMember: Operation | null
   revokeInvitation: OperationFor<[invitationId: string]> | null
+  resendInvitation: OperationFor<[invitationId: string]> | null
   changeMemberRole: OperationFor<[memberId: string]> | null
   removeMember: OperationFor<[memberId: string]> | null
-  decideAccessRequest: OperationFor<[requestId: string]> | null
+  transferOwnership: OperationFor<[memberId: string]> | null
+  requestAccess: Operation | null
+  approveAccessRequest: OperationFor<[requestId: string]> | null
+  declineAccessRequest: OperationFor<[requestId: string]> | null
+  cancelAccessRequest: OperationFor<[requestId: string]> | null
+  acceptAccessRequest: OperationFor<[requestId: string]> | null
+  /** Re-enter the password: privileged grants and ownership transfer need it within 5 minutes. */
+  stepUp: Operation | null
   /** The acting organization's activity feed, newest first (backend P4.4; needs `activity.view`). */
   activityFeed: Operation | null
 }
@@ -144,7 +153,14 @@ export const ORGANIZER_ENDPOINTS: OrganizerEndpoints = {
   revokeInvitation: (invitationId) => ({ method: 'POST', path: `/api/v1/invitations/${encodeURIComponent(invitationId)}/revoke/` }),
   changeMemberRole: (memberId) => ({ method: 'PATCH', path: `/api/v1/memberships/${encodeURIComponent(memberId)}/` }),
   removeMember: (memberId) => ({ method: 'POST', path: `/api/v1/memberships/${encodeURIComponent(memberId)}/remove/` }),
-  decideAccessRequest: null,
-  // Only access entries (invitation, membership and organization events), the API's largest page.
-  activityFeed: { method: 'GET', path: '/api/v1/activity/?kind=invitation&kind=membership&kind=organization&page_size=100' },
+  resendInvitation: (invitationId) => ({ method: 'POST', path: `/api/v1/invitations/${encodeURIComponent(invitationId)}/resend/` }),
+  transferOwnership: (memberId) => ({ method: 'POST', path: `/api/v1/memberships/${encodeURIComponent(memberId)}/transfer-ownership/` }),
+  requestAccess: { method: 'POST', path: '/api/v1/access-requests/' },
+  approveAccessRequest: (requestId) => ({ method: 'POST', path: `/api/v1/access-requests/${encodeURIComponent(requestId)}/approve/` }),
+  declineAccessRequest: (requestId) => ({ method: 'POST', path: `/api/v1/access-requests/${encodeURIComponent(requestId)}/decline/` }),
+  cancelAccessRequest: (requestId) => ({ method: 'POST', path: `/api/v1/access-requests/${encodeURIComponent(requestId)}/cancel/` }),
+  acceptAccessRequest: (requestId) => ({ method: 'POST', path: `/api/v1/access-requests/${encodeURIComponent(requestId)}/accept/` }),
+  stepUp: { method: 'POST', path: '/api/v1/me/step-up/' },
+  // Only access entries (invitation, membership, access request and organization events), the API's largest page.
+  activityFeed: { method: 'GET', path: '/api/v1/activity/?kind=invitation&kind=membership&kind=access_request&kind=organization&page_size=100' },
 }

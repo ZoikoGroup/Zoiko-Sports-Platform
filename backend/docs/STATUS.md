@@ -76,8 +76,8 @@ work done.
 | Area | ✅ Built and tested | 🟡 Partly built | ⬜ Not built |
 |---|---|---|---|
 | Platform | Kernel conventions (errors, IDs, idempotency, paging, time, versions), OpenAPI in CI, module boundaries, tracker check, JSON logs, health probes | — | Shared cache, server push (P10); monitoring, managed hosting, backups (P11) |
-| Identity | Sign-in, registration, email verification, password reset, sessions, workspace choice and switching, invitations (operator-created; self-service for organizers on Team & Access), role changes and ending access (P12.16, D-053) | Federated sign-in (listed, not connected; customer SSO deferred, D-060) | The 11 roles, scoped grants, step-up (P12.3, D-058); staff MFA (P12.6) |
-| Access and audit | Roles and permissions as data, deny by default, permission matrix, append-only audit | 7 seed roles (Doc 08's 11 decided, D-058; migration in step 2) | Participation as the second gate (P5.5); staff realm (P12.6) |
+| Identity | Sign-in, registration, email verification, password reset, sessions, workspace choice and switching, invitations (operator-created; self-service for organizers on Team & Access, several roles, 72 hours, resend), role changes and ending access (P12.16), delegation, step-up, second-owner approval, access requests and ownership transfer (P12.3, D-058) | Federated sign-in (listed, not connected; customer SSO deferred, D-060) | Scoped and temporary grants (P12.17, deferred); staff MFA (P12.6). Individual workspace kept by choice (D-058 update) |
+| Access and audit | Roles and permissions as data, deny by default, permission matrix, append-only audit | Doc 08's 11 roles (P12.3, 👀 PR #15); scoped grants deferred (P12.17) | Participation as the second gate (P5.5); staff realm (P12.6) |
 | Events between modules | Outbox, worker, retries, dead letters, event catalogue, activity feed; notifications as a consumer: notices, inbox, read versus acknowledged, unread badge, the bell (P7.1–P7.4, D-054) | Email copies built but off until IT's SES gate (`NOTIFICATIONS_EMAIL_ENABLED`, D-059) | Reminders and preferences (P7.5, D-059); fixture triggers (P6.1); work items, counters as consumers (P8–P9) |
 | Competitions | `Competition`, `Event`; list, filter, details and create both over HTTP; events by local date; venue choices; both create forms connected (P5.6, P5.8) | P5.4 (🔄); reference data (P5.1), the D-055 model with venue and team records (P5.2) and the status moves with the event lead's commands (P5.3), 👀 in review | Participation (P5.5), screen endpoint (P5.7), edits (P5.4) |
 | Fixtures | — | — | All of P6 |
@@ -154,7 +154,7 @@ becomes fully live.
 | # | Step | Owner | Work packages | → page | Decisions | Also needs |
 |---|---|---|---|---|---|---|
 | 1 | Scope clean-up and contract baseline | B | Remove the D-061 routes and actions (server blocks them too); first slice of P11.7 (pinned OpenAPI, compatibility check); Event-Day event list on `GET /api/v1/events/` | Sidebar matches Phase 1 | D-060, D-061 | — |
-| 2 | Roles and identity | B | P12.3: Doc 08's 11 roles with the role migration, 72-hour invitations (resend revokes), Individual account-only, separation of duties, step-up for privileged grants, scoped grants; fixes S8 | **Team & Access** (full) | D-058, D-062 | — |
+| 2 | Roles and identity | B | P12.3: Doc 08's 11 roles with the role migration, 72-hour invitations (resend revokes), separation of duties, step-up for privileged grants; fixes S8. Individual kept by choice; scoped grants deferred to P12.17 (2026-12-22) | **Team & Access** (full) | D-058, D-062 | — |
 | 3 | Reference data and the competition model | A | P5.1 (24 sports, ISO/M49, US/CA), P5.2 (no Edition; actual start and end; reference venues, clubs and teams), P5.3 lifecycles and event-lead commands, P5.4 edits and cancellation, P5.7 screen endpoint | **Competitions & Events** | D-055, D-057 | — |
 | 4 | Participation and linking | A | P5.4 participation, P5.5 participation as the second gate; the three-party link workflow | **Participating Organizations** | D-058 | — |
 | 5 | Readiness to Doc 03 | A | P12.15 (6 states and a result, not applicable, request lifecycle), P12.12 versioned templates and the 4 pilot checks, P12.9 queue hygiene (terminal + 24 h) | **Venues & Readiness** (full) | D-056 | — |
@@ -222,7 +222,7 @@ every phase file shows the split.
 **Now**
 - **Developer A:** Done: Stage 1 (PR #12), Vite fix (PR #13), decisions D-055 to D-063 (`c06c1e4`)
   · In review (PR #14): step 3's P5.1, P5.2 and P5.3 · Next: P5.4 edits, then P5.7 (the rest of step 3).
-- **Developer B:** In review (PR #15): step 2 part 1 (role catalogue), step 1 Event-Day event list and P11.7 first slice · On hold: step 1 scope clean-up (D-061, to confirm) · Next: P12.3 part 2 (Team & Access live).
+- **Developer B:** In review (PR #15): step 2 (P12.3 role catalogue, then delegation, access requests, ownership and 72-hour invitations), step 1 Event-Day event list and P11.7 first slice · On hold: step 1 scope clean-up (D-061, to confirm) · Deferred: P12.17 scoped grants · Next: step 7 (P7.5), then step 8.
 - Blocked: nothing for steps 1–12.
 ## Waiting on people outside the code
 

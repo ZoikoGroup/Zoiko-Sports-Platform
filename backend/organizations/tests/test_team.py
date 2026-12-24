@@ -1,4 +1,6 @@
-"""P12.16: Team & Access on the golden event: the screen, invitations, role changes, removals (D-053)."""
+"""Team & Access on the golden event: the screen, invitations, role changes, removals (P12.16), under
+the delegation rules of D-058 (P12.3). Privileged grants, access requests and ownership transfers:
+test_delegation.py."""
 
 import re
 from uuid import uuid4
@@ -15,15 +17,8 @@ from outbox.worker import deliver_due
 
 SCREEN = "/api/v1/organizer/team-access/"
 INVITE = "/api/v1/invitations/"
-# Doc 08 roles an organizer offers that do not manage access (D-053 keeps owner and access admin with Zoiko).
-OFFERED_TO_ORGANIZERS = [
-    "comp_manager",
-    "event_lead",
-    "event_participant",
-    "org_viewer",
-    "readiness_reviewer",
-    "schedule_reviewer",
-]
+# The Doc 08 roles an access administrator may give an organizer's members (D-058).
+ADMIN_GIVES_ORGANIZERS = ["comp_manager", "event_participant", "org_viewer"]
 
 
 def member_url(membership: Membership, action: str = "") -> str:
@@ -66,7 +61,7 @@ class TeamScreenTests(TeamTestCase):
         self.assertEqual(response.status_code, 200, response.content)
         body = response.json()
         self.assertEqual(body["organization"], "Riverside Invitational")
-        self.assertEqual(body["summary"], {"members": 8, "pending_invitations": 0, "reviews_due": None, "groups": 9})
+        self.assertEqual(body["summary"], {"members": 8, "pending_invitations": 0, "reviews_due": 0, "groups": 9})
         self.assertEqual(body["requests"], [])
         self.assertEqual(body["assignable_roles"], [])
         rows = {row["email"]: row for row in body["members"]}
@@ -99,14 +94,40 @@ class TeamScreenTests(TeamTestCase):
             },
         )
 
-    def test_an_access_manager_may_give_roles_that_do_not_manage_access(self):
+    def test_an_access_manager_gives_only_the_roles_it_may_delegate(self):
         body = self.golden.client("access_manager").get(SCREEN).json()
-        self.assertEqual(sorted(role["code"] for role in body["assignable_roles"]), OFFERED_TO_ORGANIZERS)
+        self.assertEqual(sorted(role["code"] for role in body["assignable_roles"]), ADMIN_GIVES_ORGANIZERS)
+        self.assertFalse(any(role["privileged"] for role in body["assignable_roles"]))
         manageable = {row["email"]: row["manageable"] for row in body["members"]}
         self.assertFalse(manageable["access_manager@golden.test"])  # their own access
-        self.assertFalse(manageable["owner@golden.test"])  # the owner manages access: Zoiko only (D-053)
+        # Members holding a role it can't give stay with the owners (D-058).
+        self.assertFalse(manageable["owner@golden.test"])
+        self.assertFalse(manageable["director@golden.test"])
+        self.assertFalse(manageable["reviewer@golden.test"])
+        self.assertFalse(manageable["legacy@golden.test"])
+        self.assertTrue(manageable["coordinator@golden.test"])
+        self.assertTrue(manageable["viewer@golden.test"])
+        self.assertTrue(manageable["officials@golden.test"])
+
+    def test_an_owner_gives_every_offered_role_but_ownership(self):
+        body = self.golden.client("owner").get(SCREEN).json()
+        roles = {role["code"]: role["privileged"] for role in body["assignable_roles"]}
+        self.assertEqual(
+            roles,
+            {
+                "access_admin": True,
+                "comp_manager": False,
+                "event_lead": True,
+                "event_participant": False,
+                "org_viewer": False,
+                "readiness_reviewer": True,
+                "schedule_reviewer": True,
+            },
+        )
+        manageable = {row["email"]: row["manageable"] for row in body["members"]}
+        self.assertFalse(manageable["owner@golden.test"])
         self.assertTrue(manageable["director@golden.test"])
-        self.assertTrue(manageable["legacy@golden.test"])
+        self.assertTrue(manageable["access_manager@golden.test"])
 
     def test_who_may_read_it(self):
         self.assertEqual(self.golden.client("venue_staff").get(SCREEN).status_code, 403)
@@ -154,7 +175,8 @@ class InvitationTests(TeamTestCase):
 
     def test_refusals(self):
         cases = [
-            ({"role": "access_admin"}, 400, "validation_error"),  # manages access: Zoiko only
+            ({"role": "access_admin"}, 400, "validation_error"),  # an access administrator can't give it
+            ({"role": "org_owner"}, 400, "validation_error"),  # ownership moves only by a transfer
             ({"role": "venue_lead"}, 400, "validation_error"),  # not offered to organizers
             ({"email": "not-an-address"}, 400, "validation_error"),
             ({"email": "Director@golden.test"}, 409, "already_member"),
@@ -230,6 +252,13 @@ class MemberChangeTests(TeamTestCase):
             (
                 "access_manager",
                 member_url(director),
+                {"role": "comp_manager", "version": 1},
+                403,
+                "protected_member",
+            ),
+            (
+                "access_manager",
+                member_url(self.membership("coordinator")),
                 {"role": "access_admin", "version": 1},
                 400,
                 "validation_error",

@@ -293,7 +293,8 @@ With demo seeding enabled, these fictional accounts all use your `ZS_DEMO_PASSWO
 | --- | --- |
 | `demo@zoikosports.test` | Organization (Riverside Invitational), Venue (Northfield Arena), Team / Club (Club A), Individual |
 | `organizer@zoikosports.test` | Organization, Individual |
-| `access@zoikosports.test` | Organization (Riverside Invitational, Organization access manager: invites, changes roles and ends access on Team & Access), Individual |
+| `access@zoikosports.test` | Organization (Riverside Invitational, owner and access administrator: invites, changes roles, ends access and transfers ownership on Team & Access; privileged roles need the password and the second owner), Individual |
+| `owner@zoikosports.test` | Organization (Riverside Invitational, second owner: approves privileged grants and ownership transfers), Individual |
 | `venue@zoikosports.test` | Venue, Individual |
 | `club@zoikosports.test` | Team / Club, Individual |
 | `clubb@zoikosports.test` | Team / Club (Club B), Individual |
@@ -452,7 +453,7 @@ is optional and has a safe default.
 | `DJANGO_SECURE_COOKIES` | `false` | Set `true` when served over HTTPS |
 | `AUTH_THROTTLE_RATE` | `10/min` | Sign-in / registration / reset attempts per client |
 | `SESSION_REMEMBER_DAYS` | `14` | Lifetime of a "keep me signed in" session (1–90 days) |
-| `INVITATION_TTL_DAYS`, `INVITATION_THROTTLE_RATE` | `7`, `30/min` | How long an emailed invitation link stays valid (1–30 days); invitation preview/accept attempts per client |
+| `INVITATION_TTL_HOURS`, `INVITATION_THROTTLE_RATE` | `72`, `30/min` | How long an emailed invitation link stays valid (1–720 hours, D-058); invitation preview/accept attempts per client |
 | `ZS_SEED_DEMO` | `false` | Create the fictional demo accounts on start |
 | `ZS_DEMO_PASSWORD` | — | Required when seeding; must pass Django's password rules |
 | `DJANGO_EMAIL_BACKEND` | console | `django.core.mail.backends.smtp.EmailBackend` for real email |
@@ -489,7 +490,7 @@ is optional and has a safe default.
 | `API_MAX_PAGE_SIZE` | `100` | Largest page a client may request (1–1000) |
 | `IDEMPOTENCY_TTL_HOURS` | `24` | How long a create's stored result is replayed for a retried `Idempotency-Key` (1–720) |
 | `SESSION_REMEMBER_DAYS` | `14` | "Keep me signed in" session lifetime in days (1–90) |
-| `INVITATION_TTL_DAYS` | `7` | Invitation link lifetime in days (1–30) |
+| `INVITATION_TTL_HOURS` | `72` | Invitation link lifetime in hours (1–720, D-058) |
 | `INVITATION_THROTTLE_RATE` | `30/min` | Rate limit for invitation preview and accept |
 | `OUTBOX_POLL_INTERVAL_MS` | `500` | How often the idle event worker looks for due deliveries |
 | `OUTBOX_BATCH_SIZE` | `100` | Deliveries per worker loop |
@@ -502,7 +503,7 @@ is optional and has a safe default.
 | `DJANGO_EMAIL_*`, `AUTH_*` | | As in the table above |
 
 `API_PAGE_SIZE`, `API_MAX_PAGE_SIZE`, `IDEMPOTENCY_TTL_HOURS`, `SESSION_REMEMBER_DAYS`,
-`INVITATION_TTL_DAYS`, `INVITATION_THROTTLE_RATE`, the `OUTBOX_*` values, `MAINTENANCE_INTERVAL_HOURS` and `DJANGO_ADMIN_*` are also passed through by the Docker stack (set them in `backend/.env`).
+`INVITATION_TTL_HOURS`, `INVITATION_THROTTLE_RATE`, the `OUTBOX_*` values, `MAINTENANCE_INTERVAL_HOURS` and `DJANGO_ADMIN_*` are also passed through by the Docker stack (set them in `backend/.env`).
 
 ### Frontend (build / dev server)
 
@@ -781,7 +782,7 @@ token sits in the URL fragment, which browsers never send to a server, and the
 page removes it from the address bar after reading it. The page shows the
 organization, workspace and role; the person signs in (or registers, verifies,
 and opens the link again) **with the invited address** and accepts. Links are
-single-use, expire after `INVITATION_TTL_DAYS`, and only the newest invitation
+single-use, expire after `INVITATION_TTL_HOURS` (72 by default), and only the newest invitation
 for an address works.
 
 **Keep me signed in.** Checked: the session lasts `SESSION_REMEMBER_DAYS` (14 by

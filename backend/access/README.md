@@ -20,7 +20,8 @@ Doc 08's 11 roles (D-058) come from migration `0004_doc08_roles`: `org_owner`, `
 `team_coordinator` (club). `0005_retire_seed_roles` keeps the 7 seed roles of D-039 as
 `is_assignable = False` with no permissions; `organizations/migrations/0007_doc08_role_mapping.py`
 moves members to the new roles (D-062). A member may hold several roles; their permissions are the
-union. Permission migrations from here on grant to the new codes. Earlier phases add their permissions in their own data migrations:
+union. Who may give which role (owners, access administrators, privileged roles needing a second
+owner) is `organizations/policies.py` (D-058, P12.3). Permission migrations from here on grant to the new codes. Earlier phases add their permissions in their own data migrations:
 `readiness.view` and `readiness.request_update` (competition director, organizer coordinator) come
 from `readiness/migrations/0002_permissions.py` (P12.1, D-047); `readiness.review` from
 `readiness/migrations/0003_review_permission.py` (P12.10); `readiness.setup` (competition director,
@@ -73,6 +74,7 @@ None of its own. Its rules protect every other module's endpoints.
 
 ## Known gaps
 
-- The role catalogue and delegation rules are assumptions (GP1, GP2).
+- The role-to-permission matrix awaits Security and Product sign-off (D-058); grants cover the whole
+  organization until scoped and temporary grants (P12.17).
 - No participation gate is registered until P5 (event participation), so other organizations'
   records are invisible by design.

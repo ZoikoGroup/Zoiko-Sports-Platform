@@ -5,10 +5,16 @@
     manage.py organizations verify <organization-id>
     manage.py organizations suspend <organization-id>
     manage.py organizations reinstate <organization-id>
-    manage.py organizations invite <organization-id> --email person@example.com --role venue_manager [--expires-days 7]
+    manage.py organizations invite <organization-id> --email person@example.com --role venue_lead [--expires-hours 72]
     manage.py organizations revoke-invitation <invitation-id>
     manage.py organizations remove-member <organization-id> --email person@example.com [--suspend]
     manage.py organizations grant-owner <organization-id> --email person@example.com
+    manage.py organizations list-requests <organization-id>
+    manage.py organizations approve-request <request-id> [--note "Checked with Security"]
+    manage.py organizations decline-request <request-id> [--note "…"]
+
+Access requests that wait for a second owner and have none (`awaits Security`) are decided here
+for Security until the staff console exists (D-062); each decision is audited with no actor.
 
 IDs are the public UUIDs printed by `list` and `create`. Invitation tokens are
 emailed, never printed; every change is logged with the operator-visible IDs.
@@ -25,7 +31,7 @@ from django.core.management.base import BaseCommand, CommandError
 from platform_core.errors import ApiError
 
 from ... import services
-from ...models import Invitation, Membership, Organization
+from ...models import OPEN_REQUEST_STATUSES, AccessRequest, Invitation, Membership, Organization
 
 
 def _uuid(value: str) -> UUID:
@@ -61,7 +67,7 @@ class Command(BaseCommand):
         invite.add_argument("organization")
         invite.add_argument("--email", required=True)
         invite.add_argument("--role", required=True)
-        invite.add_argument("--expires-days", type=int, default=None, help="Default: INVITATION_TTL_DAYS.")
+        invite.add_argument("--expires-hours", type=int, default=None, help="Default: INVITATION_TTL_HOURS (72).")
 
         revoke = commands.add_parser("revoke-invitation", help="Revoke a pending invitation.")
         revoke.add_argument("invitation")
@@ -76,6 +82,16 @@ class Command(BaseCommand):
         )
         owner.add_argument("organization")
         owner.add_argument("--email", required=True)
+
+        listing = commands.add_parser("list-requests", help="List an organization's open access requests.")
+        listing.add_argument("organization")
+        for name, text in (
+            ("approve-request", "Approve an access request for Security (D-062) and apply it."),
+            ("decline-request", "Decline an access request for Security (D-062)."),
+        ):
+            command = commands.add_parser(name, help=text)
+            command.add_argument("request")
+            command.add_argument("--note", default="")
 
     def handle(self, *args: Any, **options: Any) -> None:
         action = options["action"].replace("-", "_")
@@ -119,14 +135,14 @@ class Command(BaseCommand):
         self._report(services.reinstate_organization(self._organization(options["organization"])))
 
     def do_invite(self, options: dict[str, Any]) -> None:
-        days = options["expires_days"]
-        if days is not None and not 1 <= days <= 30:
-            raise CommandError("--expires-days must be between 1 and 30.")
+        hours = options["expires_hours"]
+        if hours is not None and not 1 <= hours <= 720:
+            raise CommandError("--expires-hours must be between 1 and 720.")
         invitation, _token = services.create_invitation(
             organization=self._organization(options["organization"]),
             email=options["email"],
             role=options["role"],
-            ttl=timedelta(days=days) if days else None,
+            ttl=timedelta(hours=hours) if hours else None,
         )
         self.stdout.write(
             f"Invitation {invitation.public_id} emailed; it expires {invitation.expires_at:%Y-%m-%d %H:%M} UTC."
@@ -160,3 +176,43 @@ class Command(BaseCommand):
         membership = services.add_member_role(user=user, organization=organization, role="org_owner")
         roles = ", ".join(services.roles_of(membership))
         self.stdout.write(f"Membership {membership.public_id} holds: {roles}.")
+
+    def do_list_requests(self, options: dict[str, Any]) -> None:
+        organization = self._organization(options["organization"])
+        rows = AccessRequest.objects.filter(organization=organization, status__in=OPEN_REQUEST_STATUSES).order_by(
+            "created_at", "pk"
+        )
+        for row in rows:
+            state = services.request_state(row)
+            security = "  awaits Security" if state != "expired" and services.awaits_security(row) else ""
+            who = row.membership.user.email if row.membership is not None else row.email
+            roles = ",".join(services.request_roles(row)) or "-"
+            self.stdout.write(f"{row.public_id}  {row.kind:<18}  {state:<16}  {who}  {roles}{security}")
+
+    def _request(self, value: str) -> AccessRequest:
+        access_request = AccessRequest.objects.select_related("organization").filter(public_id=_uuid(value)).first()
+        if access_request is None:
+            raise CommandError(f"No access request with ID {value}.")
+        return access_request
+
+    def do_approve_request(self, options: dict[str, Any]) -> None:
+        access_request = self._request(options["request"])
+        access_request = services.approve_request(
+            organization=access_request.organization,
+            request_id=access_request.public_id,
+            actor=None,
+            note=options["note"],
+            operator=True,
+        )
+        self.stdout.write(f"Access request {access_request.public_id} is {access_request.status}.")
+
+    def do_decline_request(self, options: dict[str, Any]) -> None:
+        access_request = self._request(options["request"])
+        access_request = services.decline_request(
+            organization=access_request.organization,
+            request_id=access_request.public_id,
+            actor=None,
+            note=options["note"],
+            operator=True,
+        )
+        self.stdout.write(f"Access request {access_request.public_id} is {access_request.status}.")

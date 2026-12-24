@@ -32,7 +32,7 @@ When sources disagree, the higher one wins (D-048):
 | 05 | Action Center & Priority Rules (ZS-CO-WF-005) | Obligations from source events, priority Critical/High/Normal/Info, ordering, reassignment, escalation; tests A01–A08 | P8.1–P8.5 | ⬜ |
 | 06 | Overview & KPI Definitions (ZS-CO-WF-006) | KPIs K01–K05 with exact formulas, panels, search, freshness, performance targets; tests T01–T06 | P9.1–P9.3, P10 | ⬜ |
 | 07 | Event-Day Coordination (ZS-CO-WF-007) | Coordination session, run-of-show milestones, exceptions, decisions, close-out; tests ED-01–ED-08 | P12.2 | ⬜ |
-| 08 | Team & Access, Role Catalogue (ZS-CO-WF-008) | 11 customer roles, capability and delegation matrix, grant lifecycle, ownership transfer; tests A01–A08 | P12.3 (and the P3 role seed) | 🟡 Memberships, invitations, permission engine, 7 seed roles (P2, P3); Team & Access first slice: invite, withdraw, change role, end access (P12.16, D-053); the 11 roles, owners and scoped grants ⬜ (P12.3, D-058) |
+| 08 | Team & Access, Role Catalogue (ZS-CO-WF-008) | 11 customer roles, capability and delegation matrix, grant lifecycle, ownership transfer; tests A01–A08 | P12.3 (and the P3 role seed) | 🟡 The 11 roles, delegation, owners and ownership transfer, step-up, second-owner approval, access requests, 72-hour invitations with several roles and resend (P12.3, D-058); scoped and temporary grants ⏸ (P12.17) |
 | 09 | Venue Operator Workspace, Dashboard 14 (ZS-CO-WF-009) | Venue's assigned events, allocation responses (Confirmed / Conflict reported / Unable to verify); tests V09-01–V09-07 | P6.6, P12.5, P12.11 | 🟡 Venue Readiness screen: own events, checklists, update requests, evidence (P12.11); no allocation responses (P6.6) |
 | 10 | Team / Club Workspace, Dashboard 15 (ZS-CO-WF-010) | Club's fixtures, consultation responses (Available / Constraint reported / Unable to verify), club change requests; tests C10-01–C10-07 | P6.6, P12.5 | ⬜ |
 | 11 | Reports & Analytics, Dashboard 08 (ZS-CO-WF-011) | Three reports (R01 publication register, R02 obligations snapshot, R03 event close-out), saved filters, CSV export jobs; tests RP-01–RP-06 | P12.4 | ⬜ |
@@ -57,7 +57,7 @@ reconciliation (PIL-01, C13) finds a specific unmet requirement.
 | Event-Day Coordination | 07 | P12.2 | 🟡 events, readiness and decisions from the readiness data; run of show and exceptions ⬜ |
 | Participating Organizations | Partly: 01 (venue and team references), 08 (sharing), 10 | P12.3 | 🟡 venue organizations from the readiness data; clubs, invitations ⬜ **not fully specified** |
 | Reports & Analytics | 11 | P12.4 | ⬜ |
-| Team & Access | 08 | P12.16, P12.3 | 🟡 live: members, invitations, role changes, ending access (P12.16); 11 roles and grants ⬜ (P12.3) |
+| Team & Access | 08 | P12.16, P12.3 | 🟡 live: members, invitations, role changes, ending access (P12.16); 11 roles, access requests, ownership transfer and step-up (P12.3); scoped grants ⏸ (P12.17) |
 | Content & Resources | — | — | **Removed from Phase 1** (D-061) |
 | Communications | 04 (bell and notification center only) | P7 | **Standalone page removed** (D-061); the bell stays |
 | Sponsorships & Partners | — | — | **Removed from Phase 1** (D-061) |
@@ -85,7 +85,7 @@ missing for that.
 |---|---|---|---|---|
 | C01 | Competition, event and fixture model; lifecycles; reference-only parties | Competition → Event → Fixture, no edition; decided lifecycles; dates (D-055) | D-047 subset until P5.2, P5.3 | Founder/Product ratification |
 | C02 | Sports, countries, regions, create fields | 24 sport keys; ISO 3166, UN M49; US / California only; name, sport, country, zone (D-055) | Free sport code, 6 regions until P5.1 | Ratification |
-| C03 | Role catalogue and who may assign roles | Doc 08's 11 roles, delegation limits, ownership, linking, 72-hour invitations, Individual account only (D-058; migration in D-062) | 7 roles (D-039), D-053 until P12.3 | Security + Product sign the role-to-permission matrix |
+| C03 | Role catalogue and who may assign roles | Doc 08's 11 roles, delegation limits, ownership, linking, 72-hour invitations, Individual account only (D-058; migration in D-062) | Built in P12.3 (2026-12-22) except scoped grants (P12.17) and Individual account only (kept by choice) | Security + Product sign the role-to-permission matrix |
 | C04 | The API contract | Generated OpenAPI is the only contract; freeze the exact artifact (D-060) | `openapi.yaml` generated and diffed in CI (D-019) | Architect + Security sign the artifact (P11.7) |
 | C05 | Repository protection | Protect `main` and release branches now (D-060) | Not enforced (P0.9) | IT names an administrator and a backup and applies the rules |
 | C06 | Fixture approvals, conflicts, readiness rules | Independent approval, venue confirmation, consultation deadlines, conflict rules with 15-min buffer; Doc 03 states, templates, 4 pilot checks, terminal + 24 h history (D-056) | No fixtures; 4 check states (D-047, D-049) until P6, P12.15 | Ratification |
@@ -116,9 +116,9 @@ code changes in the listed work package, with an upgrade migration where data ex
 | 8 | Readiness check states | 4: `open`, `submitted`, `accepted`, `changes_requested` | Doc 03's six states plus Pass / Fail / Not assessed | D-056 → P12.15 |
 | 9 | Update requests | One record, no states, no due time | Doc 03 lifecycle (Open → Acknowledged → Responded → Closed, or Withdrawn) | D-056 → P12.15 |
 | 10 | Readiness status | Ready / Pending review / Needs attention over all shared checks | Mandatory shared checks only (Doc 03) | D-056 → P12.15 |
-| 11 | Roles | 7 seed roles (D-039) | Doc 08's 11 roles; migration mapping in D-062 | D-058 → P12.3 |
-| 12 | Individual | A workspace (D-024) | Account level only | D-058 → P12.3 |
-| 13 | Invitation lifetime | 7 days (D-026) | 72 hours | D-058 → P12.3 |
+| 11 | Roles | Doc 08's 11 roles (P12.3) | Doc 08's 11 roles; migration mapping in D-062 | D-058 → P12.3 ✅ |
+| 12 | Individual | A workspace (D-024) | Account level only | Kept by choice (2026-12-22): the workspace and sign-in tile stay until a product decision (D-058 update) |
+| 13 | Invitation lifetime | 72 hours, resend revokes the earlier link (P12.3) | 72 hours | D-058 → P12.3 ✅ |
 | 14 | Speed targets | ARCH: Overview 300 ms, search 800 ms, live 3 s | Doc 15: Overview p95 ≤ 2 s, search p95 ≤ 500 ms, update ≤ 10 s | D-060 → P9, P10 exit criteria |
 | 15 | Recovery targets | ARCH: RPO 5 min, RTO 60 min | PITR RPO ≤ 5 min / RTO ≤ 2 h in one region | D-060 → P11.3 |
 | 16 | Pilot load | ARCH: 25 live events, 20,000 subscriptions, 500 events/s | 50 users, 10 req/s, 30/s bursts for 5 min, 2-hour soak | D-060 → P11.2 |
@@ -141,7 +141,7 @@ In test docstrings, always prefix the document: `"""P5.3 / Doc01-T02: illegal tr
 | Doc 05 A01–A08 | P8 | — |
 | Doc 06 T01–T06 | P9, P10 | — |
 | Doc 07 ED-01–ED-08 | P12.2 | — |
-| Doc 08 A01–A08 | P12.3 (A02 isolation and A06 revocation partly P3) | Part of A02 (isolation): `backend/access/tests/test_permission_matrix.py`; part of A06 (a removed member is locked out on the next request, P2) |
+| Doc 08 A01–A08 | P12.3 (A02 isolation and A06 revocation partly P3) | A02 (isolation): `backend/access/tests/test_permission_matrix.py`; delegation, step-up, second owner, access requests and ownership: `backend/organizations/tests/test_delegation.py`; part of A06 (a removed member is locked out on the next request, P2); scoped grants with P12.17 |
 | Doc 09 V09-01–V09-07, Doc 10 C10-01–C10-07 | P6.6, P12.5 | — |
 | Doc 11 RP-01–RP-06 | P12.4 | — |
 | Doc 12 SA-01–SA-08 | P12.6 | — |

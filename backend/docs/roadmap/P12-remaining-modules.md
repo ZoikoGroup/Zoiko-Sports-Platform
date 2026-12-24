@@ -32,7 +32,7 @@ Content & Resources, Sponsorships & Partners, Documents and Help. C13 removed th
 |---|---|---|---|---|---|
 | P12.1 | Venue readiness: checklists, evidence records, update requests, Venues & Readiness page | ✅ Done | A | P5, P8 (built ahead on D-047) | PR #7 |
 | P12.2 | Event-day exceptions | ⬜ Pending | A | P5, P8 | |
-| P12.3 | Participating Organizations and Team & Access (self-service invitations) | 👀 In review (part 1: role catalogue; part 2, Team & Access live, next) | B | P3, P5 | PR #15 |
+| P12.3 | Participating Organizations and Team & Access (self-service invitations) | 👀 In review (part 1: role catalogue; part 2: delegation, access requests, ownership, 72-hour invitations; scoped grants moved to P12.17) | B | P3, P5 | PR #15 |
 | P12.4 | Reports and audit exports | ⬜ Pending | B | P3.7, P9 | |
 | P12.5 | Venue and Club & Team workspaces | ⬜ Pending | A | P5–P8 | |
 | P12.6 | Internal Administration (staff console) | ⬜ Pending | B | P3 | |
@@ -46,6 +46,7 @@ Content & Resources, Sponsorships & Partners, Documents and Help. C13 removed th
 | P12.14 | Overdue readiness checks publish an event (Action Centre, notifications) | ⬜ Pending | B | P12.1, P8.1 | |
 | P12.15 | Readiness model aligned with Doc 03: check states and results, not-applicable, request lifecycle, checklist versions | ⬜ Pending | A | P12.10, P12.11; D-056 | |
 | P12.16 | Team & Access, first slice: the team screen, self-service invitations, role changes and ending access (D-053) | ✅ Done | A | P3, P4.6; C03 (built ahead on D-053; C03 answered by D-058) | PR #12 |
+| P12.17 | Scoped and temporary grants: roles limited to a competition, event, venue or team, with an expiry (D-058) | ⏸ Deferred (split from P12.3, 2026-12-22) | B | P12.3, P5.4 | |
 
 P12.9–P12.15 are what the Venues & Readiness page still needs from the backend (audit of
 2026-11-27 against `main` `3ddf2b7`; Doc 03 mapping added 2026-12-04). The page's full status,
@@ -326,7 +327,7 @@ review, 1 needing attention).
 - `POST /api/v1/invitations/` and `POST /api/v1/invitations/{id}/revoke/` (`invitation.manage`); `PATCH /api/v1/memberships/{id}/` (role) and `POST /api/v1/memberships/{id}/remove/` (`membership.manage`). All take an `Idempotency-Key`; membership edits state `version` (409 when stale).
 - Delegation defaults (D-053): roles that manage access stay with Zoiko, never your own access, whole-organization grants. New event `membership.role_changed`; the activity feed shows it.
 - Demo account `access@zoikosports.test` (access administrator and owner at Riverside Invitational, since P12.3).
-- Not yet: access requests and reviews, scoped and temporary grants, the 11 roles (P12.3, D-058); invitation email beyond the console backend (P7.2, sending off until the IT gate, D-059).
+- Since then (P12.3, D-058): the 11 roles, delegation rules, access requests, ownership transfer, step-up and 72-hour invitations replace the D-053 defaults. Not yet: scoped and temporary grants (P12.17); invitation email beyond the console backend (P7.2, sending off until the IT gate, D-059).
 
 ### P12.3 Participating Organizations and Team & Access
 - **First slice delivered as P12.16** (D-053): the team screen, self-service invitations, role changes and ending access.
@@ -335,7 +336,18 @@ review, 1 needing attention).
   - Several roles per member: `organizations.MembershipRole`; `Membership.role` stays the primary role; permissions are the union. Sessions (`contexts[].roles`), the team row (`roles`) and `PATCH /api/v1/memberships/{id}/` (`roles`) carry them; `membership.granted` and `membership.role_changed` gain optional `roles` / `previous_roles`.
   - Mapping migration (D-062, `organizations/migrations/0007_doc08_role_mapping.py`): the earliest active access manager of each organization also becomes `org_owner`; organizations without one get no owner, and `manage.py organizations grant-owner` names one. Intended access changes: organizer coordinator (now competition manager) loses `readiness.review`; venue manager (now venue lead + readiness reviewer) gains `readiness.view` and `readiness.review`.
   - Venue `readiness_reviewer` permissions follow the draft matrix until P12.15 refines them.
-  - Still to come in P12.3: invitations with several roles, scoped and temporary grants, access requests and reviews, owner transfer, step-up, 72-hour invitations.
+- **Progress (2026-12-22, Developer B): delegation, access requests and ownership (part 2).**
+  - **Delegation (D-058)** in `organizations/policies.py`: an owner gives any offered role but ownership; an access administrator gives only viewer, competition manager, venue contributor, team coordinator and event participant, and changes only members whose roles all lie within that list. Nobody changes their own access (403 `own_access`); the last active owner can't be removed or lose ownership (409 `last_owner`). Replaces D-053.
+  - **Step-up:** `POST /api/v1/me/step-up/` re-checks the password (audited, `auth` throttle); privileged grants, their approval and ownership transfer need it within 5 minutes (403 `step_up_required`).
+  - **Privileged grants** (access administrator, schedule reviewer, readiness reviewer, venue lead, event lead) from an owner become an access request (202) that a second owner approves; nothing changes or is emailed until then. With no second owner the request says so (`awaits_security`) and Zoiko decides with `manage.py organizations approve-request` / `decline-request` (D-062).
+  - **Access requests** (`organizations.AccessRequest`, `AccessRequestRole`, migration `0008_access_requests.py`): kinds role change, invitation, access request (a member asks for roles; an owner or access administrator who may give them decides) and ownership transfer. They lapse after 72 hours; one open request per member or address and kind; never decided by the requester or the member concerned; a member changed since the request is canceled on approval with the reason in `decision_note`. Endpoints under `/api/v1/access-requests/` (create, approve, decline, cancel, accept); the team screen lists open ones with what the viewer may do, and `reviews_due` counts those they may decide. Events `access_request.created` / `access_request.decided` (activity feed).
+  - **Ownership transfer:** `POST /api/v1/memberships/{id}/transfer-ownership/`; the nominee accepts, a second owner (or Zoiko) approves, and ownership moves at once; the nominating owner keeps their other roles.
+  - **Invitations:** several roles each (`InvitationRole`, backfilled), 72 hours by default (`INVITATION_TTL_HOURS`, 1–720; operator `--expires-hours`); pending 7-day invitations keep their expiry. `POST /api/v1/invitations/{id}/resend/` sends a new link and revokes the earlier one; on acceptance a member inviter's right to give the roles is checked again.
+  - **Frontend:** role checkboxes with a "Needs approval" tag, the password dialog, pending approvals with approve / decline / accept / withdraw, "Request a Role", resend and transfer ownership (`frontend/src/features/organizer/team/`).
+  - **Demo:** `owner@zoikosports.test` (Oscar Owner) is Riverside Invitational's second owner.
+  - **Tests:** `organizations/tests/test_delegation.py`, `test_team.py`, `test_invitations.py`, the permission matrix, `frontend/e2e/organizer/team-access.spec.ts`.
+  - **Kept by choice (2026-12-22):** the Individual workspace and its sign-in tile stay (D-024, D-058 update); D-058's "account only" waits for a product decision.
+  - **Moved out:** scoped and temporary grants to P12.17 (⏸ Deferred). Participating Organizations' linking and "Send Invite" follow P5.4 and P7.2 (below).
 - **Specified by Doc 08** (role catalogue, capability and delegation matrix, WF-08A–C, tests A01–A08). Participating Organizations is only partly specified (venue and team references in Doc 01, event sharing in Doc 08, Doc 10).
 - **Decided (D-058):** Doc 08's 11 roles replace the 7 seed roles of D-039; migration mapping, step-up
   and the single-owner case in D-062.
@@ -344,10 +356,10 @@ review, 1 needing attention).
   - there is always at least one owner;
   - ownership transfers need the nominee to accept and an independent approval;
   - privileged grants need a fresh sign-in and an independent approval.
-- Grants can be scoped to a competition, event, venue or team, with an expiry for temporary participants (proposed: event close + 7 days).
+- Grants can be scoped to a competition, event, venue or team, with an expiry for temporary participants (proposed: event close + 7 days). Deferred to P12.17.
 - Revoking takes effect at once: the authorization version is bumped and caches and live connections are cleared.
 - Doc 08 also resolves, now decided (D-058):
-  - Individual is an account only (replaces D-024; the Individual sign-in tile goes);
+  - Individual is an account only (replaces D-024; the Individual sign-in tile goes). **Kept by choice (2026-12-22):** the workspace and tile stay for now;
   - invitations expire after 72 hours (replaces D-026); a resend revokes the earlier token;
   - linking a reference record needs the proposer, the organizer's owner and the candidate's owner;
   - separation of duties across one person's memberships.
@@ -360,6 +372,11 @@ review, 1 needing attention).
   - Decided (D-058, D-061): COMP_MANAGER adds references and proposes links; owners approve and accept; standalone contacts, reviews and Export Directory are removed; only the minimum operational contact stays.
   - Delivered in two steps: "Add Organization" and the directory with participation status come with P5.2/P5.4 (reference organizations and participation, D-055); "Send Invite" comes with this work package and email (P7.2, D-059).
   - When connecting: the page's refresh re-reads only the venues data (`ParticipantsPage.tsx`, `refresh={venues.refresh}`); it must also refresh `participants`, or an added organization will not appear until reload. "Send Invite" depends on email delivery (P7.2, D-059); "Export Directory" is removed (D-061).
+
+### P12.17 Scoped and temporary grants
+- **Deferred (2026-12-22, split from P12.3):** a role limited to a competition, event, venue or team, with an expiry for temporary participants (D-058: no later than event close + 7 days).
+- Today every grant covers the whole organization; the Team & Access page says "Limiting access to some competitions comes later".
+- Needs participation and event sharing (P5.4); revoking at expiry bumps the authorization version like any other revoke.
 
 ### P12.4 Reports and audit exports
 - **Specified by Doc 11** (tests RP-01 to RP-06). Planned module `backend/reports/`.

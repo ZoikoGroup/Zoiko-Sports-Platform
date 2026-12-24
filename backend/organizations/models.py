@@ -10,7 +10,9 @@ accounts 0003 renamed the tables; rows and primary keys are unchanged).
   Membership never implies access to an event (that is event participation).
 - MembershipRole: the roles (from the access catalogue) a member holds; one or more (D-058).
 - Invitation: the only way to join an organization. The emailed token is stored
-  as a SHA-256 hash; it is single-use and expires.
+  as a SHA-256 hash; it is single-use and expires. InvitationRole: the roles it gives.
+- AccessRequest: an access change waiting for someone else's decision (privileged grants,
+  members asking for a role, ownership transfers; P12.3, D-058). AccessRequestRole: its roles.
 """
 
 from django.conf import settings
@@ -187,3 +189,149 @@ class Invitation(PlatformModel):
 
     def __str__(self) -> str:
         return f"Invitation to {self.organization} ({self.role_id}, {self.status})"
+
+
+class InvitationRole(models.Model):
+    """One role an invitation gives (P12.3, D-058). `Invitation.role` stays the primary role and is
+    always one of these rows; invitations created before P12.3 have only their primary role."""
+
+    # No separate index on invitation: unique_invitation_role (invitation, role) already starts with it.
+    invitation = models.ForeignKey(Invitation, on_delete=models.CASCADE, related_name="roles", db_index=False)
+    role = models.ForeignKey(
+        "access.Role",
+        to_field="code",
+        db_column="role",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["invitation", "role"], name="unique_invitation_role")]
+
+    def __str__(self) -> str:
+        return f"{self.invitation_id} → {self.role_id}"
+
+
+class AccessRequestKind(models.TextChoices):
+    ROLE_CHANGE = "role_change", "Privileged role change awaiting a second owner"
+    INVITATION = "invitation", "Invitation with a privileged role awaiting a second owner"
+    ACCESS_REQUEST = "access_request", "A member asks for a role"
+    OWNERSHIP_TRANSFER = "ownership_transfer", "An owner hands ownership to another member"
+
+
+class AccessRequestStatus(models.TextChoices):
+    AWAITING_NOMINEE = "awaiting_nominee", "Awaiting the nominee's acceptance"
+    PENDING = "pending", "Awaiting a decision"
+    APPROVED = "approved", "Approved"
+    DECLINED = "declined", "Declined"
+    CANCELED = "canceled", "Canceled"
+
+
+OPEN_REQUEST_STATUSES = (AccessRequestStatus.AWAITING_NOMINEE, AccessRequestStatus.PENDING)
+
+
+class AccessRequest(PlatformModel):
+    """A change to who has access that waits for someone else's decision (P12.3, D-058, D-062).
+
+    - role_change / invitation: an owner gives a privileged role (access admin, schedule reviewer,
+      readiness reviewer, venue lead, event lead); a second owner, or Security when there is none,
+      approves it. Nothing changes until then.
+    - access_request: a member asks for a role; an owner or access administrator decides.
+    - ownership_transfer: an owner nominates a member; the nominee accepts, then a second owner
+      approves and ownership moves at once.
+
+    Expiry is evaluated, not stored (like invitations). The requested roles are AccessRequestRole
+    rows, primary first.
+    """
+
+    Kind = AccessRequestKind
+    Status = AccessRequestStatus
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="access_requests")
+    kind = models.CharField(max_length=30, choices=Kind.choices)
+    status = models.CharField(max_length=30, choices=Status.choices, default=Status.PENDING)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    # The member concerned: the one whose roles change, who asks, or the ownership nominee.
+    membership = models.ForeignKey(
+        Membership, null=True, blank=True, on_delete=models.CASCADE, related_name="access_requests"
+    )
+    # The member's version when it was requested: a role change applies only to that version.
+    base_version = models.PositiveIntegerField(null=True, blank=True)
+    # An invitation awaiting approval: where it goes, how the inviter named the person, and their
+    # note for the email (kept only until the request is decided).
+    email = models.EmailField(blank=True)
+    name = models.CharField(max_length=120, blank=True)
+    message = models.CharField(max_length=500, blank=True)
+    # Why a member asks for a role.
+    reason = models.CharField(max_length=500, blank=True)
+    expires_at = models.DateTimeField()
+    nominee_accepted_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(kind__in=AccessRequestKind.values), name="access_request_kind_valid"),
+            models.CheckConstraint(
+                condition=Q(status__in=AccessRequestStatus.values), name="access_request_status_valid"
+            ),
+            # Only an ownership transfer waits for its nominee.
+            models.CheckConstraint(
+                condition=~Q(status="awaiting_nominee") | Q(kind="ownership_transfer"),
+                name="access_request_nominee_only_for_transfer",
+            ),
+            # An invitation request names its address; every other kind names its member.
+            models.CheckConstraint(
+                condition=~Q(kind="invitation") | ~Q(email=""), name="access_request_invitation_has_email"
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="invitation") | Q(membership__isnull=False),
+                name="access_request_names_member",
+            ),
+            models.CheckConstraint(condition=Q(email=Lower("email")), name="access_request_email_lowercase"),
+            # Each final state records when it was reached.
+            models.CheckConstraint(
+                condition=Q(status__in=[s.value for s in OPEN_REQUEST_STATUSES]) | Q(decided_at__isnull=False),
+                name="access_request_decided_has_time",
+            ),
+            # One open request of a kind per member, and one open invitation request per address.
+            models.UniqueConstraint(
+                fields=["membership", "kind"],
+                condition=Q(status__in=[s.value for s in OPEN_REQUEST_STATUSES]),
+                name="one_open_access_request_per_member",
+            ),
+            models.UniqueConstraint(
+                fields=["organization", "email"],
+                condition=Q(kind="invitation", status__in=[s.value for s in OPEN_REQUEST_STATUSES]),
+                name="one_open_invitation_request_per_email",
+            ),
+        ]
+        indexes = [models.Index(fields=["organization", "status"], name="access_request_org_status")]
+
+    def __str__(self) -> str:
+        return f"{self.kind} in {self.organization} ({self.status})"
+
+
+class AccessRequestRole(models.Model):
+    """One role an access request asks for, in order (the first is the primary)."""
+
+    # No separate index on request: unique_access_request_role (request, role) already starts with it.
+    request = models.ForeignKey(AccessRequest, on_delete=models.CASCADE, related_name="roles", db_index=False)
+    role = models.ForeignKey(
+        "access.Role",
+        to_field="code",
+        db_column="role",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["request", "role"], name="unique_access_request_role")]
+
+    def __str__(self) -> str:
+        return f"{self.request_id} → {self.role_id}"

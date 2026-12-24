@@ -140,3 +140,13 @@ class ContextSwitchSerializer(serializers.Serializer):
 class ContextListSerializer(serializers.Serializer):
     active = serializers.CharField(allow_null=True)
     contexts = WorkspaceContextSerializer(many=True)
+
+
+class StepUpSerializer(serializers.Serializer):
+    password = serializers.CharField(max_length=256, trim_whitespace=False, style={"input_type": "password"})
+
+
+class StepUpResultSerializer(serializers.Serializer):
+    confirmed_until = serializers.DateTimeField(
+        help_text="Privileged Team & Access actions are allowed until then without asking again."
+    )

@@ -48,10 +48,12 @@ from .serializers import (
     RegisterSerializer,
     SessionSerializer,
     StatusSerializer,
+    StepUpResultSerializer,
+    StepUpSerializer,
     TokenSerializer,
     WorkspaceContextSerializer,
 )
-from .services import SIGN_IN_TILE_SESSION_KEY, activate_context
+from .services import SIGN_IN_TILE_SESSION_KEY, activate_context, confirm_password
 from .tokens import email_verification_token, password_reset_token, user_from_uid
 
 logger = logging.getLogger(__name__)
@@ -391,3 +393,30 @@ class ContextView(APIView):
             )
         activate_context(request, context)
         return Response(session_payload(request))
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class StepUpView(APIView):
+    """Re-enter the password before a privileged action (step-up, D-062)."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
+
+    @extend_schema(
+        tags=ME_TAGS,
+        summary="Confirm your password (step-up)",
+        description=(
+            "Giving a privileged role (access admin, schedule reviewer, readiness reviewer, venue lead, event "
+            "lead), approving one and transferring ownership need the password re-entered within the last 5 "
+            "minutes (D-062); those endpoints answer 403 `step_up_required` otherwise. A wrong password answers "
+            "400 `invalid_password`. Audited. Switching workspace forgets the confirmation."
+        ),
+        request=StepUpSerializer,
+        responses={200: StepUpResultSerializer, **error_responses(400, 401, 429)},
+    )
+    def post(self, request):
+        serializer = StepUpSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        until = confirm_password(request, serializer.validated_data["password"])
+        return Response({"confirmed_until": until})

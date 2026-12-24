@@ -278,7 +278,8 @@ if not re.fullmatch(r"[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*/", ADMIN_PATH) or ADMIN_P
 
 # --- Organizations and invitations (organizations module) -------------------
 # How long an emailed invitation link stays valid.
-INVITATION_TTL = timedelta(days=env_int("INVITATION_TTL_DAYS", 7, minimum=1, maximum=30))
+# Invitation links expire 72 hours after they are sent (D-058; was 7 days, D-026).
+INVITATION_TTL = timedelta(hours=env_int("INVITATION_TTL_HOURS", 72, minimum=1, maximum=720))
 
 # --- API documentation (OpenAPI 3, drf-spectacular) --------------------------
 # The schema is generated from the code; backend/openapi.yaml is the reviewed copy
