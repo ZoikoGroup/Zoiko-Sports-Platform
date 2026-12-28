@@ -60,3 +60,13 @@ P7.1–P7.4 run on D-054's defaults with email off. The directive sets the polic
   the venue's cancellation notice asks for no receipt until receipt deadlines exist; event
   started, completed and abandoned stay in the activity feed only.
 - Fixture triggers, receipt deadlines, reminders, preferences and the SES adapter remain to build.
+
+## Update 2026-12-28 — preferences built (P7.5 part 2)
+
+- "Mandatory operational and security notices cannot be switched off in-app; optional email
+  preferences are honoured" is built as categories: in-app is required for Team & Access,
+  readiness and venue event changes; only Competition updates (Info) can be switched off in-app.
+  Email is optional for Team & Access (off by default) and readiness (on by default, as before),
+  required for receipt-needing and High notices, and not offered for Info.
+- Choices (Developer B's defaults, agreed 2026-12-28): per person in every workspace, not per
+  workspace; they affect future notices only.

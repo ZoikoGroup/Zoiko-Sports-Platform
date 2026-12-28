@@ -146,6 +146,41 @@ test.describe('notifications', () => {
     await expect(page.getByTestId('venue-drawer').getByRole('heading', { name: ground })).toBeVisible()
   })
 
+  test('notification settings keep required notices on and remember an optional choice', async ({ page }) => {
+    test.setTimeout(90_000)
+    const { director } = seed()
+    await page.goto('/login')
+    await signIn(page, director)
+    await expect(page).toHaveURL(/\/organizer\/overview$/)
+
+    const panel = await openBell(page, 1)
+    await panel.getByRole('button', { name: 'Notification settings' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Notification Settings' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByTestId('notification-email-off')).toBeVisible()
+
+    // Required notices are on and can't be switched off.
+    const readiness = dialog.getByRole('group', { name: 'Readiness', exact: true })
+    await expect(readiness.getByRole('checkbox', { name: /In-app/ })).toBeChecked()
+    await expect(readiness.getByRole('checkbox', { name: /In-app/ })).toBeDisabled()
+    await expect(readiness.getByRole('checkbox', { name: /Email/ })).toBeEnabled()
+    const updates = dialog.getByRole('group', { name: 'Competition updates' })
+    await expect(updates).toContainText('Email: not used')
+
+    // An optional choice: saved, then remembered when the dialog opens again.
+    await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await updates.getByRole('checkbox', { name: /In-app/ }).uncheck()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog.getByText('Saved. Your choices apply to new notifications.')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Close' }).last().click()
+    await expect(dialog).toBeHidden()
+
+    await page.getByRole('button', { name: /^Notifications/ }).click()
+    await page.getByRole('dialog', { name: /Notifications/ }).getByRole('button', { name: 'Notification settings' }).click()
+    const again = page.getByRole('dialog', { name: 'Notification Settings' })
+    await expect(again.getByRole('group', { name: 'Competition updates' }).getByRole('checkbox', { name: /In-app/ })).not.toBeChecked()
+  })
+
   test('an access administrator hears of a role request and opens it in Team & Access', async ({ page }) => {
     test.setTimeout(90_000)
     const { admin, member } = seedAccessRequest()

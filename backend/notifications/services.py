@@ -26,7 +26,18 @@ from outbox.services import DeliveredEvent
 from platform_core.errors import ApiError
 from platform_core.workspace import WorkspaceContext
 
-from .models import Acknowledgment, AcknowledgmentState, DeliveryState, EmailDelivery, Notice, NoticeState, Recipient
+from . import preferences
+from .models import (
+    Acknowledgment,
+    AcknowledgmentState,
+    Channel,
+    DeliveryState,
+    EmailDelivery,
+    Notice,
+    NoticeState,
+    NotificationPreference,
+    Recipient,
+)
 from .rules import RULES, Rule, rules_for
 
 CONSUMER = "notifications.inbox"
@@ -72,6 +83,12 @@ def notify(rule: Rule, event: DeliveredEvent) -> Notice | None:
     people = _people(rule, organization, event)
     if people is None:
         return None
+    # Preferences (P7.5 part 2): who switched this category off in-app is left out. Choosing it off
+    # is not "nobody could be told": when everyone did, no notice is built.
+    receiving = preferences.wanting(people, rule.category, Channel.IN_APP)
+    if people and not receiving:
+        return None
+    emailed = set(preferences.wanting(receiving, rule.category, Channel.EMAIL))
     source_type, source_id = rule.source(event)
     target_type, target_id = rule.target(event)
     now = timezone.now()
@@ -104,7 +121,7 @@ def notify(rule: Rule, event: DeliveredEvent) -> Notice | None:
             occurred_at=event.occurred_at,
         )
         # Nobody to tell is kept as one row without a user, so it stays visible (Doc 04).
-        rows = [Recipient(notice=notice, user_id=user_id, permission=rule.permission) for user_id in people] or [
+        rows = [Recipient(notice=notice, user_id=user_id, permission=rule.permission) for user_id in receiving] or [
             Recipient(notice=notice, user=None, permission=rule.permission)
         ]
         recipients = [r for r in Recipient.objects.bulk_create(rows) if r.user_id is not None]
@@ -114,8 +131,10 @@ def notify(rule: Rule, event: DeliveredEvent) -> Notice | None:
             Acknowledgment.objects.bulk_create(
                 Acknowledgment(recipient=r, revision=notice.revision, policy_version=rule.policy) for r in recipients
             )
-        if rule.email and settings.NOTIFICATIONS_EMAIL_ENABLED:
-            EmailDelivery.objects.bulk_create(EmailDelivery(recipient=r, next_attempt_at=now) for r in recipients)
+        if settings.NOTIFICATIONS_EMAIL_ENABLED:
+            EmailDelivery.objects.bulk_create(
+                EmailDelivery(recipient=r, next_attempt_at=now) for r in recipients if r.user_id in emailed
+            )
     return notice
 
 
@@ -258,3 +277,55 @@ def acknowledge(recipient: Recipient, *, revision: int, actor: Any, context: Wor
             },
         )
     return acknowledgment
+
+
+# --- Preferences (P7.5 part 2) --------------------------------------------------------
+
+
+def _preference_error(message: str) -> ApiError:
+    return ApiError("validation_error", message, fields={"preferences": [message]})
+
+
+def set_preferences(user: Any, changes: list[dict[str, Any]]) -> int:
+    """Save the person's choices ({category, channel, enabled}); returns how many changed.
+
+    A required or not-offered channel can't be changed (400). Affects future notices only.
+    Audited (`notification.preferences_changed`) when anything changed.
+    """
+    for change in changes:
+        category = preferences.CATEGORIES.get(change["category"])
+        if category is None:
+            raise _preference_error(f"Unknown notification category {change['category']!r}.")
+        if category.locked(change["channel"]):
+            channel = "In-app" if change["channel"] == Channel.IN_APP else "Email"
+            raise _preference_error(
+                f"{channel} notices for {category.label} can't be changed: they're always on or not offered."
+            )
+    changed: list[dict[str, Any]] = []
+    with transaction.atomic():
+        current = {
+            (row.category, row.channel): row
+            for row in NotificationPreference.objects.select_for_update().filter(user=user)
+        }
+        for change in changes:
+            key = (change["category"], change["channel"])
+            enabled = bool(change["enabled"])
+            row = current.get(key)
+            now_on = row.enabled if row is not None else preferences.CATEGORIES[key[0]].default(key[1])
+            if row is None:
+                current[key] = NotificationPreference.objects.create(
+                    user=user, category=key[0], channel=key[1], enabled=enabled
+                )
+            elif row.enabled != enabled:
+                row.enabled = enabled
+                row.save(update_fields=["enabled", "updated_at"])
+            if now_on != enabled:
+                changed.append({"category": key[0], "channel": key[1], "enabled": enabled})
+        if changed:
+            record(
+                "notification.preferences_changed",
+                actor=user,
+                target=("user", user.public_id),
+                details={"changes": changed},
+            )
+    return len(changed)

@@ -143,3 +143,74 @@
     width: auto;
   }
 }
+
+/* Notification Settings (P7.5 part 2): one row per category, a checkbox per channel. */
+.ntf-prefs {
+  display: grid;
+  gap: 10px;
+}
+
+.ntf-prefs__row {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--org-border);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.ntf-prefs__name {
+  padding: 0 4px;
+  font-weight: 600;
+  color: var(--org-ink);
+}
+
+.ntf-prefs__description,
+.ntf-prefs__why {
+  margin: 0;
+  font-size: 13px;
+  color: var(--org-ink-3);
+}
+
+.ntf-prefs__channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 4px;
+}
+
+.ntf-prefs__channel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 14px;
+  color: var(--org-ink);
+}
+
+.ntf-prefs__channel input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--org-link);
+}
+
+.ntf-prefs__locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--org-ink-3);
+}
+
+.ntf-prefs__unused {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--org-ink-3);
+}
+
+.ntf-prefs__saved {
+  color: var(--tone-green, #1a7f37);
+}

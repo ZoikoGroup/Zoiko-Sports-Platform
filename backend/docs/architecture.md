@@ -7,8 +7,8 @@ How the backend is organised today, what each part does, and where the 16 close-
 
 Checked against the code on 2026-12-21 (`main` `cc2b579` plus P5.1–P5.3 on branch `vivekkumar`): 12 modules
 (`platform_core`, `accounts`, `organizations`, `access`, `audit`, `outbox`, `activity`,
-`reference`, `competitions`, `readiness`, `notifications`, `workspaces`), 68 API paths in the contract plus
-2 health probes, 18 permissions, 47 tables; test counts are in the latest acceptance evidence
+`reference`, `competitions`, `readiness`, `notifications`, `workspaces`), 69 API paths in the contract plus
+2 health probes, 18 permissions, 48 tables; test counts are in the latest acceptance evidence
 ([STATUS.md](STATUS.md)).
 
 ## One app, modules inside it
@@ -205,6 +205,10 @@ lower-case email, decided has a time, non-negative version), 5 more unique const
 (2 partial: one open request per member and kind, one open invitation request per address) and 8 more
 foreign keys, each indexed. Read from the database, the totals are now 47 tables, 112 CHECK
 constraints, 59 unique constraints or indexes and 81 foreign keys.
+
+Added in P7.5 part 2 (2026-12-28, D-059): `notifications_notificationpreference` (user cascade): 2 more CHECK
+constraints (channel, category set), 1 more unique constraint (person, category, channel; also its
+index) and 1 more foreign key.
 
 Tables the documents add, by phase: fixture, revision, change request, decision, venue confirmation and consultation
 (P6); notification preference (P7.5);

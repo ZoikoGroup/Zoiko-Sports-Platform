@@ -13,6 +13,8 @@ Doc 04 keeps four states apart, so each lives in its own place:
 - EmailDelivery: the email copy of a recipient's notice (off by default, C07). Pending →
   submitted, or retry → … → failed; canceled when the person lost access or the notice
   was superseded before sending.
+- NotificationPreference: a person's choice per category and channel (P7.5 part 2); no row
+  means the category's default (notifications.preferences).
 
 Notices carry IDs and short display text only: no private notes, messages or personal
 data (Doc 04 §07). The text is fixed when the notice is created.
@@ -148,6 +150,34 @@ class Acknowledgment(PlatformModel):
 
     def __str__(self) -> str:
         return f"{self.recipient} ({self.state})"
+
+
+class Channel(models.TextChoices):
+    IN_APP = "in_app", "In-app"
+    EMAIL = "email", "Email"
+
+
+class NotificationPreference(models.Model):
+    """A person's choice for one category and channel (notifications.preferences). No row: the default."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+", db_index=False)
+    category = models.CharField(max_length=40)
+    channel = models.CharField(max_length=10, choices=Channel.choices)
+    enabled = models.BooleanField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            # Also the index for reading one person's choices (user first).
+            models.UniqueConstraint(fields=["user", "category", "channel"], name="unique_notification_preference"),
+            models.CheckConstraint(
+                condition=Q(channel__in=Channel.values), name="notification_preference_channel_valid"
+            ),
+            models.CheckConstraint(condition=~Q(category=""), name="notification_preference_category_set"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} {self.category}/{self.channel}: {'on' if self.enabled else 'off'}"
 
 
 class EmailDelivery(models.Model):

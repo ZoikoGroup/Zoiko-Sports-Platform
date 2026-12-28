@@ -6,6 +6,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("api/v1/auth/", include("accounts.urls")),
     path("api/v1/me/notifications/", include("notifications.api.urls")),
     path("api/v1/me/badges/", include("notifications.api.badge_urls")),
+    path("api/v1/me/notification-preferences/", include("notifications.api.preference_urls")),
     path("api/v1/me/", include("accounts.me_urls")),
     path("api/v1/invitations/", include("organizations.api.urls")),
     path("api/v1/memberships/", include("organizations.api.membership_urls")),

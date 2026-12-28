@@ -42,6 +42,8 @@ MATRIX: dict[str, list[tuple[str, str]]] = {
     "api/v1/me/notifications/<uuid:notification_id>/unread/": [("post", "context")],
     "api/v1/me/notifications/<uuid:notification_id>/acknowledge/": [("post", "context")],
     "api/v1/me/badges/": [("get", "context")],
+    # Preferences are the person's own, in every workspace (P7.5 part 2).
+    "api/v1/me/notification-preferences/": [("get", "signed_in"), ("put", "signed_in")],
     "api/v1/invitations/preview/": [("post", "public")],
     "api/v1/invitations/accept/": [("post", "signed_in")],
     "api/v1/invitations/": [("post", "invitation.manage")],

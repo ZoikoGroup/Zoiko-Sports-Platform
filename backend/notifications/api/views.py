@@ -1,12 +1,14 @@
 """HTTP endpoints of the notifications module: the person's inbox and the bell's counts.
 
-Every endpoint needs a signed-in person acting in a workspace ("context" rule); each
-reads only that person's notifications in that workspace (notifications.selectors).
+Every inbox endpoint needs a signed-in person acting in a workspace ("context" rule); each
+reads only that person's notifications in that workspace (notifications.selectors). The
+preferences endpoint needs only a signed-in person: choices are theirs in every workspace.
 """
 
 import hashlib
 from uuid import UUID
 
+from django.conf import settings
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework.permissions import IsAuthenticated
@@ -28,6 +30,8 @@ from .serializers import (
     BadgesSerializer,
     NotificationFilters,
     NotificationSerializer,
+    PreferencesInputSerializer,
+    PreferencesSerializer,
     ReadAllInputSerializer,
     ReadAllSerializer,
     ReceiptSerializer,
@@ -194,3 +198,46 @@ class BadgesView(APIView):
         response["ETag"] = etag
         response["Cache-Control"] = "private, no-cache"
         return response
+
+
+def _preferences(request: Request) -> Response:
+    data = {
+        "email_available": settings.NOTIFICATIONS_EMAIL_ENABLED,
+        "categories": selectors.preference_settings(request.user),
+    }
+    return Response(PreferencesSerializer(data).data)
+
+
+class NotificationPreferencesView(APIView):
+    """GET and PUT /api/v1/me/notification-preferences/: the person's own choices (P7.5 part 2)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=TAGS,
+        summary="Your notification preferences",
+        description=(
+            "Every category with your choice per channel (in-app, email). Locked channels are required "
+            "(operational and security notices, D-059) or not offered. Your own choices, in every workspace."
+        ),
+        responses={200: PreferencesSerializer, **error_responses(401)},
+    )
+    def get(self, request: Request) -> Response:
+        return _preferences(request)
+
+    @extend_schema(
+        tags=TAGS,
+        summary="Change your notification preferences",
+        description=(
+            "Sets the listed choices and answers with all of them. A change affects only notifications built "
+            "after it. 400 `validation_error` when a channel is locked. Repeating it changes nothing. Audited "
+            "(`notification.preferences_changed`) when something changed."
+        ),
+        request=PreferencesInputSerializer,
+        responses={200: PreferencesSerializer, **error_responses(400, 401)},
+    )
+    def put(self, request: Request) -> Response:
+        serializer = PreferencesInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.set_preferences(request.user, serializer.validated_data["preferences"])
+        return _preferences(request)

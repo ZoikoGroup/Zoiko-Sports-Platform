@@ -2816,6 +2816,73 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Sign-in required (not_authenticated).
+  /api/v1/me/notification-preferences/:
+    get:
+      operationId: me_notification_preferences_retrieve
+      description: Every category with your choice per channel (in-app, email). Locked
+        channels are required (operational and security notices, D-059) or not offered.
+        Your own choices, in every workspace.
+      summary: Your notification preferences
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
+    put:
+      operationId: me_notification_preferences_update
+      description: Sets the listed choices and answers with all of them. A change
+        affects only notifications built after it. 400 `validation_error` when a channel
+        is locked. Repeating it changes nothing. Audited (`notification.preferences_changed`)
+        when something changed.
+      summary: Change your notification preferences
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PreferencesInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PreferencesInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Invalid request (validation_error, invalid_cursor, idempotency_key_required,
+            ...).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sign-in required (not_authenticated).
   /api/v1/me/notifications/:
     get:
       operationId: me_notifications_list
@@ -4937,16 +5004,30 @@ components:
       - finished_events
       - open_events
       - status
-    CategoryEnum:
+    ChannelEnum:
       enum:
-      - state
-      - district
-      - outlying_area
+      - in_app
+      - email
       type: string
       description: |-
-        * `state` - State
-        * `district` - District
-        * `outlying_area` - Outlying area
+        * `in_app` - In-app
+        * `email` - Email
+    ChannelSetting:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          description: Whether you get this category on this channel (for future notices).
+        locked:
+          type: boolean
+          description: 'Required or not offered: it can''t be changed.'
+        offered:
+          type: boolean
+          description: False when this channel is never used for the category.
+      required:
+      - enabled
+      - locked
+      - offered
     CheckCount:
       type: object
       properties:
@@ -6268,6 +6349,84 @@ components:
           minimum: 1
           description: The version this change is based on; a newer stored version
             returns 409.
+    PreferenceCategory:
+      type: object
+      properties:
+        category:
+          type: string
+          description: The category code, e.g. team_access.
+        name:
+          type: string
+          description: What the category is called, e.g. Team & Access.
+        description:
+          type: string
+        required_because:
+          type: string
+          description: Why its locked channels are always on; empty if none are.
+        in_app:
+          $ref: '#/components/schemas/ChannelSetting'
+        email:
+          $ref: '#/components/schemas/ChannelSetting'
+      required:
+      - category
+      - description
+      - email
+      - in_app
+      - name
+      - required_because
+    PreferenceChangeCategoryEnum:
+      enum:
+      - team_access
+      - readiness
+      - readiness_updates
+      - competition_updates
+      - venue_events
+      type: string
+      description: |-
+        * `team_access` - team_access
+        * `readiness` - readiness
+        * `readiness_updates` - readiness_updates
+        * `competition_updates` - competition_updates
+        * `venue_events` - venue_events
+    PreferenceChangeRequest:
+      type: object
+      properties:
+        category:
+          $ref: '#/components/schemas/PreferenceChangeCategoryEnum'
+        channel:
+          $ref: '#/components/schemas/ChannelEnum'
+        enabled:
+          type: boolean
+      required:
+      - category
+      - channel
+      - enabled
+    Preferences:
+      type: object
+      properties:
+        email_available:
+          type: boolean
+          description: False while email copies are switched off for the whole platform
+            (D-059 IT gate); your email choices are kept and apply once it is switched
+            on.
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreferenceCategory'
+      required:
+      - categories
+      - email_available
+    PreferencesInputRequest:
+      type: object
+      properties:
+        preferences:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreferenceChangeRequest'
+          maxItems: 20
+          minItems: 1
+      required:
+      - preferences
     PriorityEnum:
       enum:
       - critical
@@ -6819,12 +6978,22 @@ components:
           readOnly: true
         category:
           allOf:
-          - $ref: '#/components/schemas/CategoryEnum'
+          - $ref: '#/components/schemas/SubdivisionCategoryEnum'
           readOnly: true
       required:
       - category
       - code
       - name
+    SubdivisionCategoryEnum:
+      enum:
+      - state
+      - district
+      - outlying_area
+      type: string
+      description: |-
+        * `state` - State
+        * `district` - District
+        * `outlying_area` - Outlying area
     SuggestedCheck:
       type: object
       properties:

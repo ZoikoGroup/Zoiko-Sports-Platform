@@ -1,27 +1,29 @@
 """Which events tell whom: D-054's readiness defaults (policy D-054.1) and D-059's triggers
-(policy D-059.2, P7.5 part 1).
+(policy D-059.2, P7.5 part 1), each in a preference category (P7.5 part 2,
+notifications.preferences: whether its in-app and email copies are required, optional or not
+offered; email is copied only while NOTIFICATIONS_EMAIL_ENABLED is on).
 
 A rule turns one event into one notice for one organization workspace. Its people are the
 active members of that organization whose role grants the rule's permission when the event
 is processed (narrowed to named people when the rule names them); reading the notice later
 needs that permission still.
 
-| Rule | Event | Told | Permission | Priority | Email | Receipt |
+| Rule | Event | Told | Permission | Priority | Category | Receipt |
 |---|---|---|---|---|---|---|
-| readiness.evidence_submitted | readiness.check_submitted (shared checks only) | organizer | readiness.review | normal | yes | no |
-| readiness.changes_requested | readiness.check_reviewed (changes_requested) | venue | readiness.submit | normal | yes | no |
-| readiness.update_requested | readiness.update_requested | venue | readiness.venue_view | normal | yes | yes |
-| access.approval_needed | access_request.created (role_change, invitation) | who may decide | membership.manage | normal | no | no |
-| access.role_requested | access_request.created (access_request) | who may decide | membership.manage | normal | no | no |
-| access.ownership_nominated | access_request.created (ownership_transfer) | the nominee | organization.view | normal | no | no |
-| access.transfer_approval_needed | access_request.decided (nominee accepted) | who may decide | membership.manage | normal | no | no |
-| access.nomination_accepted | access_request.decided (nominee accepted) | the nominating owner | organization.view | normal | no | no |
-| access.request_decided | access_request.decided (approved, declined, canceled) | who asked (and the nominee) | organization.view | normal | no | no |
-| competition.activated | competition.activated | organizer | competition.view | info | no | no |
-| competition.completed | competition.completed | organizer | competition.view | info | no | no |
-| competition.canceled | competition.canceled | organizer | competition.view | info | no | no |
-| event.canceled | event.canceled (on its own, not with its competition) | organizer | competition.view | info | no | no |
-| event.canceled_at_venue | event.canceled | the hosting venue | organization.view | high | yes | no |
+| readiness.evidence_submitted | readiness.check_submitted (shared checks only) | organizer | readiness.review | normal | readiness | no |
+| readiness.changes_requested | readiness.check_reviewed (changes_requested) | venue | readiness.submit | normal | readiness | no |
+| readiness.update_requested | readiness.update_requested | venue | readiness.venue_view | normal | readiness_updates | yes |
+| access.approval_needed | access_request.created (role_change, invitation) | who may decide | membership.manage | normal | team_access | no |
+| access.role_requested | access_request.created (access_request) | who may decide | membership.manage | normal | team_access | no |
+| access.ownership_nominated | access_request.created (ownership_transfer) | the nominee | organization.view | normal | team_access | no |
+| access.transfer_approval_needed | access_request.decided (nominee accepted) | who may decide | membership.manage | normal | team_access | no |
+| access.nomination_accepted | access_request.decided (nominee accepted) | the nominating owner | organization.view | normal | team_access | no |
+| access.request_decided | access_request.decided (approved, declined, canceled) | who asked (and the nominee) | organization.view | normal | team_access | no |
+| competition.activated | competition.activated | organizer | competition.view | info | competition_updates | no |
+| competition.completed | competition.completed | organizer | competition.view | info | competition_updates | no |
+| competition.canceled | competition.canceled | organizer | competition.view | info | competition_updates | no |
+| event.canceled | event.canceled (on its own, not with its competition) | organizer | competition.view | info | competition_updates | no |
+| event.canceled_at_venue | event.canceled | the hosting venue | organization.view | high | venue_events | no |
 
 "Who may decide" is organizations.selectors.request_parties: the same rule as the Approve
 button (never the person who asked or the member concerned; a second owner for privileged
@@ -32,7 +34,7 @@ Not notified: event started, completed or abandoned and times corrected (day-of 
 activity feed), archived competitions, invitations (the invitee gets the invitation email).
 Still to come: fixture triggers with receipt deadlines (P6, P7.5 part 3), failed or overdue
 mandatory checks (P12.14). Text holds names only: never addresses, the update request's
-message, a requester's reason or a reviewer's note (Doc 04 Â§07).
+message, a requester's reason or a reviewer's note (Doc 04 §07).
 """
 
 from collections.abc import Callable, Collection
@@ -77,6 +79,9 @@ class Rule:
     # What the notice is about (supersession key).
     source: Callable[[DeliveredEvent], tuple[str, str]]
     text: Callable[[DeliveredEvent], Text]
+    # The preference category (notifications.preferences): whether in-app and email copies are
+    # required, optional or not offered.
+    category: str
     # The payload field naming the organization (public UUID) to tell...
     audience: str = ""
     # ...or a lookup of it (None: nobody to tell, no notice).
@@ -89,8 +94,6 @@ class Rule:
     # Where opening the notice leads (a record the recipient's workspace can open).
     target: Callable[[DeliveredEvent], tuple[str, str]] = _readiness_target
     applies: Callable[[dict[str, Any]], bool] = lambda payload: True
-    # An email copy (sent only while NOTIFICATIONS_EMAIL_ENABLED is on).
-    email: bool = True
     policy: str = POLICY_VERSION
     # Rules whose active notices about the same source this one retracts (they no longer need anyone).
     retracts: tuple[str, ...] = ()
@@ -338,7 +341,7 @@ _ACCESS: dict[str, Any] = {
     "source": _request,
     "target": _request,
     "audience": "organization_id",
-    "email": False,
+    "category": "team_access",
     "policy": POLICY_V2,
 }
 _ACCESS_TO_PERSON: dict[str, Any] = {**_ACCESS, "permission": "organization.view", "keep_unreached": False}
@@ -354,7 +357,7 @@ _COMPETITION_INFO: dict[str, Any] = {
     "acknowledgment": False,
     "target": _competition,
     "audience": "organization_id",
-    "email": False,
+    "category": "competition_updates",
     "policy": POLICY_V2,
 }
 
@@ -368,6 +371,7 @@ RULES: tuple[Rule, ...] = (
         acknowledgment=False,
         source=lambda e: ("readiness_check", str(e.payload["check_id"])),
         text=_evidence_submitted,
+        category="readiness",
         applies=lambda payload: bool(payload.get("shared")),
     ),
     Rule(
@@ -379,6 +383,7 @@ RULES: tuple[Rule, ...] = (
         acknowledgment=False,
         source=lambda e: ("readiness_check", str(e.payload["check_id"])),
         text=_changes_requested,
+        category="readiness",
         applies=lambda payload: payload.get("state") == "changes_requested",
     ),
     Rule(
@@ -390,6 +395,7 @@ RULES: tuple[Rule, ...] = (
         acknowledgment=True,
         source=lambda e: ("update_request", str(e.payload["request_id"])),
         text=_update_requested,
+        category="readiness_updates",
     ),
     Rule(
         name="access.approval_needed",
@@ -486,6 +492,7 @@ RULES: tuple[Rule, ...] = (
         source=lambda e: ("event", str(e.payload["event_id"])),
         target=lambda e: ("event", str(e.payload["event_id"])),
         text=_event_canceled_at_venue,
+        category="venue_events",
         policy=POLICY_V2,
     ),
 )

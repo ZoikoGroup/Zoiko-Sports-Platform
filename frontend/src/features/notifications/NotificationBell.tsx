@@ -1,10 +1,11 @@
-import { Bell, Check, CircleAlert, RefreshCw } from 'lucide-react'
+import { Bell, Check, CircleAlert, RefreshCw, Settings } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { describeError } from '../../api/resource'
 import { useAuth } from '../../auth/AuthContext'
 import { Menu } from '../organizer/components/Menu'
 import { formatRelativeDay } from '../organizer/format'
 import { badgeText, notificationsApi, type Badges, type Notification, type NotificationView } from './api'
+import { NotificationSettings } from './NotificationSettings'
 import { useBadges } from './useBadges'
 import './notifications.css'
 
@@ -304,39 +305,55 @@ export function NotificationBell({ pathFor, navigate, footer }: NotificationBell
   const contextId = session?.authenticated ? (session.context?.id ?? null) : null
   const { badges, refresh } = useBadges(contextId)
   const unread = badges?.unread ?? 0
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   return (
-    <Menu
-      label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
-      kind="dialog"
-      align="end"
-      triggerClassName="org-icon-button"
-      panelClassName="org-notifications"
-      trigger={
-        <>
-          <Bell size={24} aria-hidden="true" />
-          {unread > 0 && (
-            <span className="org-icon-button__count" aria-hidden="true" data-testid="notification-count">
-              {badgeText(unread)}
-            </span>
-          )}
-        </>
-      }
-    >
-      {(close) => (
-        <>
-          <Inbox
-            badges={badges}
-            onChanged={refresh}
-            onOpen={(n) => {
-              const path = pathFor(n)
-              close()
-              if (path) navigate(path)
-            }}
-          />
-          {footer?.(close)}
-        </>
-      )}
-    </Menu>
+    <>
+      <Menu
+        label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+        kind="dialog"
+        align="end"
+        triggerClassName="org-icon-button"
+        panelClassName="org-notifications"
+        trigger={
+          <>
+            <Bell size={24} aria-hidden="true" />
+            {unread > 0 && (
+              <span className="org-icon-button__count" aria-hidden="true" data-testid="notification-count">
+                {badgeText(unread)}
+              </span>
+            )}
+          </>
+        }
+      >
+        {(close) => (
+          <>
+            <Inbox
+              badges={badges}
+              onChanged={refresh}
+              onOpen={(n) => {
+                const path = pathFor(n)
+                close()
+                if (path) navigate(path)
+              }}
+            />
+            <div className="ntf-footer">
+              <button
+                type="button"
+                className="ntf-link"
+                onClick={() => {
+                  close()
+                  setSettingsOpen(true)
+                }}
+              >
+                <Settings size={16} aria-hidden="true" /> Notification settings
+              </button>
+            </div>
+            {footer?.(close)}
+          </>
+        )}
+      </Menu>
+      <NotificationSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    </>
   )
 }

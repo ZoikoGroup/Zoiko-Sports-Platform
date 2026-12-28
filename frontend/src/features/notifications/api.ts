@@ -7,6 +7,7 @@
  * POST /api/v1/me/notifications/{id}/read/ · /unread/   read state (opening the bell changes nothing)
  * POST /api/v1/me/notifications/read-all/ {as_of}      everything up to the watermark the person saw
  * POST /api/v1/me/notifications/{id}/acknowledge/ {revision}   + Idempotency-Key; returns the receipt
+ * GET|PUT /api/v1/me/notification-preferences/         the person's choices per category and channel (P7.5)
  */
 import { newIdempotencyKey, request } from '../../api/client'
 
@@ -78,7 +79,57 @@ interface ApiNotification {
   acknowledgment: ApiAcknowledgment | null
 }
 
+export type PreferenceChannel = 'in_app' | 'email'
+
+export interface ChannelSetting {
+  enabled: boolean
+  /** Required or not offered: it can't be changed. */
+  locked: boolean
+  offered: boolean
+}
+
+export interface PreferenceCategory {
+  category: string
+  name: string
+  description: string
+  requiredBecause: string
+  inApp: ChannelSetting
+  email: ChannelSetting
+}
+
+export interface NotificationPreferences {
+  /** False while email is switched off for the whole platform; choices still apply later. */
+  emailAvailable: boolean
+  categories: PreferenceCategory[]
+}
+
+export interface PreferenceChange {
+  category: string
+  channel: PreferenceChannel
+  enabled: boolean
+}
+
+interface ApiPreferences {
+  email_available: boolean
+  categories: { category: string; name: string; description: string; required_because: string; in_app: ChannelSetting; email: ChannelSetting }[]
+}
+
+function toPreferences(r: ApiPreferences): NotificationPreferences {
+  return {
+    emailAvailable: r.email_available,
+    categories: r.categories.map((c) => ({
+      category: c.category,
+      name: c.name,
+      description: c.description,
+      requiredBecause: c.required_because,
+      inApp: c.in_app,
+      email: c.email,
+    })),
+  }
+}
+
 const BASE = '/api/v1/me/notifications/'
+const PREFERENCES = '/api/v1/me/notification-preferences/'
 
 export function toNotification(n: ApiNotification): Notification {
   const a = n.acknowledgment
@@ -139,6 +190,12 @@ export const notificationsApi = {
       { revision },
       { headers: { 'Idempotency-Key': key } },
     ).then((r) => ({ receiptId: r.receipt_id, revision: r.revision, acknowledgedAt: r.acknowledged_at })),
+
+  preferences: (signal?: AbortSignal): Promise<NotificationPreferences> =>
+    request<ApiPreferences>('GET', PREFERENCES, undefined, { signal }).then(toPreferences),
+
+  savePreferences: (changes: PreferenceChange[]): Promise<NotificationPreferences> =>
+    request<ApiPreferences>('PUT', PREFERENCES, { preferences: changes }).then(toPreferences),
 }
 
 /** The bell's badge: 99+ above 99 (Doc 04). */

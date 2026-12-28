@@ -19,7 +19,8 @@ from django.db.models import Count, Q, QuerySet
 from access.selectors import permissions_for
 from platform_core.workspace import WorkspaceContext
 
-from .models import AcknowledgmentState, NoticeState, Recipient
+from .models import AcknowledgmentState, Channel, NoticeState, NotificationPreference, Recipient
+from .preferences import CATEGORIES, NEVER
 
 VIEWS = ("all", "unread", "acknowledgment")
 UNREAD = Q(read_at__isnull=True, notice__state=NoticeState.ACTIVE)
@@ -60,6 +61,36 @@ def badges(user: Any, context: WorkspaceContext | None) -> dict[str, int]:
         unread=Count("pk", filter=UNREAD), needs_acknowledgment=Count("pk", filter=NEEDS_ACKNOWLEDGMENT)
     )
     return {"unread": counts["unread"] or 0, "needs_acknowledgment": counts["needs_acknowledgment"] or 0}
+
+
+def preference_settings(user: Any) -> list[dict[str, Any]]:
+    """The person's choice for every category and channel, with what is locked (P7.5 part 2)."""
+    stored = {
+        (category, channel): enabled
+        for category, channel, enabled in NotificationPreference.objects.filter(user=user).values_list(
+            "category", "channel", "enabled"
+        )
+    }
+    result = []
+    for category in CATEGORIES.values():
+        channels = {}
+        for channel in Channel.values:
+            policy = category.policy(channel)
+            locked = category.locked(channel)
+            enabled = (
+                category.default(channel) if locked else stored.get((category.code, channel), category.default(channel))
+            )
+            channels[channel] = {"enabled": enabled, "locked": locked, "offered": policy != NEVER}
+        result.append(
+            {
+                "category": category.code,
+                "name": category.label,
+                "description": category.description,
+                "required_because": category.required_because,
+                **channels,
+            }
+        )
+    return result
 
 
 def unreached(organization_public_id: str | UUID) -> QuerySet[Any]:

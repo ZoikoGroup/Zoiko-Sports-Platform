@@ -5,7 +5,8 @@ from typing import Any
 from django.utils import timezone
 from rest_framework import serializers
 
-from ..models import AcknowledgmentState, NoticeState, Priority, Recipient
+from ..models import AcknowledgmentState, Channel, NoticeState, Priority, Recipient
+from ..preferences import CATEGORIES
 from ..selectors import VIEWS
 
 
@@ -123,3 +124,36 @@ class BadgeCountsSerializer(serializers.Serializer):
 class BadgesSerializer(serializers.Serializer):
     notifications = BadgeCountsSerializer()
     as_of = serializers.DateTimeField(help_text="Server time of this read (the watermark for read-all).")
+
+
+class ChannelSettingSerializer(serializers.Serializer):
+    enabled = serializers.BooleanField(help_text="Whether you get this category on this channel (for future notices).")
+    locked = serializers.BooleanField(help_text="Required or not offered: it can't be changed.")
+    offered = serializers.BooleanField(help_text="False when this channel is never used for the category.")
+
+
+class PreferenceCategorySerializer(serializers.Serializer):
+    category = serializers.CharField(help_text="The category code, e.g. team_access.")
+    name = serializers.CharField(help_text="What the category is called, e.g. Team & Access.")
+    description = serializers.CharField()
+    required_because = serializers.CharField(help_text="Why its locked channels are always on; empty if none are.")
+    in_app = ChannelSettingSerializer()
+    email = ChannelSettingSerializer()
+
+
+class PreferencesSerializer(serializers.Serializer):
+    email_available = serializers.BooleanField(
+        help_text="False while email copies are switched off for the whole platform (D-059 IT gate); your "
+        "email choices are kept and apply once it is switched on."
+    )
+    categories = PreferenceCategorySerializer(many=True)
+
+
+class PreferenceChangeSerializer(serializers.Serializer):
+    category = serializers.ChoiceField(choices=list(CATEGORIES))
+    channel = serializers.ChoiceField(choices=Channel.choices)
+    enabled = serializers.BooleanField()
+
+
+class PreferencesInputSerializer(serializers.Serializer):
+    preferences = serializers.ListField(child=PreferenceChangeSerializer(), min_length=1, max_length=20)
