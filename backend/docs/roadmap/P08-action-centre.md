@@ -2,7 +2,7 @@
 
 | Phase | Status | Owner | Needs | Decisions | Unlocks |
 |---|---|---|---|---|---|
-| P8 | ⬜ Pending | B | P6, P7 | C08 (answered: D-057) | Action Centre page, sidebar badge |
+| P8 | 🔄 In progress | B | P6, P7 | C08 (answered: D-057) | Action Centre page, sidebar badge |
 
 **Objective:** one definition of "what needs my attention", shared by every page.
 
@@ -29,7 +29,7 @@ Older source: FSD O-01 and §13 ("totals must equal the lists").
 
 | ID | Work package | Status | Owner | Depends on | PR / commit |
 |---|---|---|---|---|---|
-| P8.1 | Work-item store: kind, title, context, assignee, due time, priority, status, target, source | ⬜ Pending | B | P4 | |
+| P8.1 | Work-item store: kind, title, context, assignee, due time, priority, status, target, source | 🔄 In progress (store, services and reads built 2026-12-29; awaiting review) | B | P4 | |
 | P8.2 | Plug-in sources listening to events: approvals, invitations, acknowledgments | ⬜ Pending | B | P8.1, P6, P7 | |
 | P8.3 | Summary totals computed with the same filter as the lists | ⬜ Pending | B | P8.1 | |
 | P8.4 | Screen data: Action Centre endpoint; Overview, Needs Attention and badge sections | ⬜ Pending | B | P8.2, P8.3 | |
@@ -43,12 +43,18 @@ Older source: FSD O-01 and §13 ("totals must equal the lists").
   - open: Unassigned, Assigned / In progress, Waiting on dependency;
   - closed: Resolved, or Canceled / Superseded / Revoked / Waived.
   - "Overdue" is computed (open and due before now), never stored.
+- **Built (2026-12-29):** `backend/workitems/` ([README](../../workitems/README.md)):
+  - `WorkItem` with the identity constraint `unique_work_item_identity`; status codes `unassigned`, `assigned`, `waiting`, `resolved`, `canceled`, `superseded`, `revoked`, `waived`;
+  - `services.open_item` (idempotent; a racing duplicate returns the first item) and `services.close_items` (by source, optionally by kind);
+  - `selectors.open_items` in the D-057 order with computed `overdue`, scoped to the workspace's organization and the permissions its roles grant, plus items assigned to the person.
+  - Priority is Normal under rule `normal.actionable`, policy `D-057.1`, until P8.5. A kind `access_decision` is added for Team & Access requests (P12.3).
+  - No sources, endpoint or totals yet (P8.2–P8.4). Tests: `workitems/tests/test_store.py`.
 
 ### P8.2 Sources
 - Each source is a small consumer of another module's events; venue readiness and exceptions (P12.1, P12.2) add theirs later without changing the engine.
 - Kinds (Doc 05 §06): `FIXTURE_REVIEW`, `FIXTURE_INFO`, `READINESS_REVIEW`, `READINESS_CORRECTION`, `VENUE_UPDATE`, `ACK_REQUIRED`, `EVENT_EXCEPTION` (only once P12.2 exists).
 - An item closes only when its source moves on (a source event), never through a button in the Action Centre.
-- Venue readiness has no "became overdue" event yet: P12.14 adds `readiness.check_overdue` at the start of P8, so overdue checks can become Action Centre items.
+- Venue readiness had no "became overdue" event: P12.14 adds `readiness.check_overdue` (built 2026-12-29), so overdue checks can become Action Centre items.
 
 ### P8.3 Totals equal lists
 - Every summary figure comes from the same query as its list, with permissions applied before counting.

@@ -5,10 +5,10 @@ How the backend is organised today, what each part does, and where the 16 close-
 [conventions.md](conventions.md); exact request and response shapes are in
 [`backend/openapi.yaml`](../openapi.yaml).
 
-Checked against the code on 2026-12-21 (`main` `cc2b579` plus P5.1–P5.3 on branch `vivekkumar`): 12 modules
+Checked against the code on 2026-12-21 (`main` `cc2b579` plus P5.1–P5.3 on branch `vivekkumar`): 13 modules
 (`platform_core`, `accounts`, `organizations`, `access`, `audit`, `outbox`, `activity`,
-`reference`, `competitions`, `readiness`, `notifications`, `workspaces`), 69 API paths in the contract plus
-2 health probes, 18 permissions, 48 tables; test counts are in the latest acceptance evidence
+`reference`, `competitions`, `readiness`, `notifications`, `workitems`, `workspaces`), 69 API paths in the contract plus
+2 health probes, 18 permissions, 50 tables; test counts are in the latest acceptance evidence
 ([STATUS.md](STATUS.md)).
 
 ## One app, modules inside it
@@ -50,7 +50,7 @@ module's `services`, `selectors` and `events` (D-041). Never its models, API or 
 | `workspaces` | 🟡 3 screens (Organizer Venues, Team & Access; Venue Readiness) | P5–P12 | page owner | Screen endpoints, one file per page; owns no tables | Docs 01–13 |
 | `scheduling`, `approvals` | ⬜ | P6 | A | Fixtures, immutable revisions, change requests, decisions, venue confirmation and club consultation | Docs 02, 09, 10 |
 | `notifications` | 🟡 P7.1–P7.4 | P7 | B | Notices from events, inbox and read state, acknowledgments with receipts, the bell's counts, email copies (off); next preferences and escalation (P7.5) | Doc 04 (D-054; policy D-059) |
-| `workitems` | ⬜ | P8 | B | The Action Centre engine: obligations, priority, assignment | Doc 05 |
+| `workitems` | 🟡 store and overdue job | P8.1, P12.14 | B | The Action Centre engine: obligations with a stable source identity, states and the D-057 order; announces overdue readiness checks (`readiness.check_overdue`). Next sources, totals, endpoint, priority rules (P8.2–P8.5) | Doc 05 (D-057) |
 | `analytics`, `search` | ⬜ | P9 | B | KPIs K01–K05; global search | Doc 06 |
 | `realtime` | ⬜ | P10 | B | Shared cache and server push | Docs 06, 15 |
 | `eventday` | ⬜ | P12.2 | A | Coordination sessions, milestones, exceptions, decisions | Doc 07 |
@@ -210,9 +210,15 @@ Added in P7.5 part 2 (2026-12-28, D-059): `notifications_notificationpreference`
 constraints (channel, category set), 1 more unique constraint (person, category, channel; also its
 index) and 1 more foreign key.
 
+Added in P8.1 and P12.14 (2026-12-29, D-057): `workitems_workitem` (assignee set null) and
+`workitems_overdueannouncement` (no foreign keys). That is 8 more CHECK constraints (kind, priority,
+status, title set, permission set, revision and generation ≥ 1, closed exactly with a closing time,
+assigned has an assignee) plus Django's 2 non-negative checks; 3 more unique constraints (public ID,
+the source identity, one announcement per check and due time); 3 more indexes ((assignee, status,
+due), (organization, kind), announcement due time); and 1 more foreign key, indexed. Total: 50 tables.
+
 Tables the documents add, by phase: fixture, revision, change request, decision, venue confirmation and consultation
-(P6); notification preference (P7.5);
-obligation, assignment and escalation history (P8); counters (P9); checklist template,
+(P6); assignment and escalation history (P8.5); counters (P9); checklist template,
 submission and request lifecycle (P12.12, P12.15); coordination session, milestone and exception
 (P12.2); report definition, saved filter, snapshot and export job (P12.4); staff membership,
 access request and grant, case and incident (P12.6); file object and scan state (P12.8).

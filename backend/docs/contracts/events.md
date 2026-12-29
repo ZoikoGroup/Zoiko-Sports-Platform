@@ -45,6 +45,7 @@ organization (public UUID, the visibility scope), occurred-at time and correlati
 
 | Event | Version | Payload | Meaning |
 |---|---|---|---|
+| `readiness.check_overdue` | 1 | `check_id`, `readiness_id`, `event_id`, `venue_id`, `organizer_id`, `due_at`, `shared`, `critical` | A check is still open after its due time; published once per check and due time by the workitems module's overdue job (P12.14). due_at is ISO 8601 UTC. Scope: the venue; a consumer acting for the organizer must ignore checks with shared false. |
 | `readiness.check_reviewed` | 1 | `check_id`, `readiness_id`, `venue_id`, `organizer_id`, `state` | The organizer accepted a check or requested changes; state is accepted or changes_requested (scope: the venue). |
 | `readiness.check_submitted` | 1 | `check_id`, `readiness_id`, `venue_id`, `organizer_id`, `shared` | The venue submitted evidence for a check (scope: the venue; the organizer sees shared checks on its page). |
 | `readiness.opened` | 1 | `readiness_id`, `event_id`, `venue_id`, `organizer_id`, `checks`, `shared_checks` | A venue's readiness checklist for an event was set up (scope: the organizer). |

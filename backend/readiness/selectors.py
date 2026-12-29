@@ -15,7 +15,7 @@ Severity of an attention item: high for a critical check, else medium.
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 from uuid import UUID
 
 from django.db.models import Count, Exists, OuterRef, Q, QuerySet
@@ -218,6 +218,44 @@ def readiness_labels(public_ids: list[str]) -> dict[str, tuple[str, str]]:
             continue
     rows = VenueReadiness.objects.filter(public_id__in=valid).values_list("public_id", "event__name", "venue__name")
     return {str(public_id): (event, venue) for public_id, event, venue in rows}
+
+
+@dataclass(frozen=True)
+class OverdueCheck:
+    """An open check past its due time, with both sides named (system read for P12.14)."""
+
+    check_id: UUID
+    readiness_id: UUID
+    event_id: UUID
+    venue_id: UUID
+    organizer_id: UUID
+    due_at: datetime
+    shared: bool
+    critical: bool
+
+
+def overdue_checks(*, now: datetime, since: datetime) -> list[OverdueCheck]:
+    """Checks still open whose due time fell in [since, now), earliest first (no workspace: a job's read).
+
+    Private checks are included (the venue owns them); the `shared` flag lets a consumer
+    acting for the organizer leave them out. Checks of canceled events are never overdue.
+    """
+    rows: Any = (
+        ReadinessCheck.objects.filter(state=CheckState.OPEN, due_at__gte=since, due_at__lt=now)
+        .exclude(readiness__event__status="canceled")
+        .order_by("due_at", "public_id")
+        .values_list(
+            "public_id",
+            "readiness__public_id",
+            "readiness__event__public_id",
+            "readiness__venue__public_id",
+            "readiness__event__competition__organization__public_id",
+            "due_at",
+            "shared",
+            "critical",
+        )
+    )
+    return [OverdueCheck(*row) for row in rows]
 
 
 def _is_overdue(check: SharedCheck, now: datetime) -> bool:

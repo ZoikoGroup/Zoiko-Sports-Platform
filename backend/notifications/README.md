@@ -98,4 +98,5 @@ once while `NOTIFICATIONS_EMAIL_ENABLED` is off (default). Settings: `NOTIFICATI
 
 - Receipt deadlines, reminders and escalation (P7.5 part 3); delivery webhooks, suppression list and
   the SES adapter (D-059).
-- Fixture and overdue triggers come with P6 and P12.14; push with P10.
+- Fixture triggers come with P6; push with P10. `readiness.check_overdue` is published since P12.14
+  (workitems) but has no notice rule yet (P7.5 part 3).

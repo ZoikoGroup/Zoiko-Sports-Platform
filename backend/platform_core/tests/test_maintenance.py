@@ -52,7 +52,12 @@ class HousekeepingTests(TestCase):
     def test_every_module_registers_its_task(self):
         self.assertEqual(
             maintenance.registered(),
-            ["idempotency.purge_expired", "outbox.purge_delivered", "sessions.clear_expired"],
+            [
+                "idempotency.purge_expired",
+                "outbox.purge_delivered",
+                "sessions.clear_expired",
+                "workitems.purge_overdue_markers",
+            ],
         )
         with self.assertRaises(ValueError):
             maintenance.register("nodot", lambda: 0)
@@ -62,7 +67,13 @@ class HousekeepingTests(TestCase):
         with self.assertLogs("platform_core.maintenance", "INFO"):
             results = maintenance.run_all()
         self.assertEqual(
-            results, {"idempotency.purge_expired": 1, "outbox.purge_delivered": 1, "sessions.clear_expired": 1}
+            results,
+            {
+                "idempotency.purge_expired": 1,
+                "outbox.purge_delivered": 1,
+                "sessions.clear_expired": 1,
+                "workitems.purge_overdue_markers": 0,
+            },
         )
         self.assertEqual(list(Session.objects.values_list("session_key", flat=True)), ["live"])
         self.assertEqual(list(IdempotencyRecord.objects.values_list("key", flat=True)), ["k-live"])

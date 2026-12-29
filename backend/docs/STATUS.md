@@ -222,7 +222,7 @@ every phase file shows the split.
 **Now**
 - **Developer A:** Done: Stage 1 (PR #12), Vite fix (PR #13), decisions D-055 to D-063 (`c06c1e4`)
   · In review (PR #14): step 3's P5.1, P5.2 and P5.3 · Next: P5.4 edits, then P5.7 (the rest of step 3).
-- **Developer B:** Done: step 2 (P12.3 role catalogue in PR #15; delegation, access requests, ownership and 72-hour invitations in PR #16), step 1 Event-Day event list and P11.7 first slice (PR #15) · On hold: step 1 scope clean-up (D-061, to confirm) · Deferred: P12.17 scoped grants · In progress: step 7, P7.5 parts 1 and 2 (D-059 triggers for Team & Access and competition events; notification preferences) · Next: P7.5 receipt deadlines and reminders, then step 8.
+- **Developer B:** Done: step 2 (P12.3 role catalogue in PR #15; delegation, access requests, ownership and 72-hour invitations in PR #16), step 1 Event-Day event list and P11.7 first slice (PR #15) · On hold: step 1 scope clean-up (D-061, to confirm) · Deferred: P12.17 scoped grants · In progress: step 7, P7.5 parts 1 and 2 (D-059 triggers for Team & Access and competition events; notification preferences); step 8 started: P8.1 work-item store and P12.14 overdue readiness event (new module `workitems`) · Next: P8.2 sources, P8.3 totals and P8.4 Action Centre endpoint; P7.5 receipt deadlines and reminders to be scheduled after the Action Centre.
 - Blocked: nothing for steps 1–12.
 ## Waiting on people outside the code
 

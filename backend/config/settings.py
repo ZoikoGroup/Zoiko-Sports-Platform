@@ -96,6 +96,7 @@ INSTALLED_APPS = [
     "competitions",
     "readiness",
     "notifications",
+    "workitems",
     "workspaces",
 ]
 

@@ -29,6 +29,17 @@ READINESS_CHECK_REVIEWED = EventType(
     description="The organizer accepted a check or requested changes; state is accepted or changes_requested (scope: the venue).",
 )
 
+READINESS_CHECK_OVERDUE = EventType(
+    "readiness.check_overdue",
+    1,
+    fields=("check_id", "readiness_id", "event_id", "venue_id", "organizer_id", "due_at", "shared", "critical"),
+    description=(
+        "A check is still open after its due time; published once per check and due time by the workitems "
+        "module's overdue job (P12.14). due_at is ISO 8601 UTC. Scope: the venue; a consumer acting for the "
+        "organizer must ignore checks with shared false."
+    ),
+)
+
 READINESS_UPDATE_REQUESTED = EventType(
     "readiness.update_requested",
     1,

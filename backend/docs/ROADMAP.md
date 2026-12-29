@@ -24,7 +24,7 @@ Status: ⬜ Pending · 🔄 In progress · 👀 In review · ✅ Done · ⛔ Blo
 | P5 | [Competitions and event participation](roadmap/P05-competitions.md) | 🔄 In progress | 2 / 8 | A | P3, P4 | C01, C02 (answered: D-055, D-057) | Competitions & Events page |
 | P6 | [Fixtures, schedule revisions and approvals](roadmap/P06-fixtures-approvals.md) | ⬜ Pending | 0 / 6 | A | P5 (`Competition`, `Event`: built) | C01, C06 (answered: D-055, D-056) | Fixtures & Schedule page; venue and club responses |
 | P7 | [Notifications and acknowledgments](roadmap/P07-notifications.md) | 🔄 In progress | 4 / 5 | B | P4 (before P6 under D-051) | C07 (answered: D-059); D-054 | Notifications bell |
-| P8 | [Work items: the Action Centre engine](roadmap/P08-action-centre.md) | ⬜ Pending | 0 / 5 | B | P6, P7 | C08 (answered: D-057) | Action Centre page, sidebar badge |
+| P8 | [Work items: the Action Centre engine](roadmap/P08-action-centre.md) | 🔄 In progress | 0 / 5 | B | P6, P7 | C08 (answered: D-057) | Action Centre page, sidebar badge |
 | P9 | [Overview analytics and search](roadmap/P09-overview-search.md) | ⬜ Pending | 0 / 3 | B | P8 | C08 (answered: D-057) | Overview page, top-bar search |
 | P10 | [Live updates and performance](roadmap/P10-realtime-performance.md) | ⬜ Pending | 0 / 4 | B | P9 | Which events update live | Live page updates |
 | P11 | [Production hardening and release](roadmap/P11-production-readiness.md) | 🔄 In progress | 0 / 9 | A + B | P1–P10 | C04, C09, C10, C11, C12 (answered: D-060) | Controlled live pilot (gates G3/G4) |

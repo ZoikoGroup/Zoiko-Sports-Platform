@@ -43,7 +43,7 @@ Content & Resources, Sponsorships & Partners, Documents and Help. C13 removed th
 | P12.11 | Venue access to its own readiness and to the organizer's update requests | ✅ Done | A | P12.1; C06 (built ahead on D-050; C06 answered by D-056) | PR #10 |
 | P12.12 | Readiness checklist set-up for an event's venue | 👀 In review | A | P12.1, P5.6; D-056 (built ahead on D-049) | PR #10 (merged; versioned templates from D-056 still to build) |
 | P12.13 | Readiness detail endpoint and a capped queue (scale) | ✅ Done | A | P12.1 | PR #10 (built), PR #12 (targets proven) |
-| P12.14 | Overdue readiness checks publish an event (Action Centre, notifications) | ⬜ Pending | B | P12.1, P8.1 | |
+| P12.14 | Overdue readiness checks publish an event (Action Centre, notifications) | 🔄 In progress (built 2026-12-29; awaiting review) | B | P12.1, P8.1 | |
 | P12.15 | Readiness model aligned with Doc 03: check states and results, not-applicable, request lifecycle, checklist versions | ⬜ Pending | A | P12.10, P12.11; D-056 | |
 | P12.16 | Team & Access, first slice: the team screen, self-service invitations, role changes and ending access (D-053) | ✅ Done | A | P3, P4.6; C03 (built ahead on D-053; C03 answered by D-058) | PR #12 |
 | P12.17 | Scoped and temporary grants: roles limited to a competition, event, venue or team, with an expiry (D-058) | ⏸ Deferred (split from P12.3, 2026-12-22) | B | P12.3, P5.4 | |
@@ -279,6 +279,15 @@ review, 1 needing attention).
 - **Accepted when:** each overdue check publishes exactly one event, even with several workers; a
   check submitted before its due time publishes none; the event appears in `contracts/events.md`.
 - **When:** at the start of P8 (nothing consumes it before then).
+- **Built (2026-12-29):** `readiness.check_overdue` v1 (`readiness/events.py`) with `check_id`,
+  `readiness_id`, `event_id`, `venue_id`, `organizer_id`, `due_at`, `shared`, `critical`; scope the
+  venue. Published by `workitems/overdue.py` (the user's choice: the "already announced" marker
+  `OverdueAnnouncement`, unique per check and due time, lives in workitems, not readiness) from
+  `readiness.selectors.overdue_checks`. It runs as a frequent job (`platform_core/jobs.py`, a scan at
+  most once a minute) instead of housekeeping, which runs only every few hours; housekeeping purges
+  markers after 30 days. Due times older than 7 days when first seen and canceled events are skipped.
+  Tests: `workitems/tests/test_overdue.py` (once only, two racing workers on PostgreSQL, none when
+  submitted before due).
 
 ### P12.15 Readiness model aligned with Doc 03
 - **Why:** P12.1 was built on D-047's four check states before Doc 03 existed. Doc 03 §05 asks for more, and so does Doc 06 K04 (conflicts 8–10 in [specifications.md](../specifications.md)):
